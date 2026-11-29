@@ -6,20 +6,24 @@ import { build, context } from 'esbuild';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { APP_ICON_SVG } from './src/app-icons.js';
+import { CHANGELOG } from './src/changelog.js';
 
-// A dev build's version carries a minute stamp as a prerelease, so Tampermonkey
-// sees every rebuild as new, and it sorts below the released version.
 const RELEASE = process.argv.includes('--release');
 const { version: PKG_VERSION, description: PKG_DESCRIPTION } = JSON.parse(
   readFileSync('package.json', 'utf8'),
 );
+
+// A dev build is a prerelease of the coming version, the changelog's undated top
+// entry, so it sorts above what has shipped and below its own release. The
+// minute stamp makes Tampermonkey see every rebuild as new.
+const COMING = CHANGELOG[0].date === null ? CHANGELOG[0].version : PKG_VERSION;
 
 const d = new Date();
 const p = (n) => String(n).padStart(2, '0');
 const STAMP = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
   + `${p(d.getHours())}${p(d.getMinutes())}`;
 
-export const VERSION = RELEASE ? PKG_VERSION : `${PKG_VERSION}-dev.${STAMP}`;
+export const VERSION = RELEASE ? PKG_VERSION : `${COMING}-dev.${STAMP}`;
 
 // Only the release file is tracked and served to users.
 const OUT = RELEASE
@@ -59,6 +63,13 @@ ${UPDATE_LINES}// @supportURL   https://github.com/Norris-A/Illyriad-Epic-Town-S
 // ==/UserScript==
 `;
 
+// Tampermonkey in Firefox runs the script inside a wrapper that makes every
+// lookup of a global such as Math slow: planning on the page runs about 30 times
+// slower without this. Passing the built-ins in makes them locals. One the
+// bundle uses but this list lacks still works, only slowly.
+const BUILT_INS = ['Math', 'Number', 'String', 'Boolean', 'Object', 'Array', 'Map', 'Set',
+  'JSON', 'Infinity', 'Date', 'Float64Array', 'Uint8Array', 'Int32Array'].join(', ');
+
 async function bundleWorker() {
   const result = await build({
     entryPoints: ['src/worker.js'],
@@ -79,7 +90,8 @@ async function makeConfig() {
     format: 'iife',
     target: 'es2020',
     outfile: OUT,
-    banner: { js: BANNER },
+    banner: { js: `${BANNER}(function (${BUILT_INS}) {` },
+    footer: { js: `})(${BUILT_INS});` },
     define: {
       __WORKER_SOURCE__: JSON.stringify(workerSource),
       __BUILD_VERSION__: JSON.stringify(VERSION),

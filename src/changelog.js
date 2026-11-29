@@ -4,6 +4,13 @@
 
 export const CHANGELOG = [
   {
+    version: '2.2.0',
+    date: null,
+    changes: [
+      'Plans open and re-plan far faster in Firefox.',
+    ],
+  },
+  {
     version: '2.1.0',
     date: '2026-11-21',
     changes: [

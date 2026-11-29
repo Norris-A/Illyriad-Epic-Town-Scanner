@@ -36,7 +36,7 @@ export const CHANCERY_DISCOUNT_L20 = 0.4;
 export const FOOD_CLAIM_LEVEL = 5;
 
 // [F] Military structure upkeep per hour, of each of wood, clay, iron and
-// stone, by building level.
+// stone, by building level. [V] at level 3.
 export const MILSOV_UPKEEP_BY_LEVEL = { 1: 150, 2: 300, 3: 600, 4: 1200, 5: 2400 };
 
 // What each level adds to that bill, indexed from 0 for level 1. The steps

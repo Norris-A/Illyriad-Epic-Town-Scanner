@@ -85,12 +85,14 @@ minutes, and Tampermonkey's own update check runs roughly daily.
 
 ## Version scheme
 
-`npm run build` produces `2.0.0-dev.202611131030` in `dist/dev/`; `npm run
-release` produces `2.0.0` in `dist/`. Tampermonkey compares versions semver-style,
-so a `-dev` build sorts *below* the released number — a local build never shadows
-the shipped one on a machine that has both, while every rebuild still looks
-distinct enough that Tampermonkey picks it up instead of silently running a stale
-copy.
+`npm run build` produces `2.2.0-dev.202611131030` in `dist/dev/`; `npm run
+release` produces `2.2.0` in `dist/`. A dev build is numbered for the coming
+version: the top entry in `src/changelog.js` while its date is `null`, or
+`package.json`'s version when there is no such entry. Tampermonkey compares
+versions semver-style, so a `-dev` build sorts *above* the last release and
+*below* its own — each rebuild is an upgrade over the previous dev copy, and
+the minute stamp makes every rebuild look distinct enough that Tampermonkey
+picks it up instead of silently running a stale copy.
 
 ## Layout
 
@@ -121,7 +123,7 @@ copy.
 | `src/game-icons.js` | The game's icons from the Illyriad fansite kit, as data URIs, and which icon each resource, building group and structure shows |
 | `src/settings-store.js` | Saving and restoring the City Configuration; sanitizes anything it loads |
 | `src/main.js` | Userscript entry; wires capture, the panel, the overlay, the settings store and the worker together |
-| `build.mjs` | Two-pass esbuild: worker → string → main bundle |
+| `build.mjs` | Two-pass esbuild: worker → string → main bundle, which gets JavaScript's built-ins passed in as locals, since Tampermonkey in Firefox makes looking them up as globals slow |
 | `scripts/mockups.mjs` | Renders the README's pictures: bundles the mockup page, opens it in a headless browser and captures each picture over the DevTools Protocol |
 | `scripts/mockup-page.js` | The page it captures — the real panel over a seeded, invented map, set up once per picture |
 

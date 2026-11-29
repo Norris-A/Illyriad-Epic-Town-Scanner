@@ -95,7 +95,6 @@ export const CSS = `
   border:1px solid var(--line2);border-radius:4px;padding:2px 5px;font:inherit;box-sizing:border-box}
 .sov-panel input[type=number]:focus,.sov-panel select:focus{outline:none;border-color:var(--accent)}
 .sov-panel input[type=number]::placeholder{color:#666}
-.sov-panel input[type=range]{accent-color:var(--accent)}
 /* Tick-boxes drawn as switches, with gradients: not every browser paints
    pseudo-elements on an input. */
 .sov-panel input[type=checkbox],.sov-menu input[type=checkbox]{-webkit-appearance:none;
@@ -256,11 +255,24 @@ export const CSS = `
 .sov-panel .sov-xy-big{margin-right:4px;font-size:16px;font-weight:700;color:#fff}
 
 .sov-tax{display:flex;align-items:center;gap:8px;margin:2px 0 6px;padding:6px 8px;
-  background:#262626;border-radius:6px}
+  background:#262626;border-radius:6px;--thumb-edge:var(--accent);--thumb-fill:#eee}
+.sov-panel .sov-tax-loss{--thumb-edge:var(--red);--thumb-fill:var(--red)}
 .sov-panel .sov-tax-label{font-weight:600}
-.sov-panel .sov-tax input[type=range]{flex:1;min-width:0;margin:0}
+/* The track is drawn by taxTrack, whose stops are inset by half of --thumb. */
+.sov-panel .sov-tax input.sov-tax-range{--thumb:14px;--tax-run:var(--accent);--tax-loss:#8a3a3a;
+  -webkit-appearance:none;appearance:none;flex:1;min-width:0;height:6px;margin:0;
+  border-radius:3px;background:var(--track)}
+.sov-panel .sov-tax-range::-moz-range-track{background:transparent}
+.sov-panel .sov-tax-range::-webkit-slider-thumb{-webkit-appearance:none;box-sizing:border-box;
+  width:var(--thumb);height:var(--thumb);border:2px solid var(--thumb-edge);border-radius:50%;
+  background:var(--thumb-fill);cursor:pointer}
+.sov-panel .sov-tax-range::-moz-range-thumb{box-sizing:border-box;width:var(--thumb);height:var(--thumb);
+  border:2px solid var(--thumb-edge);border-radius:50%;background:var(--thumb-fill);cursor:pointer}
 .sov-panel .sov-tax output{min-width:36px;text-align:right;font-size:15px;font-weight:700;
   color:var(--blue);font-variant-numeric:tabular-nums}
+.sov-panel .sov-tax-loss output{color:var(--red)}
+.sov-short{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 6px}
+.sov-short span{font-variant-numeric:tabular-nums}
 .sov-panel table.sov-balance{margin:4px 0}
 .sov-panel .sov-balance th,.sov-panel .sov-balance td{padding:3px 3px}
 .sov-panel .sov-balance td{font-variant-numeric:tabular-nums}

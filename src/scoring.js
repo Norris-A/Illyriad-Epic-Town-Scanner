@@ -908,17 +908,20 @@ export function planSiteAt(ctx, tax, { bestEffort = false } = {}) {
     res: resCeiling.ceiling,
   });
 
+  const goldLeft = goldNet({ tax, consumption: ctx.consumption, uGold });
+
   return {
     tax,
-    // False when the plan is at a tax the site cannot hold.
-    holds,
+    // False when anything falls short at this tax: food, research or a basic
+    // resource below its minimum, or gold below zero.
+    runs: tax <= ceiling.value + EPS && goldLeft >= -EPS,
     tMax: ceiling.value,
     binding: ceiling.binding,
     sFood,
     spend,
     uRp,
     uGold,
-    goldNet: goldNet({ tax, consumption: ctx.consumption, uGold }),
+    goldNet: goldLeft,
     surplus: surplusAt({ tax, settings: s, sFood, uRp, uGold, milsovAssignments: milsov }),
     tiles,
     free,
@@ -935,6 +938,15 @@ export function planSiteAt(ctx, tax, { bestEffort = false } = {}) {
     resBinding: resCeiling.binding,
     resImpossible: resCeiling.impossible,
   };
+}
+
+/**
+ * Whether the city runs at each whole tax from 0 to 100%, indexed by tax. Every
+ * point is planned on its own: gold is not monotone in the tax, as the military
+ * plan shifts from point to point.
+ */
+export function taxesThatRun(ctx) {
+  return Array.from({ length: 101 }, (_, tax) => planSiteAt(ctx, tax)?.runs ?? false);
 }
 
 /**

@@ -7,8 +7,6 @@ import assert from 'node:assert/strict';
 
 import {
   DEFAULT_FOCUS,
-  FOCUS_DEFAULT_TAX,
-  FOCUS_TAX_FLOOR,
   parseFocus,
   focusRadius,
   focusSite,
@@ -76,7 +74,7 @@ test('the markup carries every hook the optimiser reads back out of it', () => {
     'class="sov-focus-form"', 'class="sov-focus-run"', 'class="sov-town-pick"',
     'class="sov-focus-status"', 'class="sov-focus-out"', 'class="sov-legend sov-map-note"',
     'class="sov-map-pick sov-map-only sec"',
-    'data-focus="x"', 'data-focus="y"', 'data-focus="radius"', 'data-focus="tax"',
+    'data-focus="x"', 'data-focus="y"', 'data-focus="radius"',
     'type="checkbox" data-focus="useConfiguredPlots"',
     'type="checkbox" data-focus="preserveSovereignty"',
     'type="checkbox" data-mirror-key="ownClaimsAvailable"', 'class="sov-plot-total"',
@@ -90,17 +88,13 @@ test('the radius placeholder quotes the configured R_claim', () => {
   assert.match(focusFormHtml(DEFAULT_FOCUS, { ...settings, rClaim: 5 }), /placeholder="5"/);
 });
 
-// --- reading the four inputs ---
+// --- reading the inputs ---
 
-test('the tax starts at 60% and the radius follows the configuration', () => {
-  assert.equal(DEFAULT_FOCUS.tax, FOCUS_DEFAULT_TAX);
-  assert.equal(FOCUS_DEFAULT_TAX, 60);
-
+test('the radius follows the configuration', () => {
   const { focus, errors } = parseFocus({ x: '12', y: '-7' });
   assert.deepEqual(errors, []);
   assert.equal(focus.x, 12);
   assert.equal(focus.y, -7);
-  assert.equal(focus.tax, 60);
   // Blank is "follow R_claim", which is not the same as 0 and not resolved here.
   assert.equal(focus.radius, null);
   assert.equal(focusRadius(focus, { rClaim: 4 }), 4);
@@ -658,27 +652,22 @@ test('a site no settable tax holds is planned at 0%, not at a negative rate', ()
   // plan at. The answer is still the arithmetic — at 0%, where production is at
   // its maximum — with the food it is short by on the balance.
   const barren = payloadAround({ rs: '5|5|5|5|2', centreRs: '5|5|5|5|5' });
-  const r = run({ tax: 60 }, settings, barren);
+  const r = run({}, settings, barren);
   assert.equal(r.ok, true);
   assert.equal(r.holdsNoTax, true);
-  assert.ok(r.ceiling < 0, 'the fixture must hold no tax for this to mean anything');
+  assert.ok(r.base.tMax < 0, 'the fixture must hold no tax for this to mean anything');
   assert.equal(r.plan.tax, 0);
-  assert.equal(r.plan.holds, false);
+  assert.equal(r.plan.runs, false);
   assert.ok(r.plan.surplus.food < 0, 'the shortfall is what the reader is here for');
   // The plan is still the best one there is at that tax, not an empty one.
   assert.ok(r.plan.sFood > 0);
 });
 
-test('a site that does hold its tax says so, and is short of nothing', () => {
-  const r = run({ tax: 20 });
+test('a site that does hold its tax opens at its ceiling, short of nothing', () => {
+  const r = run();
   assert.equal(r.holdsNoTax, false);
-  assert.equal(r.plan.holds, true);
-  assert.ok(r.plan.surplus.food >= 0);
-});
-
-test('the tax input floors at 0, which is the lowest rate the game takes', () => {
-  assert.equal(FOCUS_TAX_FLOOR, 0);
-  assert.equal(parseFocus({ x: 1, y: 1, tax: '-40' }).focus.tax, 0);
+  assert.equal(r.plan.tax, r.base.tMax);
+  assert.equal(r.plan.runs, true);
 });
 
 // --- the edge of the world ---
@@ -740,32 +729,6 @@ test('the optimiser is the scan engine, not a second model of it', () => {
   });
   assert.equal(r.base.tMax, direct.tMax);
   assert.equal(r.base.sFood, direct.sFood);
-});
-
-test('a tax the tile cannot hold is reported, not refused', () => {
-  // "Can this tile hold 100%?" is the question being asked. "No, it holds 11%"
-  // is the answer to it; an error is not.
-  const poor = payloadAround({ rs: '5|5|5|5|3', centreRs: '5|5|5|5|5' });
-  const r = run({ tax: 100 }, settings, poor);
-  assert.equal(r.ok, true);
-  assert.equal(r.aboveCeiling, true);
-  assert.equal(r.requestedTax, 100);
-  assert.equal(r.tax, r.ceiling);
-  assert.equal(r.plan.tax, r.base.tMax);
-});
-
-test('a tax the tile can hold is planned at that tax, below its ceiling', () => {
-  const r = run({ tax: 20 });
-  assert.equal(r.aboveCeiling, false);
-  assert.equal(r.tax, 20);
-  assert.equal(r.plan.tax, 20);
-  assert.ok(r.plan.tax < r.base.tMax, 'the fixture must have headroom for this to mean anything');
-});
-
-test('the requested tax is clamped up to the floor T_min sets', () => {
-  const r = run({ tax: -500 }, { ...settings, tMin: 30 });
-  assert.equal(r.floor, 30);
-  assert.equal(r.tax, 30);
 });
 
 test('plain land off the live map is settleable', () => {
@@ -849,7 +812,7 @@ test('claimable water is planned for food but never for a structure', () => {
 
   const r = focusSite({
     payload,
-    focus: { ...DEFAULT_FOCUS, x: 100, y: 100, radius: 2, tax: 0 },
+    focus: { ...DEFAULT_FOCUS, x: 100, y: 100, radius: 2 },
     settings: { ...DEFAULT_SETTINGS, tMin: -1000, milsovStructure: 'joustingYard' },
   });
 

@@ -51,7 +51,7 @@ export function createFocusPane({
 
   function readFocus() {
     const raw = {};
-    for (const key of ['x', 'y', 'radius', 'tax']) {
+    for (const key of ['x', 'y', 'radius']) {
       raw[key] = focusForm.querySelector(`[data-focus="${key}"]`).value;
     }
     for (const key of ['useConfiguredPlots', 'preserveSovereignty']) {
@@ -120,7 +120,6 @@ export function createFocusPane({
       settings: result.settings,
       ctx: result.ctx,
       base: result.base,
-      floor: result.floor,
       geom: { radius: result.radius, x: result.x, y: result.y, kept: result.kept?.claims },
       tax: result.plan.tax,
       onPlan: onFocusPlan,

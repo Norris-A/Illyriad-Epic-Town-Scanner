@@ -3,27 +3,26 @@
 // and the optimiser.
 
 import { GLYPHS } from '../app-icons.js';
-import { prepareSite, planSiteAt, scoreSiteFrom } from '../scoring.js';
+import {
+  prepareSite, planSiteAt, scoreSiteFrom, taxesThatRun,
+} from '../scoring.js';
 import { cellKey } from '../map-view.js';
 import { detailBodyHtml, planBlockHtml } from './plan.js';
 import { planGridHtml } from './grid.js';
 
-/**
- * Make a rendered plan block's slider live. `onPlan(tax, plan)` hears each
- * re-plan; `plan` is null where that tax holds none.
- */
+/** Make a rendered plan block's slider live. `onPlan(tax, plan)` hears each re-plan. */
 function bindPlanBlock(scope, ctx, base, geom, onPlan) {
   const range = scope.querySelector('.sov-tax-range');
   if (!range) return;
+  const bar = scope.querySelector('.sov-tax');
   const at = scope.querySelector('.sov-tax-at');
   const body = scope.querySelector('.sov-body-at');
   range.addEventListener('input', () => {
     const tax = Number(range.value);
     at.textContent = `${tax.toFixed(0)}%`;
-    const plan = planSiteAt(ctx, tax);
-    body.innerHTML = plan
-      ? detailBodyHtml(plan, base, geom)
-      : '<p class="sov-flag">This site cannot hold that tax.</p>';
+    const plan = planSiteAt(ctx, tax, { bestEffort: true });
+    bar.classList.toggle('sov-tax-loss', !plan.runs);
+    body.innerHTML = detailBodyHtml(plan, base, geom);
     onPlan(tax, plan);
   });
 }
@@ -34,10 +33,10 @@ function bindPlanBlock(scope, ctx, base, geom, onPlan) {
  * it. Closing the block clears the cross-outs.
  *
  * @param {Element} scope the element to own the block
- * @param {object} state `{neighbours, settings, ctx, base, floor, geom, tax,
- *   onPlan}`. `ctx` and `base` are used while nothing is crossed out. Without
+ * @param {object} state `{neighbours, settings, ctx, base, geom, tax, onPlan}`.
+ *   `ctx` and `base` are used while nothing is crossed out. Without
  *   `neighbours` the block cannot re-plan, so it takes no clicks. `onPlan(plan,
- *   geom)` hears each grid drawn, with a null plan when a tax holds none
+ *   geom)` hears each grid drawn
  */
 export function mountPlanBlock(scope, state) {
   const excluded = new Set();
@@ -61,10 +60,13 @@ export function mountPlanBlock(scope, state) {
       state.onPlan?.(none, geom);
       return;
     }
-    // Fewer tiles may not hold the tax dragged to; 0 is the lowest tax.
-    tax = Math.max(0, Math.min(base.tMax, Math.max(Math.ceil(state.floor), tax)));
-    const plan = (ctx ? planSiteAt(ctx, tax, { bestEffort: true }) : null) ?? base;
-    scope.innerHTML = planBlockHtml({ ctx, base, plan, floor: state.floor, geom });
+    let plan = base;
+    let runs = null;
+    if (ctx) {
+      plan = planSiteAt(ctx, tax, { bestEffort: true });
+      runs = taxesThatRun(ctx);
+    }
+    scope.innerHTML = planBlockHtml({ base, plan, runs, geom });
     bindPlanBlock(scope, ctx, base, geom, (t, p) => {
       tax = t;
       state.onPlan?.(p, geom);
@@ -113,7 +115,6 @@ export function toggleDetail(row, result, settings, onOptimise) {
     settings,
     ctx,
     base: result,
-    floor: Math.max(0, Math.min(settings.tMin ?? 0, result.tMax)),
     geom: { radius: Math.round(settings.rClaim ?? 2), x: result.x, y: result.y },
     tax: result.tax,
   });

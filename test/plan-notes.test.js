@@ -4,7 +4,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { milsovPlanHtml, upkeepLimitHtml } from '../src/ui/plan.js';
+import {
+  detailBodyHtml, milsovPlanHtml, taxTrack, upkeepLimitHtml,
+} from '../src/ui/plan.js';
+import { planSiteAt, prepareSite, scoreSiteFrom } from '../src/scoring.js';
+import { DEFAULT_SETTINGS } from '../src/constants.js';
 
 // The no-military shape: T_res is Infinity, which is what scoreSite returns for
 // the common case. The tax is the whole number the plan is made at; the ceiling
@@ -62,4 +66,40 @@ test('an unpayable upkeep is flagged, not silenced', () => {
   assert.match(html, /class="sov-flag"/, 'this one is a warning, not a hint');
   assert.match(html, /no stone plots/);
   assert.match(html, /cannot be paid at any tax/);
+});
+
+// The slider's track, and the shortfall line over a plan at a tax the city does
+// not run at.
+
+// Each stop's share of the track, between the thumb's insets.
+const shares = (track) => [...track.matchAll(/\* (-?[\d.]+)\)/g)].map((m) => Number(m[1]));
+const colours = (track) => track.match(/var\(--tax-\w+\)/g);
+
+test('the track is green over the taxes the city runs at, red over the rest', () => {
+  const runs = Array.from({ length: 101 }, (_, t) => t >= 10 && t <= 28);
+  const track = taxTrack(runs);
+  assert.deepEqual(colours(track), ['var(--tax-loss)', 'var(--tax-run)', 'var(--tax-loss)']);
+  // Each colour changes halfway between the last tax of one run and the first of the next.
+  assert.deepEqual(shares(track), [-0.005, 0.095, 0.095, 0.285, 0.285, 1.005]);
+  assert.deepEqual(colours(taxTrack(runs.map(() => true))), ['var(--tax-run)']);
+});
+
+test('a plan outside the green stretch names what runs short', () => {
+  const ring = [];
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dy = -2; dy <= 2; dy++) {
+      if (dx || dy) ring.push({ dx, dy, food: Math.abs(dx) <= 1 && Math.abs(dy) <= 1 ? 9 : 0 });
+    }
+  }
+  const settings = {
+    ...DEFAULT_SETTINGS, cityConsumption: 32200, overflowingInsight: true,
+    milsovStructure: 'trainingGround', tMin: 0,
+  };
+  const ctx = prepareSite({ neighbours: ring, settings });
+  const base = scoreSiteFrom(ctx);
+  const geom = { radius: 2, x: 0, y: 0 };
+  const at = (tax) => detailBodyHtml(planSiteAt(ctx, tax, { bestEffort: true }), base, geom);
+  assert.match(at(0), /<p class="sov-short"><span class="sov-bad"><img[^>]*>−[\d,]+ gold\/hr<\/span><\/p>/);
+  assert.match(at(100), /−[\d,]+ food\/hr/);
+  assert.doesNotMatch(at(base.tMax), /sov-short/);
 });

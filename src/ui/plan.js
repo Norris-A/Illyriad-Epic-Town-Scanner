@@ -5,7 +5,7 @@ import {
   BASIC_RESOURCES, CLAIM_GOLD_PER_RP, PRODUCTION_LABEL, SOV_LEVEL_ROMAN,
 } from '../constants.js';
 import {
-  bindingLabel, count, escapeHtml, limitHtml, MILSOV_BLOCKED_TEXT, productionLabel,
+  bindingLabel, count, escapeHtml, limitHtml, MILSOV_BLOCKED_TEXT, productionIcon, productionLabel,
 } from './format.js';
 import { planGridHtml } from './grid.js';
 
@@ -80,18 +80,36 @@ export function surplusRows(surplus, binding, resBinding) {
 }
 
 /**
+ * The slider's track as a gradient: the run colour over each tax where `runs`,
+ * indexed by tax, is true, and the loss colour over the rest. Each tax sits
+ * where the thumb's centre stands at it, half a thumb in from either end.
+ */
+export function taxTrack(runs) {
+  const at = (tax) => `calc(var(--thumb) / 2 + (100% - var(--thumb)) * ${tax / 100})`;
+  const stops = [];
+  let from = 0;
+  for (let t = 1; t <= runs.length; t++) {
+    if (t < runs.length && runs[t] === runs[from]) continue;
+    const colour = runs[from] ? 'var(--tax-run)' : 'var(--tax-loss)';
+    stops.push(`${colour} ${at(from - 0.5)} ${at(t - 0.5)}`);
+    from = t;
+  }
+  return `linear-gradient(90deg,${stops.join(',')})`;
+}
+
+/**
  * The tax slider and the plan under it, shared by a result row and the
  * optimiser. `base` is the plan at the site's ceiling, which `plan` is compared
- * against; `geom` is the grid's square and centre.
+ * against; `runs` is taxesThatRun for the track; `geom` is the grid's square
+ * and centre.
  */
-export function planBlockHtml({ ctx, base, plan, floor, geom }) {
-  // Whole points only, as the game accepts.
-  const lowest = Math.max(0, Math.ceil(floor));
-  const slider = ctx && Number.isFinite(base.tMax) && base.tMax - lowest >= 1
-    ? `<div class="sov-tax" title="Drag to trade tax for sovereignty">
+export function planBlockHtml({ base, plan, runs, geom }) {
+  const slider = runs
+    ? `<div class="sov-tax${plan.runs ? '' : ' sov-tax-loss'}"
+        title="Drag to trade tax for sovereignty. Green: the city pays its way. Red: something runs short.">
         <span class="sov-tax-label">Tax</span>
-        <input type="range" class="sov-tax-range" min="${lowest}" max="${base.tMax}"
-          step="1" value="${plan.tax}" aria-label="Tax">
+        <input type="range" class="sov-tax-range" min="0" max="100" step="1" value="${plan.tax}"
+          aria-label="Tax" style="--track:${taxTrack(runs)}">
         <output class="sov-tax-at">${plan.tax.toFixed(0)}%</output>
       </div>`
     : '';
@@ -167,7 +185,7 @@ export function focusResultHtml(r) {
 
   const ceiling = r.holdsNoTax
     ? `<p class="sov-warn">This tile holds no tax — its ceiling is ${
-      r.ceiling.toFixed(0)}%, limited by ${
+      r.base.tMax.toFixed(0)}%, limited by ${
       escapeHtml(bindingLabel(r.base.binding).toLowerCase())}.</p>`
     : '';
   const chips = [
@@ -178,18 +196,10 @@ export function focusResultHtml(r) {
     `<span class="sov-chip" title="How many of the ${r.ring} surrounding tiles are claimable">${
       r.claimable}/${r.ring} claimable</span>`,
   ].join('');
-  const asked = r.holdsNoTax
-    ? ''
-    : r.aboveCeiling
-      ? `<p class="sov-flag">This tile cannot hold ${r.requestedTax.toFixed(0)}% — the plan below `
-        + `is at its ceiling of ${r.ceiling.toFixed(0)}%.</p>`
-      : '';
-
   // The caller mounts the plan block into the empty div.
   return `<div class="sov-result-h"><span class="sov-xy-big">${r.x}|${r.y}</span>${chips}</div>
     ${warnings.map((w) => `<p class="sov-warn">${escapeHtml(w)}</p>`).join('')}
     ${ceiling}${notes.map((n) => `<p class="sov-note">${escapeHtml(n)}</p>`).join('')}
-    ${asked}
     <div class="sov-plan-block"></div>`;
 }
 
@@ -212,6 +222,17 @@ function useCellHtml(r) {
   const cls = r.value < 0 ? ' sov-bar-over' : share >= 0.95 ? ' sov-bar-full' : '';
   return `<td class="sov-use"><div class="sov-bar${cls}"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
     <span class="sov-use-txt">${count(Math.round(r.spent))} of ${count(Math.round(r.base))}</span></td>`;
+}
+
+/**
+ * What the city runs short of at a tax it does not run at. A row can be short
+ * of its Keep per hour minimum without going negative.
+ */
+function lossHtml(rows) {
+  const short = rows.filter((r) => r.value < 0).map((r) => `<span class="sov-bad">${
+    productionIcon(r.icon)}−${count(Math.ceil(-r.value))} ${r.label.toLowerCase()}/hr</span>`);
+  return `<p class="sov-short">${
+    short.length ? short.join('') : '<span class="sov-bad">Below Keep per hour</span>'}</p>`;
 }
 
 /**
@@ -257,9 +278,7 @@ export function detailBodyHtml(plan, base, geom) {
       delta(claimDelta)} food claims, ${delta(goldDelta)} gold/hr.</p>`
     : '';
 
-  const short = plan.holds === false
-    ? `<p class="sov-flag">Plan shown at ${plan.tax.toFixed(0)}% tax.</p>`
-    : '';
+  const short = plan.runs === false ? lossHtml(rows) : '';
 
   // Balance first, right under the slider; the tall grid last.
   return `${short}${balance}${buildingNote}${milPlan}${res}${trade}${planGridHtml(plan, geom)}`;

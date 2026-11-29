@@ -12,15 +12,10 @@ import {
   prepareSite, planSiteAt, scoreSiteFrom, claimUpkeep, chanceryFactor, distance,
 } from './scoring.js';
 
-export const FOCUS_DEFAULT_TAX = 60;
-
-export const FOCUS_TAX_FLOOR = 0;
-
 export const DEFAULT_FOCUS = {
   x: null,
   y: null,
   radius: null,          // null follows R_claim from the city configuration
-  tax: FOCUS_DEFAULT_TAX,
   useConfiguredPlots: true,
   preserveSovereignty: false,
 };
@@ -48,8 +43,6 @@ export function parseFocus(raw) {
       x,
       y,
       radius: toInt(raw?.radius, { min: 1, max: 6, fallback: null }),
-      // Whole points only: the game accepts no other rate.
-      tax: toInt(raw?.tax, { min: FOCUS_TAX_FLOOR, max: 100, fallback: FOCUS_DEFAULT_TAX }),
       useConfiguredPlots: !!raw?.useConfiguredPlots,
       preserveSovereignty: !!raw?.preserveSovereignty,
     },
@@ -246,13 +239,9 @@ export function focusSite({ payload, focus, settings }) {
   const ctx = prepareSite({ neighbours, settings: effective });
   const base = scoreSiteFrom(ctx);
 
-  // Clamped rather than rejected, since planSiteAt returns null above the
-  // ceiling. A ceiling below 0% is planned at 0%, the lowest rate the game takes.
-  const ceiling = base.tMax;
-  const floor = Math.max(0, Math.min(settings.tMin ?? 0, ceiling));
-  const requested = focus.tax;
-  const tax = Math.max(0, Math.min(ceiling, Math.max(floor, requested)));
-  const plan = planSiteAt(ctx, tax, { bestEffort: true });
+  // The plan opens at the ceiling. One below 0% opens at 0%, the lowest rate the
+  // game takes.
+  const plan = planSiteAt(ctx, Math.max(0, base.tMax), { bestEffort: true });
 
   return {
     ok: true,
@@ -282,13 +271,8 @@ export function focusSite({ payload, focus, settings }) {
     ctx,
     base,
     plan,
-    tax,
-    requestedTax: requested,
-    aboveCeiling: requested > ceiling + 1e-9,
     // No tax runs this site; the plan is at 0% with a deficit.
-    holdsNoTax: ceiling < 0,
-    ceiling,
-    floor,
+    holdsNoTax: base.tMax < 0,
   };
 }
 

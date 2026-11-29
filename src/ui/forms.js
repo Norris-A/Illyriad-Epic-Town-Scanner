@@ -21,7 +21,7 @@ import {
 import { GLYPHS } from '../app-icons.js';
 import { ICONS, PRODUCTION_ICONS, UPKEEP_GROUP_ICONS } from '../game-icons.js';
 import { computeBOther, computeResearch, prestigeBonus, researchAt } from '../scoring.js';
-import { DEFAULT_FOCUS, FOCUS_DEFAULT_TAX, FOCUS_TAX_FLOOR } from '../focus.js';
+import { DEFAULT_FOCUS } from '../focus.js';
 import { SETTINGS_FIELDS, validatePlots } from '../settings.js';
 import { attr, count, escapeHtml, productionLabel } from './format.js';
 
@@ -419,12 +419,6 @@ export function focusFormHtml(focus, settings) {
     control: `<input type="number" data-focus="radius" min="1" max="6" step="1"
             placeholder="${rClaim}"${attr('value', f.radius)} id="sov-in-focus-radius">`,
     row: ` data-radius-row title="${focusRadiusTitle(rClaim)}"`,
-  })}
-        ${fieldRowHtml({
-    id: 'sov-in-focus-tax',
-    label: 'Starting Tax (%)',
-    control: `<input type="number" data-focus="tax" min="${FOCUS_TAX_FLOOR}" max="100" step="1"
-            value="${f.tax ?? FOCUS_DEFAULT_TAX}" id="sov-in-focus-tax">`,
   })}
         ${checkboxRowHtml({
     id: 'sov-cb-focus-preserveSovereignty',

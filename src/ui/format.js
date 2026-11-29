@@ -14,10 +14,14 @@ export function attr(name, v) {
 
 export const count = (v) => Number(v ?? 0).toLocaleString('en-GB');
 
-/** A production's name with its icon; alt is empty since the name is beside it. */
-export function productionLabel(key) {
+/** A production's icon; alt is empty, as its name or figure is always beside it. */
+export function productionIcon(key) {
   const icon = PRODUCTION_ICONS[key];
-  return `${icon ? `<img class="sov-ico" src="${icon}" alt="">` : ''}${PRODUCTION_LABEL[key] ?? key}`;
+  return icon ? `<img class="sov-ico" src="${icon}" alt="">` : '';
+}
+
+export function productionLabel(key) {
+  return `${productionIcon(key)}${PRODUCTION_LABEL[key] ?? key}`;
 }
 
 /** Display names for the engine's binding codes. */

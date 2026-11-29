@@ -89,8 +89,10 @@ Click a row to open its plan.
 
 <img src="docs/images/site-plan.png" alt="A site's plan: tax slider, balance, military bonus and claim grid" width="420">
 
-- **Tax slider** — drag it down to see what a lower tax buys you, usually a
-  bigger military bonus.
+- **Tax slider** — runs from 0% to 100%. The green stretch is where the city
+  pays its way: drag down it to see what a lower tax buys you, usually a bigger
+  military bonus. Outside it the slider turns red and the plan says what runs
+  short each hour: gold below the green, food or basic resources above it.
 - **Balance** — for food, research, gold and the four basic resources, a bar of
   how much is spent out of what the city makes, and what is left over each hour.
   At the site's highest tax, *limit* marks the one that sets it.
@@ -128,7 +130,6 @@ cancel.
 | Option | What it does |
 |---|---|
 | Sovereignty Radius | How far out to claim. Leave it blank to use the Claim Radius from City Configuration |
-| Starting Tax | Where the tax slider starts, 60% unless you change it. If the tile cannot hold it, the plan starts at the tile's maximum instead, and it never starts below your Minimum Tax |
 | Preserve Existing Sovereignty | For a town on the tile, yours or another player's: keep the claims it already holds, and every building on them, at every tax, and plan around them. Kept buildings take their building slots and pay their upkeep; the plan may raise a food claim to Sov V, or a building of the military structure you chose, paying only for the levels it adds. What the kept claims already cost is counted on the balance. Leave it off to plan from scratch, for reworking a layout |
 
 The folded **City Configuration** section below these holds three settings
@@ -142,8 +143,8 @@ shared with that tab — change them in either place:
   town that holds them.
 
 Press **Optimise**. The result shows the tile's maximum tax, radius and how many
-tiles around it can be claimed, then the same plan as a Site Search row: slider,
-balance, military and claim grid.
+tiles around it can be claimed, then the same plan as a Site Search row, opened
+at the tile's maximum tax: slider, balance, military and claim grid.
 
 <img src="docs/images/optimal-sovereignty.png" alt="Optimal Sovereignty planning around one of your towns, keeping its existing claims" width="420">
 

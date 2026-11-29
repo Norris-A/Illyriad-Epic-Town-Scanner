@@ -9,7 +9,7 @@ import {
   computeK, computeBOther, computeConsumption, computeResearch, researchAt,
   tFood, tRp, tMax, goldNet, claimUpkeep, distance, knapsack, recoverSet, scoreSite,
   milsovHeadroom, planMilsov, tRes, surplusAt, milsovUpkeep,
-  prepareSite, planSiteAt, settableTax, buildingUpkeep, chanceryFactor,
+  prepareSite, planSiteAt, settableTax, buildingUpkeep, chanceryFactor, taxesThatRun,
 } from '../src/scoring.js';
 import {
   DEFAULT_SETTINGS, BASIC_YIELD_L20, FARM_YIELD_L20, BASIC_RESOURCES, PLOT_KEYS,
@@ -1466,4 +1466,31 @@ test('with no structure chosen no descriptor applies', () => {
     headroom: { slots: 1, rp: 1e9, upkeep: 1e9 },
   });
   assert.equal(plan.bonus, 25);
+});
+
+// --- Where the city runs ----------------------------------------------------
+
+test('the city runs from where gold breaks even up to its ceiling, unbroken', () => {
+  const settings = withMil({ tMin: 0 });
+  const ctx = prepareSite({ neighbours: spare, settings });
+  const runs = taxesThatRun(ctx);
+  assert.equal(runs.length, 101);
+  const green = runs.flatMap((r, t) => (r ? [t] : []));
+  assert.equal(green.at(-1), scoreSite({ neighbours: spare, settings }).tMax);
+  assert.ok(green[0] > 0, 'the fixture must lose gold at 0% for this to mean anything');
+  assert.ok(planSiteAt(ctx, green[0] - 1, { bestEffort: true }).goldNet < 0,
+    'below the stretch, gold is what runs short');
+  assert.ok(green.every((t, i) => !i || t === green[i - 1] + 1), 'one unbroken stretch');
+});
+
+// Food and research hold here; the Trade Offices' wood and stone do not.
+test('a basic resource short of its upkeep stops the city running', () => {
+  const settings = {
+    ...withMil({ tMin: 0 }),
+    upkeepBuildings: { ...DEFAULT_SETTINGS.upkeepBuildings, tradeOffice: 8 },
+  };
+  const plan = planSiteAt(prepareSite({ neighbours: spare, settings }), 20);
+  assert.ok(plan, 'food and research hold');
+  assert.ok(plan.surplus.wood < 0);
+  assert.equal(plan.runs, false);
 });

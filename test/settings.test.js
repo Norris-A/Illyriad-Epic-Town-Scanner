@@ -139,7 +139,7 @@ test('the markup carries every hook createPanel reads back out of it', () => {
     const where = f.menu ? menuHtml : html;
     if (f.type === 'checkbox') {
       assert.ok(where.includes(`<input type="checkbox" data-key="${f.key}"`), `${f.key} is not a checkbox input`);
-    } else if (f.type === 'select') {
+    } else if (f.type === 'select' || f.type === 'caster') {
       assert.ok(where.includes(`<select data-key="${f.key}"`), `${f.key} is not a select`);
     } else if (!['plots', 'milsov', 'calibration', 'boosters', 'upkeepBuildings', 'prestige',
       'minimums', 'terrains'].includes(f.type)) {
@@ -221,7 +221,7 @@ test('every control is driven by one label of its own', () => {
     // The Production table's controls name themselves, checked above.
     if (f.group === 'Production') continue;
     if (f.type === 'checkbox') assert.ok(seen.has(`sov-cb-${f.key}`), `${f.key} lost its label`);
-    if (['number', 'select', 'milsov'].includes(f.type)) {
+    if (['number', 'select', 'milsov', 'caster'].includes(f.type)) {
       assert.ok(seen.has(`sov-in-${f.key}`), `${f.key} lost its label`);
     }
   }

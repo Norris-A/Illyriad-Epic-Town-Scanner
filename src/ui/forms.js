@@ -23,7 +23,7 @@ import { ICONS, PRODUCTION_ICONS, UPKEEP_GROUP_ICONS } from '../game-icons.js';
 import { computeBOther, computeResearch, prestigeBonus, researchAt } from '../scoring.js';
 import { DEFAULT_FOCUS } from '../focus.js';
 import { SETTINGS_FIELDS, validatePlots } from '../settings.js';
-import { profileKey, profileLabel } from '../profiles.js';
+import { casterRetreats, profileKey, profileLabel } from '../profiles.js';
 import { attr, count, escapeHtml, productionLabel } from './format.js';
 
 /**
@@ -75,6 +75,37 @@ function selectFieldHtml(f, value) {
 
 function optionHtml(value, label, selected) {
   return `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+}
+
+/**
+ * The Nature's Bounty caster, holding only "Set by hand" and the chosen town
+ * until the panel fills it with casterOptionsHtml.
+ */
+function casterFieldHtml(f, value) {
+  const id = `sov-in-${f.key}`;
+  const chosen = value ? optionHtml(value, value, true) : '';
+  return fieldRowHtml({
+    id,
+    label: escapeHtml(f.label),
+    row: ` data-key="${f.key}"${attr('title', f.hint)}`,
+    control: `<select data-key="${f.key}" id="${id}"><option value="">Set by hand</option>${chosen}</select>`,
+  });
+}
+
+/**
+ * The caster's options: "Set by hand", then each town profile with a
+ * Geomancers' Retreat, and `chosen` whatever it has.
+ */
+export function casterOptionsHtml(profiles, chosen) {
+  const towns = Object.keys(profiles.towns ?? {})
+    .filter((key) => key === chosen || casterRetreats(profiles, key) > 0)
+    .map((key) => [key, profileLabel(profiles, key)])
+    .sort((a, b) => a[1].localeCompare(b[1]));
+  const option = (value, label) => optionHtml(value, label, value === (chosen ?? ''));
+  return option('', 'Set by hand') + towns.map(([key, label]) => {
+    const n = casterRetreats(profiles, key);
+    return option(key, `${label}: ${n} ${n === 1 ? 'retreat' : 'retreats'}`);
+  }).join('');
 }
 
 function checkboxFieldHtml(f, value) {
@@ -266,6 +297,7 @@ function fieldHtml(f, settings) {
     case 'calibration': return calibrationFieldHtml(f, v);
     case 'upkeepBuildings': return upkeepBuildingsFieldHtml(f, v);
     case 'milsov': return milsovFieldHtml(f, v);
+    case 'caster': return casterFieldHtml(f, v);
     case 'terrains': return terrainsFieldHtml(f, v, 'data-terrain', 'sov-cb-terrain');
     default: return numberFieldHtml(f, v ?? f.fallback);
   }
@@ -354,7 +386,35 @@ export function profileBarHtml() {
   })}
       <button type="button" class="sov-profile-remove sec" hidden>Remove</button>
     </div>
-    <p class="sov-hint sov-profile-hint"></p>`;
+    <p class="sov-hint sov-profile-hint"></p>
+    <button type="button" class="sov-import-open sec"
+      title="Fill your towns’ profiles with the buildings the game has loaded: settle plots, booster buildings, the Flour Mill and City Buildings. Everything else in a profile stays as it is, and all of it can be edited afterwards.">Read Towns from the Game</button>
+    <div class="sov-import" hidden></div>
+    <p class="sov-hint sov-import-note"></p>`;
+}
+
+/**
+ * The towns Read Towns from the Game offers, each `{ key, label, ticked,
+ * changes }` with `changes` importChanges', and its two buttons.
+ */
+export function importListHtml(rows) {
+  const items = rows.map((r) => {
+    const what = r.changes === null ? 'new profile'
+      : r.changes.length ? r.changes.join(', ') : 'no change';
+    const id = `sov-cb-import-${r.key.replace('|', '_')}`;
+    return `<div class="sov-import-row">${checkboxRowHtml({
+      id,
+      label: escapeHtml(r.label),
+      checked: r.ticked,
+      hooks: ` data-import="${escapeHtml(r.key)}"`,
+    })}<p class="sov-hint">${escapeHtml(what)}</p></div>`;
+  }).join('');
+  return `<p class="sov-heading">Read towns from the game</p>${items}
+    <p class="sov-hint">Ticked towns get the game’s settle plots, booster buildings, Flour Mill
+      and City Buildings; the rest of each profile stays as it is. Number of Cities becomes
+      ${rows.length}.</p>
+    <div class="sov-toolbar"><button type="button" class="sov-import-go">Import Ticked Towns</button>
+      <button type="button" class="sov-import-cancel sec">Cancel</button></div>`;
 }
 
 /**
@@ -386,8 +446,12 @@ export function profileHintText(profiles) {
       + 'Site Filters are the same in every profile.'
     : 'Site Search scans with these settings. Optimal Sovereignty also uses them on any '
       + 'tile without a town profile of its own. Pick one of your towns on screen to give '
-      + 'it one.';
+      + 'it one, or read them all from the game.';
 }
+
+const POPULATION_NOTE = '<p class="sov-hint sov-pop-note" hidden title="The town’s population '
+  + 'now, from the game’s Taxation, Resources or Castle page. A plan is for the city once it '
+  + 'has grown, so Food Consumed per Hour is left as you set it."></p>';
 
 /** The City Configuration form; menu settings are not in it. */
 export function settingsFormHtml(settings) {
@@ -400,7 +464,8 @@ export function settingsFormHtml(settings) {
   const body = groups.map((g) => {
     const fields = g.name === 'Production'
       ? productionMatrixHtml(settings)
-      : g.fields.map((f) => subsectionHtml(f) + fieldHtml(f, settings)).join('');
+      : g.fields.map((f) => subsectionHtml(f) + fieldHtml(f, settings)
+        + (f.key === 'cityConsumption' ? POPULATION_NOTE : '')).join('');
     const extra = g.fields.some((f) => f.key === 'isCapital')
       ? '<div class="sov-derived"></div><p class="sov-derived-food"></p>'
       : '';

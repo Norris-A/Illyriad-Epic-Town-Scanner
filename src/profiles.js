@@ -1,10 +1,11 @@
 // Town profiles: a City Configuration for each of your towns, laid over the one
 // Site Search scans with. `profiles` is `{ settings, towns, active }`: `settings`
 // the Site Search configuration, which also holds what every profile shares; `towns`
-// each town's own, keyed by profileKey, as `{ name, settings }`,
+// each town's own, keyed by profileKey, as `{ name, settings, skipImport? }`,
 // settings holding only TOWN_KEYS; `active` the key of the profile being edited,
 // null for Site Search. No DOM.
 
+import { NATURES_BOUNTY_BY_RETREATS } from './constants.js';
 import { TOWN_KEYS } from './settings.js';
 
 /** A town's profile key: its coordinates as the game shows them. */
@@ -17,10 +18,28 @@ export function townPart(settings) {
   return Object.fromEntries(TOWN_KEYS.map((k) => [k, settings[k]]));
 }
 
-/** The settings profile `key` plans with: Site Search's where it has no profile. */
+/**
+ * The Geomancers' Retreats Nature's Bounty is cast with from town `key`: as
+ * many as its profile has, up to the most the table goes to. Null when it has
+ * no profile.
+ */
+export function casterRetreats(profiles, key) {
+  const town = key ? profiles.towns?.[key] : null;
+  if (!town) return null;
+  return Math.min(town.settings.upkeepBuildings?.geomancersRetreat ?? 0,
+    NATURES_BOUNTY_BY_RETREATS.length - 1);
+}
+
+/**
+ * The settings profile `key` plans with: Site Search's where it has no
+ * profile. Where Nature's Bounty is cast from a town with a profile, that
+ * town's retreats stand in for the ones set by hand.
+ */
 export function profileSettings(profiles, key = profiles.active) {
   const town = key ? profiles.towns?.[key] : null;
-  return town ? { ...profiles.settings, ...town.settings } : profiles.settings;
+  const s = town ? { ...profiles.settings, ...town.settings } : profiles.settings;
+  const retreats = casterRetreats(profiles, s.natureFrom);
+  return retreats === null ? s : { ...s, geomancerRetreats: retreats };
 }
 
 /** `profiles` after the active profile's settings became `settings`. */

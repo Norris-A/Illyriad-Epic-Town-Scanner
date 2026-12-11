@@ -7,10 +7,10 @@ import assert from 'node:assert/strict';
 import { DEFAULT_SETTINGS } from '../src/constants.js';
 import { SETTINGS_FIELDS, TOWN_KEYS } from '../src/settings.js';
 import {
-  profileKey, profileLabel, profileSettings, townPart, withEdit, withTown, withoutTown,
+  casterRetreats, profileKey, profileLabel, profileSettings, townPart, withEdit, withTown, withoutTown,
 } from '../src/profiles.js';
 import { decodeSettings, encodeSettings, sanitizeTowns } from '../src/settings-store.js';
-import { profileBarHtml, profileOptionsHtml } from '../src/ui/forms.js';
+import { casterOptionsHtml, profileBarHtml, profileOptionsHtml } from '../src/ui/forms.js';
 
 const fresh = () => ({ settings: { ...DEFAULT_SETTINGS }, towns: {}, active: null });
 const eruyt = { x: 360, y: -3178, name: 'Eruyt' };
@@ -115,4 +115,43 @@ test('the profile bar carries every hook createPanel reads back out of it', () =
   for (const hook of ['class="sov-profile"', 'sov-profile-remove sec', 'sov-profile-hint']) {
     assert.ok(html.includes(hook), `markup is missing ${hook}`);
   }
+});
+
+const withRetreats = (p, n) => withEdit(p, {
+  ...profileSettings(p), upkeepBuildings: { ...DEFAULT_SETTINGS.upkeepBuildings, geomancersRetreat: n },
+});
+
+test("Nature's Bounty cast from a town counts that town's retreats", () => {
+  const caster = withRetreats(withTown(fresh(), eruyt), 3);
+  const iryut = withEdit(withTown(caster, { x: 363, y: -3176, name: 'Iryut' }), {
+    ...DEFAULT_SETTINGS, geomancerRetreats: 0, natureFrom: '360|-3178',
+  });
+  assert.equal(profileSettings(iryut).geomancerRetreats, 3);
+  const more = withRetreats({ ...iryut, active: '360|-3178' }, 9);
+  assert.equal(profileSettings(more, '363|-3176').geomancerRetreats, 4, 'no more than the table holds');
+  const sites = withEdit({ ...iryut, active: null }, { ...DEFAULT_SETTINGS, natureFrom: '360|-3178' });
+  assert.equal(profileSettings(sites).geomancerRetreats, 3, 'Site Search can be cast on from a town');
+  const gone = withoutTown(iryut, '360|-3178');
+  assert.equal(profileSettings(gone, '363|-3176').geomancerRetreats, 0, 'with the caster gone, by hand');
+  assert.equal(casterRetreats(gone, '360|-3178'), null);
+});
+
+test('the caster list offers the towns with a retreat, and the one chosen', () => {
+  const caster = withRetreats(withTown(fresh(), eruyt), 1);
+  const p = withTown(caster, { x: 363, y: -3176, name: 'Iryut' });
+  const html = casterOptionsHtml(p, null);
+  assert.match(html, /<option value="" selected>Set by hand<\/option>/);
+  assert.match(html, /<option value="360\|-3178">Eruyt \(360\|-3178\): 1 retreat<\/option>/);
+  assert.doesNotMatch(html, /Iryut/, 'a town with no retreat casts nothing');
+  assert.match(casterOptionsHtml(p, '363|-3176'), /value="363\|-3176" selected>Iryut \(363\|-3176\): 0 retreats/);
+});
+
+test('town profiles keep being left out of the import through the store', () => {
+  const p = withTown(fresh(), eruyt);
+  p.towns[p.active] = { ...p.towns[p.active], skipImport: true };
+  assert.equal(decodeSettings(encodeSettings(p.settings, p)).towns[p.active].skipImport, true);
+  assert.equal(sanitizeTowns({ '1|2': { name: 'x', settings: {}, skipImport: 'yes' } })['1|2'].skipImport,
+    undefined);
+  assert.equal(decodeSettings(encodeSettings({ ...DEFAULT_SETTINGS, natureFrom: 'nowhere' })).settings.natureFrom,
+    null);
 });

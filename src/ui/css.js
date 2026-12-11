@@ -122,6 +122,11 @@ export const CSS = `
 .sov-gated{opacity:.4}
 .sov-profile-bar{display:flex;align-items:center;gap:8px}
 .sov-profile-bar>.sov-f{flex:1}
+.sov-import-open{margin:2px 0 4px}
+.sov-import{margin:0 0 6px;padding:6px 9px;background:var(--card);border:1px solid var(--line);
+  border-radius:6px}
+.sov-import-row>.sov-hint{margin:0 0 4px}
+.sov-import .sov-toolbar{margin:6px 0 0}
 
 .sov-sec{margin:0 0 6px;background:var(--card);border:1px solid var(--line);border-radius:6px}
 .sov-sec>summary{display:flex;align-items:center;gap:8px;padding:6px 9px;cursor:pointer;

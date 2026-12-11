@@ -726,6 +726,9 @@ export const DEFAULT_SETTINGS = {
   // is calibrated against.
   naturesBounty: true,
   geomancerRetreats: 2,
+  // The x|y of the town profile casting Nature's Bounty, whose Geomancers'
+  // Retreats then stand in for geomancerRetreats; null sets them by hand.
+  natureFrom: null,
   cityCount: 1,
   isCapital: false,
   allembine: true,

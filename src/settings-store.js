@@ -15,6 +15,7 @@ import {
   parseResourceMinimums,
   parsePrestige,
   parseTerrains,
+  parseCaster,
   TOWN_KEY,
 } from './settings.js';
 
@@ -83,6 +84,9 @@ export function sanitizeSettings(raw) {
       case 'milsov':
         out.milsovStructure = parseMilsovStructure(v);
         break;
+      case 'caster':
+        out[f.key] = parseCaster(v);
+        break;
       case 'calibration':
         out.rpCalibration = parseRpCalibration(v?.observedRpPerHour, v?.atTax, v?.prestige);
         break;
@@ -126,8 +130,9 @@ function driftNote(stored) {
 }
 
 /**
- * Coerce anything into town profiles: each keyed "x|y", named, and holding a
- * complete set of TOWN_KEYS. Anything else is dropped.
+ * Coerce anything into town profiles: each keyed "x|y", named, holding a
+ * complete set of TOWN_KEYS, and `skipImport` where it is left out of reading
+ * towns from the game. Anything else is dropped.
  */
 export function sanitizeTowns(raw) {
   const out = {};
@@ -137,6 +142,7 @@ export function sanitizeTowns(raw) {
     out[key] = {
       name: typeof town.name === 'string' ? town.name : '',
       settings: townPart(sanitizeSettings(town.settings)),
+      ...(town.skipImport === true && { skipImport: true }),
     };
   }
   return out;

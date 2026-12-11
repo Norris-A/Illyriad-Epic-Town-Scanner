@@ -20,6 +20,7 @@ import { DEFAULT_FOCUS, ownTowns } from '../focus.js';
 import {
   profileKey, profileLabel, profileSettings, townPart, withEdit, withTown, withoutTown,
 } from '../profiles.js';
+import { importChanges, importSummary, withGameTowns } from '../game-towns.js';
 import {
   SETTINGS_FIELDS,
   clampNumber,
@@ -31,6 +32,7 @@ import {
   parseResourceMinimums,
   parsePrestige,
   parseTerrains,
+  parseCaster,
   scanSettingsDiffer,
 } from '../settings.js';
 import { isWorldMapHash } from '../map-view.js';
@@ -41,8 +43,10 @@ import {
 import { innerTarget, installTooltips } from './tooltips.js';
 import {
   capitalDerivedHtml,
+  casterOptionsHtml,
   changelogHtml,
   focusFormHtml,
+  importListHtml,
   plotBarHtml,
   profileBarHtml,
   profileHintText,
@@ -54,6 +58,7 @@ import {
   settingsMenuHtml,
 } from './forms.js';
 import { resultsHtml, scanSummaryText } from './results.js';
+import { count } from './format.js';
 import { toggleDetail } from './plan-block.js';
 import { createFocusPane } from './focus-pane.js';
 
@@ -74,6 +79,8 @@ const ABOUT_TIP = 'Unofficial fan tool. Illyriad, its game data and the game’s
  *   the form, invalid settings included
  * @param {() => object|null} [o.getPayload] the map payload on screen, read
  *   afresh for each Optimise and town picker rebuild
+ * @param {() => object[]} [o.getGameTowns] your towns as the game has them
+ *   loaded, as readGameTowns gives them
  * @param {(view: object, onLoaded: () => void) => (() => void)|null}
  *   [o.whenViewLoaded] call `onLoaded` once the client has loaded `view`;
  *   returns what stops the wait, or null where it cannot wait
@@ -86,7 +93,7 @@ const ABOUT_TIP = 'Unofficial fan tool. Illyriad, its game data and the game’s
  */
 export function createPanel({
   onScan, initialSettings, initialTowns, initialActive, onSettingsChange, getPayload,
-  whenViewLoaded, onSelect, onPaneShown, onFocusPlan, onPickOnMap,
+  getGameTowns, whenViewLoaded, onSelect, onPaneShown, onFocusPlan, onPickOnMap,
 }) {
   // Everything the panel draws lives in a shadow root, where no rule from the
   // page can match it. `all` stops the host passing the page's inherited font
@@ -208,6 +215,9 @@ export function createPanel({
 
   const $ = (sel) => root.querySelector(sel);
   const form = $('.sov-form');
+  // Each town's population as the game last showed it, by profile key. Never
+  // saved, and never written into a setting.
+  const populations = new Map();
   const scanBtn = $('.sov-scan');
 
   // The header's popovers sit beside the panel, not in it, so the panel's
@@ -290,6 +300,9 @@ export function createPanel({
             form.querySelector(`select[data-key="${f.key}"]`).value,
           );
           break;
+        case 'caster':
+          out[f.key] = parseCaster(form.querySelector(`select[data-key="${f.key}"]`).value);
+          break;
         case 'calibration':
           out.rpCalibration = parseRpCalibration(
             form.querySelector('[data-cal="observedRpPerHour"]').value,
@@ -360,6 +373,9 @@ export function createPanel({
         case 'milsov':
           form.querySelector(`select[data-key="${f.key}"]`).value = v ?? '';
           break;
+        case 'caster':
+          syncCaster(v);
+          break;
         case 'calibration':
           form.querySelector('[data-cal="observedRpPerHour"]').value = v?.observedRpPerHour ?? '';
           form.querySelector('[data-cal="atTax"]').value = v?.atTax ?? 0;
@@ -402,6 +418,11 @@ export function createPanel({
     return form.querySelectorAll(`.sov-f-block[data-key="${key}"] [data-terrain]`);
   }
 
+  /** Offer the towns Nature's Bounty can be cast from, with `chosen` picked. */
+  function syncCaster(chosen) {
+    form.querySelector('select[data-key="natureFrom"]').innerHTML = casterOptionsHtml(profiles, chosen);
+  }
+
   function writePlots(plots) {
     for (const p of PLOT_KEYS) form.querySelector(`[data-plot="${p}"]`).value = plots?.[p] ?? 0;
   }
@@ -410,9 +431,18 @@ export function createPanel({
 
   // `save` is off for the first layout, when nothing has been edited.
   function refresh({ save = true } = {}) {
-    const { settings: s } = readSettings();
-    profiles = withEdit(profiles, s);
+    const { settings: edited } = readSettings();
+    profiles = withEdit(profiles, edited);
     if (save) onSettingsChange?.(profiles);
+
+    // A caster's retreats can have just changed, in this profile or its own.
+    syncCaster(edited.natureFrom);
+    const s = profileSettings(profiles);
+    form.querySelector('select[data-key="geomancerRetreats"]').value = String(s.geomancerRetreats);
+    const population = populations.get(profiles.active);
+    const popNote = $('.sov-pop-note');
+    popNote.hidden = population === undefined || population === s.cityConsumption;
+    popNote.textContent = popNote.hidden ? '' : `Now ${count(population)} in the game.`;
 
     // Disable controls whose precondition is off. Disabled inputs still read
     // back, so nothing is lost.
@@ -468,7 +498,7 @@ export function createPanel({
     }
   }
 
-  /** The profile Site Search scans on. */
+  /** The profile Site Search scans on, with its Nature's Bounty caster's retreats. */
   function siteSettings() {
     return profileSettings(profiles, null);
   }
@@ -565,6 +595,37 @@ export function createPanel({
     const label = profileLabel(profiles, profiles.active);
     if (!window.confirm(`Remove the profile for ${label}? Its settings cannot be brought back.`)) return;
     showProfile(withoutTown(profiles, profiles.active));
+  });
+
+  // --- reading towns from the game ---
+
+  const importBox = $('.sov-import');
+  const importNote = $('.sov-import-note');
+  let gameTowns = [];   // the towns the open list offers
+
+  $('.sov-import-open').addEventListener('click', () => {
+    gameTowns = getGameTowns?.() ?? [];
+    importBox.hidden = !gameTowns.length;
+    importNote.textContent = gameTowns.length
+      ? '' : 'The game has not loaded your towns yet. Open any Town page, then try again.';
+    importBox.innerHTML = importListHtml(gameTowns.map((t) => ({
+      key: t.key,
+      label: `${t.name} (${t.key})`,
+      ticked: !profiles.towns[t.key]?.skipImport,
+      changes: importChanges(profiles, t),
+    })));
+  });
+  importBox.addEventListener('click', (e) => {
+    if (e.target.closest('.sov-import-cancel')) {
+      importBox.hidden = true;
+      return;
+    }
+    if (!e.target.closest('.sov-import-go')) return;
+    const picked = new Set([...importBox.querySelectorAll('[data-import]:checked')]
+      .map((el) => el.dataset.import));
+    importNote.textContent = importSummary(profiles, gameTowns, picked);
+    importBox.hidden = true;
+    showProfile(withGameTowns(profiles, gameTowns, picked));
   });
 
   form.addEventListener('click', (e) => {
@@ -760,6 +821,11 @@ export function createPanel({
       }
       row.scrollIntoView({ block: 'nearest' });
       return true;
+    },
+    /** Note the population the game shows for town `key`, beside its Food Consumed per Hour. */
+    setPopulation(key, population) {
+      populations.set(key, population);
+      refresh({ save: false });
     },
     planAt: focusPane.planAt,
     setPicking: focusPane.setPicking,

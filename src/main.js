@@ -7,6 +7,8 @@ import { createPanel } from './ui/panel.js';
 import { createOverlay } from './overlay.js';
 import { createSettingsStore, decodeSettings, STORAGE_KEY } from './settings-store.js';
 import { DEFAULT_SETTINGS } from './constants.js';
+import { profileKey } from './profiles.js';
+import { isPopulationPage, readGameTowns, readPopulation } from './game-towns.js';
 
 /* global __WORKER_SOURCE__ */
 const workerUrl = URL.createObjectURL(
@@ -56,6 +58,31 @@ window.addEventListener('storage', (e) => {
 
 const viewOf = (p) => p && { x: p.x, y: p.y, zoom: p.zoom };
 
+/** Your towns as the game client has them loaded, keyed by town id; undefined before it has. */
+const gameTowns = () => window.dt?.[window.PlayerId]?.towns;
+
+// The pane on screen, null while the panel is folded.
+let paneShown = null;
+let populationTimer = null;
+
+/**
+ * Hand the panel the population the game's page shows for the town being
+ * viewed, while the panel is open on a page that shows it. The page fills in
+ * after the route changes, so the read is retried for a while.
+ */
+function readTownPopulation(tries = 20) {
+  clearTimeout(populationTimer);
+  if (paneShown === null || !isPopulationPage(window.location.hash)) return;
+  const town = gameTowns()?.[window.CurrentTown];
+  const population = readPopulation(document.body.innerText);
+  if (town?.name && population !== null) {
+    panel.setPopulation(profileKey(Number(town.x), Number(town.y)), population);
+  } else if (tries > 1) {
+    populationTimer = setTimeout(() => readTownPopulation(tries - 1), 500);
+  }
+}
+window.addEventListener('hashchange', () => readTownPopulation());
+
 const overlay = createOverlay({
   getView: () => viewOf(getLatestPayload()),
   onPickSite: (x, y) => panel.selectSite(x, y),
@@ -75,10 +102,16 @@ const panel = createPanel({
   },
   onScan: runScan,
   onSelect: (result) => overlay.outline(result),
-  onPaneShown: (pane) => overlay.setPane(pane),
+  onPaneShown: (pane) => {
+    overlay.setPane(pane);
+    paneShown = pane;
+    // The first report comes from inside createPanel, before `panel` is set.
+    setTimeout(() => readTownPopulation());
+  },
   onFocusPlan: (plan, geom) => overlay.showPlan(plan, geom),
   onPickOnMap: () => overlay.togglePick(),
   getPayload: getLatestPayload,
+  getGameTowns: () => readGameTowns(gameTowns()),
   whenViewLoaded,
 });
 

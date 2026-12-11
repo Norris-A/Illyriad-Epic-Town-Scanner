@@ -52,6 +52,11 @@ export function validatePlots(raw) {
 /** A town's profile key, "x|y", as stored. */
 export const TOWN_KEY = /^-?\d+\|-?\d+$/;
 
+/** Read the Nature's Bounty caster: a town's profile key, or null to set the retreats by hand. */
+export function parseCaster(raw) {
+  return typeof raw === 'string' && TOWN_KEY.test(raw) ? raw : null;
+}
+
 /** Read the military structure choice: null for none or for an unknown key. */
 export function parseMilsovStructure(raw) {
   const key = String(raw ?? '').trim();
@@ -131,13 +136,23 @@ export const SETTINGS_FIELDS = [
   },
   { key: 'naturesBounty', group: 'City Food', label: "Nature's Bounty", type: 'checkbox' },
   {
+    key: 'natureFrom',
+    group: 'City Food',
+    label: 'Cast From',
+    type: 'caster',
+    hint: 'The town that casts Nature’s Bounty here. Its Geomancers’ Retreats, under City '
+      + 'Buildings in its own profile, set the bonus. Only towns with a profile and a '
+      + `retreat are listed, and at most ${NATURES_BOUNTY_BY_RETREATS.length - 1} retreats count.`,
+    enabledWhen: (s) => !!s.naturesBounty,
+  },
+  {
     key: 'geomancerRetreats',
     group: 'City Food',
     label: 'Geomancer Retreats',
     type: 'select',
     parse: 'number',
     options: NATURES_BOUNTY_BY_RETREATS.map((bonus, n) => ({ value: n, label: `${n} (+${bonus}%)` })),
-    enabledWhen: (s) => !!s.naturesBounty,
+    enabledWhen: (s) => !!s.naturesBounty && !s.natureFrom,
   },
   {
     key: 'cityCount',

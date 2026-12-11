@@ -104,7 +104,8 @@ picks it up instead of silently running a stale copy.
 | `src/capture.js` | Reads the client's live `window.mapData`, cut to the tiles on screen. Reader only — no requests |
 | `src/worker.js` | Web Worker entry; bundled to a string and inlined |
 | `src/focus.js` | The Optimal Sovereignty calculator — one named tile, planned on the shared engine. No DOM |
-| `src/profiles.js` | Town profiles: each town's own City Configuration, laid over the one Site Search scans with, and which settings every profile shares. No DOM |
+| `src/profiles.js` | Town profiles: each town's own City Configuration, laid over the one Site Search scans with, and which settings every profile shares. Resolves Nature's Bounty cast from another town's retreats. No DOM |
+| `src/game-towns.js` | Reads your towns' buildings out of the game client's `dt[PlayerId].towns` into their profiles, and the population off the game's Taxation, Resources and Castle pages. No DOM |
 | `src/settings.js` | The City Configuration's settings, one entry each in `SETTINGS_FIELDS`, and the validators that read them from the form or from storage. No DOM |
 | `src/map-view.js` | Names the panel and the overlay share: World Map routes, a claim's cell in a plan, a sovereignty level's numeral |
 | `src/ui/panel.js` | Side panel controller — builds the panel and wires the three tabs, the gear menu and the changelog to their renderers. All of it is drawn in a shadow root, so the game's CSS cannot reach it; reach it from the console through `document.querySelector('sov-scanner').shadowRoot` |

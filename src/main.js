@@ -24,13 +24,13 @@ function flushSave() {
   if (!unsaved) return;
   clearTimeout(saveTimer);
   saveTimer = null;
-  const s = unsaved;
+  const { settings, towns, active } = unsaved;
   unsaved = null;
-  panel.setStoreNote(store.save(s));
+  panel.setStoreNote(store.save(settings, { towns, active }));
 }
 
-function saveSoon(s) {
-  unsaved = s;
+function saveSoon(profiles) {
+  unsaved = profiles;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, 250);
 }
@@ -47,9 +47,9 @@ document.addEventListener('visibilitychange', () => {
 // waiting to be saved: that one is newer and wins.
 window.addEventListener('storage', (e) => {
   if (e.key !== STORAGE_KEY || e.newValue === null || unsaved) return;
-  const { settings: s } = decodeSettings(e.newValue);
+  const { settings: s, towns } = decodeSettings(e.newValue);
   if (!s) return;
-  panel.setSettings(s, { save: false });
+  panel.setProfiles({ settings: s, towns }, { save: false });
   overlay.setEnabled(s.mapOverlay);
   panel.setStoreNote('Settings were changed in another tab; this panel now matches them.');
 });
@@ -67,9 +67,11 @@ const overlay = createOverlay({
 
 const panel = createPanel({
   initialSettings: restored.settings ?? DEFAULT_SETTINGS,
-  onSettingsChange: (s) => {
-    overlay.setEnabled(s.mapOverlay);
-    saveSoon(s);
+  initialTowns: restored.towns,
+  initialActive: restored.active,
+  onSettingsChange: (profiles) => {
+    overlay.setEnabled(profiles.settings.mapOverlay);
+    saveSoon(profiles);
   },
   onScan: runScan,
   onSelect: (result) => overlay.outline(result),
@@ -93,7 +95,7 @@ function endScan(status) {
 }
 
 function runScan() {
-  const { settings, errors } = panel.getSettings();
+  const { settings, errors } = panel.getSiteSettings();
   if (errors.length) {
     panel.setStatus(errors.join(' '));
     return;

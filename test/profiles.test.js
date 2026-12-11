@@ -1,0 +1,118 @@
+// Town profiles: what each town keeps of its own, what every profile shares,
+// and how they are stored and offered.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { DEFAULT_SETTINGS } from '../src/constants.js';
+import { SETTINGS_FIELDS, TOWN_KEYS } from '../src/settings.js';
+import {
+  profileKey, profileLabel, profileSettings, townPart, withEdit, withTown, withoutTown,
+} from '../src/profiles.js';
+import { decodeSettings, encodeSettings, sanitizeTowns } from '../src/settings-store.js';
+import { profileBarHtml, profileOptionsHtml } from '../src/ui/forms.js';
+
+const fresh = () => ({ settings: { ...DEFAULT_SETTINGS }, towns: {}, active: null });
+const eruyt = { x: 360, y: -3178, name: 'Eruyt' };
+
+test('a town keeps its own of everything but the account, the Site Filters and the gear menu', () => {
+  assert.ok(!TOWN_KEYS.includes('cityCount'));
+  for (const f of SETTINGS_FIELDS) {
+    const shared = f.menu || f.account || f.group === 'Site Filters';
+    assert.equal(TOWN_KEYS.includes(f.key), !shared, f.key);
+  }
+  for (const key of ['plots', 'isCapital', 'allembine', 'overflowingInsight', 'prestige', 'maxBuildings']) {
+    assert.ok(TOWN_KEYS.includes(key), key);
+  }
+});
+
+test('a new town profile begins as a copy of Site Search, and becomes the one edited', () => {
+  const p = withTown(fresh(), eruyt);
+  const key = profileKey(360, -3178);
+  assert.equal(p.active, key);
+  assert.equal(p.towns[key].name, 'Eruyt');
+  assert.deepEqual(profileSettings(p), fresh().settings);
+  assert.equal(profileLabel(p, key), 'Eruyt (360|-3178)');
+  assert.equal(profileLabel(p, null), 'Site Search');
+});
+
+test('adding a town that has a profile keeps it', () => {
+  const p = withEdit(withTown(fresh(), eruyt), { ...DEFAULT_SETTINGS, isCapital: true });
+  const again = withTown({ ...p, active: null }, eruyt);
+  assert.equal(profileSettings(again).isCapital, true);
+});
+
+test("editing a town changes its own settings there, and the shared ones everywhere", () => {
+  const p = withEdit(withTown(fresh(), eruyt), {
+    ...DEFAULT_SETTINGS, isCapital: true, cityCount: 10, tMin: 40, mapOverlay: false,
+  });
+  assert.equal(profileSettings(p).isCapital, true);
+  const sites = profileSettings(p, null);
+  assert.equal(sites.isCapital, false, 'Site Search keeps its own');
+  assert.equal(sites.cityCount, 10, 'the account is shared');
+  assert.equal(sites.tMin, 40, 'the Site Filters are shared');
+  assert.equal(sites.mapOverlay, false, 'the gear menu is shared');
+  assert.deepEqual(Object.keys(p.towns[p.active].settings).sort(), [...TOWN_KEYS].sort());
+});
+
+test('editing Site Search leaves every town its own settings', () => {
+  const town = withEdit(withTown(fresh(), eruyt), { ...DEFAULT_SETTINGS, isCapital: true });
+  const p = withEdit({ ...town, active: null }, { ...DEFAULT_SETTINGS, cityConsumption: 1234 });
+  assert.equal(profileSettings(p, null).cityConsumption, 1234);
+  assert.equal(profileSettings(p, profileKey(360, -3178)).cityConsumption, DEFAULT_SETTINGS.cityConsumption);
+  assert.equal(profileSettings(p, profileKey(360, -3178)).isCapital, true);
+});
+
+test('removing the town being edited goes back to Site Search', () => {
+  const p = withoutTown(withTown(fresh(), eruyt), profileKey(360, -3178));
+  assert.deepEqual(p.towns, {});
+  assert.equal(p.active, null);
+});
+
+test('town profiles survive the store, and only well-formed ones', () => {
+  const p = withEdit(withTown(fresh(), eruyt), { ...DEFAULT_SETTINGS, isCapital: true });
+  const back = decodeSettings(encodeSettings(p.settings, p));
+  assert.deepEqual(back.towns, p.towns);
+  assert.equal(back.active, p.active);
+
+  const junk = sanitizeTowns({
+    'not a key': { name: 'x', settings: {} },
+    '1|2': 'nope',
+    '3|4': { name: 7, settings: { isCapital: 'yes', plots: { food: 3 } } },
+  });
+  assert.deepEqual(Object.keys(junk), ['3|4']);
+  assert.equal(junk['3|4'].name, '');
+  assert.equal(junk['3|4'].settings.isCapital, true);
+  assert.deepEqual(junk['3|4'].settings.plots, DEFAULT_SETTINGS.plots, 'plots that do not total 25 default');
+  assert.deepEqual(townPart(junk['3|4'].settings), junk['3|4'].settings);
+});
+
+test('settings saved before profiles load with none, on Site Search', () => {
+  const old = JSON.stringify({ version: 2, settings: { ...DEFAULT_SETTINGS, tMin: 12 } });
+  const r = decodeSettings(old);
+  assert.equal(r.settings.tMin, 12);
+  assert.deepEqual(r.towns, {});
+  assert.equal(r.active, null);
+  assert.equal(decodeSettings(JSON.stringify({ settings: DEFAULT_SETTINGS, active: '1|1' })).active, null,
+    'an active profile that does not exist is not opened');
+});
+
+test('the picker offers Site Search, the profiles, and your towns on screen without one', () => {
+  const p = withTown(fresh(), eruyt);
+  const html = profileOptionsHtml(p, [
+    { x: 360, y: -3178, name: 'Eruyt', label: 'Eruyt (360|-3178)' },
+    { x: 363, y: -3176, name: 'Iryut <b>', label: 'Iryut <b> (363|-3176)' },
+  ]);
+  assert.match(html, /<option value="">Site Search<\/option>/);
+  assert.match(html, /<optgroup label="Your towns"><option value="360\|-3178" selected>Eruyt \(360\|-3178\)/);
+  assert.match(html, /<optgroup label="Add a town on screen"><option value="add:363\|-3176">Iryut &lt;b&gt;/);
+  assert.equal((html.match(/360\|-3178/g) ?? []).length, 2, 'a town with a profile is not offered again');
+  assert.doesNotMatch(profileOptionsHtml(fresh()), /optgroup/);
+});
+
+test('the profile bar carries every hook createPanel reads back out of it', () => {
+  const html = profileBarHtml();
+  for (const hook of ['class="sov-profile"', 'sov-profile-remove sec', 'sov-profile-hint']) {
+    assert.ok(html.includes(hook), `markup is missing ${hook}`);
+  }
+});

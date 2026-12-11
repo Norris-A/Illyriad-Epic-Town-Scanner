@@ -90,6 +90,9 @@ export const CSS = `
 .sov-run{margin:8px 0 4px}
 .sov-panel .sov-run button{width:100%;justify-content:center;padding:7px 11px}
 .sov-toolbar{display:flex;align-items:center;gap:6px;margin:0 0 8px}
+.sov-scan-with{margin:-4px 0 8px}
+.sov-panel button.sov-link{display:inline;padding:0;background:none;color:var(--blue);
+  font:inherit;text-decoration:underline}
 
 .sov-panel input[type=number],.sov-panel select,.sov-menu select{background:#121212;color:#ddd;
   border:1px solid var(--line2);border-radius:4px;padding:2px 5px;font:inherit;box-sizing:border-box}
@@ -117,6 +120,8 @@ export const CSS = `
 .sov-f input[type=number]{width:70px;text-align:right}
 .sov-f select{max-width:180px}
 .sov-gated{opacity:.4}
+.sov-profile-bar{display:flex;align-items:center;gap:8px}
+.sov-profile-bar>.sov-f{flex:1}
 
 .sov-sec{margin:0 0 6px;background:var(--card);border:1px solid var(--line);border-radius:6px}
 .sov-sec>summary{display:flex;align-items:center;gap:8px;padding:6px 9px;cursor:pointer;

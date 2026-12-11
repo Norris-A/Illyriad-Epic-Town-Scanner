@@ -16,7 +16,10 @@ import {
 import { APP_ICON_SVG, GLYPHS } from '../app-icons.js';
 import { CHANGELOG } from '../changelog.js';
 import { computeBOther } from '../scoring.js';
-import { DEFAULT_FOCUS } from '../focus.js';
+import { DEFAULT_FOCUS, ownTowns } from '../focus.js';
+import {
+  profileKey, profileLabel, profileSettings, townPart, withEdit, withTown, withoutTown,
+} from '../profiles.js';
 import {
   SETTINGS_FIELDS,
   clampNumber,
@@ -41,6 +44,9 @@ import {
   changelogHtml,
   focusFormHtml,
   plotBarHtml,
+  profileBarHtml,
+  profileHintText,
+  profileOptionsHtml,
   researchInUse,
   scanFormHtml,
   sectionSummaryHtml,
@@ -59,9 +65,13 @@ const ABOUT_TIP = 'Unofficial fan tool. Illyriad, its game data and the game’s
 
 /**
  * @param {object} o
- * @param {object} [o.initialSettings] already sanitized; defaults on first run
- * @param {(s: object) => void} [o.onSettingsChange] every committed edit, with
- *   the settings as read from the form, invalid ones included
+ * @param {object} [o.initialSettings] Site Search's profile, already sanitized;
+ *   defaults on first run
+ * @param {object} [o.initialTowns] the town profiles, already sanitized
+ * @param {string|null} [o.initialActive] the profile to open on, null for Site Search
+ * @param {(profiles: object) => void} [o.onSettingsChange] every committed edit,
+ *   with the profiles as profiles.js describes them, the active one as read from
+ *   the form, invalid settings included
  * @param {() => object|null} [o.getPayload] the map payload on screen, read
  *   afresh for each Optimise and town picker rebuild
  * @param {(view: object, onLoaded: () => void) => (() => void)|null}
@@ -75,8 +85,8 @@ const ABOUT_TIP = 'Unofficial fan tool. Illyriad, its game data and the game’s
  * @param {() => void} [o.onPickOnMap] Pick on map was pressed
  */
 export function createPanel({
-  onScan, initialSettings, onSettingsChange, getPayload, whenViewLoaded, onSelect,
-  onPaneShown, onFocusPlan, onPickOnMap,
+  onScan, initialSettings, initialTowns, initialActive, onSettingsChange, getPayload,
+  whenViewLoaded, onSelect, onPaneShown, onFocusPlan, onPickOnMap,
 }) {
   // Everything the panel draws lives in a shadow root, where no rule from the
   // page can match it. `all` stops the host passing the page's inherited font
@@ -91,7 +101,12 @@ export function createPanel({
 
   const root = document.createElement('div');
   root.className = 'sov-panel';
-  const opening = initialSettings ?? DEFAULT_SETTINGS;
+  let profiles = {
+    settings: initialSettings ?? DEFAULT_SETTINGS,
+    towns: initialTowns ?? {},
+    active: initialTowns?.[initialActive] ? initialActive : null,
+  };
+  const opening = profileSettings(profiles);
   root.innerHTML = `
     <h2 title="Sovereignty Site Scanner — drag to move, click to collapse"><span
         class="sov-h2-inner">${APP_ICON_SVG}<span
@@ -112,12 +127,14 @@ export function createPanel({
         ${scanFormHtml()}
         <div class="sov-toolbar"><button class="sov-scan"
             title="Rank every tile on screen you could settle">${GLYPHS.search}Scan</button></div>
+        <p class="sov-hint sov-scan-with">Scans with the <button type="button"
+          class="sov-link sov-scan-settings">Site Search settings</button> in City Configuration.</p>
         <div class="sov-status"></div>
         <div class="sov-results"></div>
         <div class="sov-diagnostics"></div>
       </section>
       <section data-pane="focus" hidden>${focusFormHtml(DEFAULT_FOCUS, opening)}</section>
-      <section data-pane="config" hidden>${settingsFormHtml(opening)}</section>
+      <section data-pane="config" hidden>${profileBarHtml()}${settingsFormHtml(opening)}</section>
     </div>`;
   // Shows which build is running, since Tampermonkey keeps its own copy.
   root.querySelector('.sov-build').textContent =
@@ -244,6 +261,11 @@ export function createPanel({
     return raw;
   }
 
+  function plotErrors(plots) {
+    const r = validatePlots(plots);
+    return r.ok ? [] : [`Settle plots total ${r.total}, must be ${PLOT_TOTAL} (${r.message}).`];
+  }
+
   function readSettings() {
     const errors = [];
     const out = {};
@@ -258,9 +280,9 @@ export function createPanel({
           break;
         }
         case 'plots': {
-          const r = validatePlots(plotInputs());
-          out.plots = r.plots;
-          if (!r.ok) errors.push(`Settle plots total ${r.total}, must be ${PLOT_TOTAL} (${r.message}).`);
+          const raw = plotInputs();
+          out.plots = validatePlots(raw).plots;
+          errors.push(...plotErrors(raw));
           break;
         }
         case 'milsov':
@@ -389,7 +411,8 @@ export function createPanel({
   // `save` is off for the first layout, when nothing has been edited.
   function refresh({ save = true } = {}) {
     const { settings: s } = readSettings();
-    if (save) onSettingsChange?.(s);
+    profiles = withEdit(profiles, s);
+    if (save) onSettingsChange?.(profiles);
 
     // Disable controls whose precondition is off. Disabled inputs still read
     // back, so nothing is lost.
@@ -428,17 +451,26 @@ export function createPanel({
       ? `In use: ${rp} research per hour at 0% tax, from your reading.`
       : `In use: ${rp} research per hour at 0% tax, from the settings above.`;
 
-    scanBtn.disabled = !plots.ok;
-    scanBtn.title = plots.ok ? '' : `Settle plot allocation must sum to ${PLOT_TOTAL}`;
+    // Site Search scans on its own profile, whichever is being edited.
+    const sitePlots = validatePlots(profiles.settings.plots).ok;
+    scanBtn.disabled = !sitePlots;
+    scanBtn.title = sitePlots ? '' : `Site Search's settle plot allocation must sum to ${PLOT_TOTAL}`;
+    profileRemove.hidden = !profiles.towns[profiles.active];
+    $('.sov-profile-hint').textContent = profileHintText(profiles);
 
     root.classList.toggle('sov-no-map', !s.mapOverlay);
-    markStale(s);
+    markStale(siteSettings());
     for (const el of root.querySelectorAll('[data-mirror-key], [data-mirror-plot], [data-mirror-terrain]')) {
       const own = mirrored(el);
       if (el.type === 'checkbox') el.checked = own.checked;
       // Compare as typed, so a value part-way through being typed is left alone.
       else if (el.value !== own.value) el.value = own.value;
     }
+  }
+
+  /** The profile Site Search scans on. */
+  function siteSettings() {
+    return profileSettings(profiles, null);
   }
 
   /** Show the results' notice when the form no longer holds what they were scanned with. */
@@ -483,9 +515,64 @@ export function createPanel({
     refresh();
   });
 
+  // --- profiles ---
+
+  const profilePick = $('.sov-profile');
+  const profileRemove = $('.sov-profile-remove');
+
+  /** Rebuild the profile picker, whose towns to add are the ones on screen. */
+  function syncProfilePicker() {
+    const payload = getPayload?.();
+    profilePick.innerHTML = profileOptionsHtml(profiles, payload ? ownTowns(payload) : []);
+  }
+
+  /** Switch to `next`'s active profile, showing it in the form. */
+  function showProfile(next, { save = true } = {}) {
+    profiles = next;
+    writeSettings(profileSettings(profiles), { save });
+    syncProfilePicker();
+  }
+
+  /**
+   * The settings Optimal Sovereignty plans x|y on: the town's profile where it
+   * has one, else Site Search's. The form switches to that profile, so the
+   * settings the optimiser mirrors are the ones it plans with.
+   */
+  function settingsAt(x, y) {
+    const key = profiles.towns[profileKey(x, y)] ? profileKey(x, y) : null;
+    if (key !== profiles.active) showProfile({ ...profiles, active: key });
+    return { ...readSettings(), label: profileLabel(profiles, key) };
+  }
+
+  profilePick.addEventListener('pointerdown', syncProfilePicker);
+  profilePick.addEventListener('focus', syncProfilePicker);
+  profilePick.addEventListener('change', () => {
+    const { value } = profilePick;
+    if (!value.startsWith('add:')) {
+      showProfile({ ...profiles, active: value || null });
+      return;
+    }
+    const [x, y] = value.slice('add:'.length).split('|').map(Number);
+    const payload = getPayload?.();
+    const town = payload ? ownTowns(payload).find((t) => t.x === x && t.y === y) : null;
+    showProfile(withTown(profiles, { x, y, name: town?.name }));
+  });
+  $('.sov-scan-settings').addEventListener('click', () => {
+    showProfile({ ...profiles, active: null });
+    showTab('config');
+  });
+  profileRemove.addEventListener('click', () => {
+    const label = profileLabel(profiles, profiles.active);
+    if (!window.confirm(`Remove the profile for ${label}? Its settings cannot be brought back.`)) return;
+    showProfile(withoutTown(profiles, profiles.active));
+  });
+
   form.addEventListener('click', (e) => {
     if (e.target.closest('.sov-reset')) {
-      writeSettings(DEFAULT_SETTINGS);
+      // A town's reset leaves what every profile shares alone.
+      writeSettings(profiles.towns[profiles.active]
+        ? { ...profiles.settings, ...townPart(DEFAULT_SETTINGS) }
+        : DEFAULT_SETTINGS);
     } else if (e.target.closest('.sov-prefill')) {
       prefill();
     }
@@ -583,7 +670,13 @@ export function createPanel({
   // --- Optimal Sovereignty ---
 
   const focusPane = createFocusPane({
-    pane: $('[data-pane="focus"]'), readSettings, getPayload, whenViewLoaded, onFocusPlan, onPickOnMap,
+    pane: $('[data-pane="focus"]'),
+    readSettings,
+    settingsAt,
+    getPayload,
+    whenViewLoaded,
+    onFocusPlan,
+    onPickOnMap,
   });
 
   /** Open a scanned site in the optimiser and plan it there. */
@@ -594,6 +687,7 @@ export function createPanel({
   }
 
   refresh({ save: false });
+  syncProfilePicker();
   focusPane.syncFocusRadiusHint();
   applyCollapsed();
 
@@ -603,9 +697,24 @@ export function createPanel({
     setStoreNote(text) {
       $('.sov-store-note').textContent = text ?? '';
     },
-    /** Returns `{ settings, errors }`; a scan is refused while there are errors. */
+    /** The profile being edited, as `{ settings, errors }`. */
     getSettings: readSettings,
     setSettings: writeSettings,
+    /** The profile Site Search scans on, as `{ settings, errors }`. */
+    getSiteSettings() {
+      const settings = siteSettings();
+      return { settings, errors: plotErrors(settings.plots) };
+    },
+    /**
+     * Load profiles saved elsewhere, keeping this panel on the profile it was
+     * editing while that still exists.
+     */
+    setProfiles(next, { save = true } = {}) {
+      showProfile({
+        ...next,
+        active: next.towns?.[profiles.active] ? profiles.active : null,
+      }, { save });
+    },
     setStatus(html) {
       root.querySelector('.sov-status').innerHTML = html;
     },
@@ -628,7 +737,7 @@ export function createPanel({
       const summary = { ...scan, candidates: results.length };
       $('.sov-prefill-src').textContent = '';   // the old selection is gone
       el.innerHTML = resultsHtml(results, scanSummaryText(summary));
-      markStale(readSettings().settings);
+      markStale(siteSettings());
 
       el.querySelectorAll('.sov-row').forEach((row) => {
         row.addEventListener('click', () => {

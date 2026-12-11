@@ -49,6 +49,9 @@ export function validatePlots(raw) {
   };
 }
 
+/** A town's profile key, "x|y", as stored. */
+export const TOWN_KEY = /^-?\d+\|-?\d+$/;
+
 /** Read the military structure choice: null for none or for an unknown key. */
 export function parseMilsovStructure(raw) {
   const key = String(raw ?? '').trim();
@@ -111,6 +114,7 @@ export function parseTerrains(raw) {
  *
  * `enabledWhen` disables a control whose precondition is off. `menu: true` puts
  * a setting in the gear menu instead of the City Configuration form.
+ * `account: true` marks a fact about the player's account rather than a town.
  */
 export const SETTINGS_FIELDS = [
   { key: 'plots', group: 'Settle Tile', label: 'Settle Plot Allocation', type: 'plots' },
@@ -135,7 +139,17 @@ export const SETTINGS_FIELDS = [
     options: NATURES_BOUNTY_BY_RETREATS.map((bonus, n) => ({ value: n, label: `${n} (+${bonus}%)` })),
     enabledWhen: (s) => !!s.naturesBounty,
   },
-  { key: 'cityCount', group: 'City Food', label: 'Number of Cities', type: 'number', min: 1, max: 999, integer: true, fallback: 1 },
+  {
+    key: 'cityCount',
+    group: 'City Food',
+    label: 'Number of Cities',
+    type: 'number',
+    min: 1,
+    max: 999,
+    integer: true,
+    fallback: 1,
+    account: true,
+  },
   { key: 'isCapital', group: 'City Food', label: 'This City is the Capital', type: 'checkbox' },
 
   // Both are flat additions the research reading contains, so it does not
@@ -267,6 +281,14 @@ export const SETTINGS_FIELDS = [
       + 'that map’s layout.',
   },
 ];
+
+/**
+ * The settings each town has its own of. The rest — the account's, the Site
+ * Filters and the gear menu's — are the same whichever town is being planned.
+ */
+export const TOWN_KEYS = SETTINGS_FIELDS
+  .filter((f) => !f.menu && !f.account && f.group !== 'Site Filters')
+  .map((f) => f.key);
 
 /** Whether two sets of settings differ in anything a scan reads; the gear menu's do not count. */
 export function scanSettingsDiffer(a, b) {

@@ -3,6 +3,7 @@
 // one written by an older build cannot leave the tool unable to scan.
 
 import { DEFAULT_SETTINGS } from './constants.js';
+import { townPart } from './profiles.js';
 import {
   SETTINGS_FIELDS,
   clampNumber,
@@ -14,6 +15,7 @@ import {
   parseResourceMinimums,
   parsePrestige,
   parseTerrains,
+  TOWN_KEY,
 } from './settings.js';
 
 export const STORAGE_KEY = 'illyriad-sov-scanner.settings';
@@ -123,11 +125,32 @@ function driftNote(stored) {
   return `Settings restored from an older build — ${parts.join(', ')}.`;
 }
 
-export function encodeSettings(settings) {
+/**
+ * Coerce anything into town profiles: each keyed "x|y", named, and holding a
+ * complete set of TOWN_KEYS. Anything else is dropped.
+ */
+export function sanitizeTowns(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [key, town] of Object.entries(raw)) {
+    if (!TOWN_KEY.test(key) || !town || typeof town !== 'object') continue;
+    out[key] = {
+      name: typeof town.name === 'string' ? town.name : '',
+      settings: townPart(sanitizeSettings(town.settings)),
+    };
+  }
+  return out;
+}
+
+/** The store's text for `settings`, Site Search's profile, and the town profiles beside it. */
+export function encodeSettings(settings, { towns = {}, active = null } = {}) {
+  const kept = sanitizeTowns(towns);
   return JSON.stringify({
     version: STORAGE_VERSION,
     savedAt: new Date().toISOString(),
     settings: sanitizeSettings(settings),
+    towns: kept,
+    active: kept[active] ? active : null,
   });
 }
 
@@ -135,14 +158,17 @@ export function encodeSettings(settings) {
  * Read a stored string back.
  *
  * @param {string|null} text
- * @returns {{settings: object|null, note: string}} settings is null only when
- *   nothing was stored — the caller's "first run". `note` is what to show the
- *   user, and is empty when the load was clean.
+ * @returns {{settings: object|null, towns: object, active: string|null, note: string}}
+ *   settings is null only when nothing was stored — the caller's "first run".
+ *   `towns` and `active` are the town profiles and the one being edited. `note`
+ *   is what to show the user, and is empty when the load was clean.
  */
 export function decodeSettings(text) {
-  if (text === null || text === undefined || text === '') return { settings: null, note: '' };
+  const none = { towns: {}, active: null };
+  if (text === null || text === undefined || text === '') return { settings: null, ...none, note: '' };
   const unreadable = () => ({
     settings: sanitizeSettings({}),
+    ...none,
     note: 'Saved settings were unreadable — defaults restored.',
   });
   let parsed;
@@ -154,12 +180,15 @@ export function decodeSettings(text) {
   // A bare settings object, as hand-edited in devtools, loads too.
   const body = parsed?.settings ?? parsed;
   if (!body || typeof body !== 'object' || Array.isArray(body)) return unreadable();
+  const towns = parsed?.settings ? sanitizeTowns(parsed.towns) : {};
+  const profiles = { towns, active: towns[parsed?.active] ? parsed.active : null };
 
   // An unversioned blob is hand-written, so it is read as current.
   const version = Number.isInteger(parsed?.version) ? parsed.version : STORAGE_VERSION;
   if (version > STORAGE_VERSION) {
     return {
       settings: sanitizeSettings(body),
+      ...profiles,
       note: 'Settings were saved by a newer build — what it knows and this one does not is at its default here.',
     };
   }
@@ -170,7 +199,7 @@ export function decodeSettings(text) {
     // The unmigrated settings still sanitize field by field.
     migrated = body;
   }
-  return { settings: sanitizeSettings(migrated), note: driftNote(migrated) };
+  return { settings: sanitizeSettings(migrated), ...profiles, note: driftNote(migrated) };
 }
 
 /**
@@ -194,8 +223,8 @@ function defaultStorage() {
  *
  * @param {object|null} [storage] anything with getItem and setItem
  * @returns {{load: function, save: function}} `load` never throws and never
- *   returns a partial object; `save` returns a note when it could not write,
- *   and '' when it did.
+ *   returns a partial object; `save` takes what encodeSettings does, and returns
+ *   a note when it could not write, and '' when it did.
  */
 export function createSettingsStore(storage = defaultStorage()) {
   const unavailable = !storage;
@@ -204,19 +233,26 @@ export function createSettingsStore(storage = defaultStorage()) {
       if (unavailable) {
         return {
           settings: sanitizeSettings({}),
+          towns: {},
+          active: null,
           note: 'This browser is not allowing local storage, so settings last for this session only.',
         };
       }
       try {
         return decodeSettings(storage.getItem(STORAGE_KEY));
       } catch {
-        return { settings: sanitizeSettings({}), note: 'Saved settings could not be read — defaults restored.' };
+        return {
+          settings: sanitizeSettings({}),
+          towns: {},
+          active: null,
+          note: 'Saved settings could not be read — defaults restored.',
+        };
       }
     },
-    save(settings) {
+    save(settings, profiles) {
       if (unavailable) return '';   // already said so once, on load
       try {
-        storage.setItem(STORAGE_KEY, encodeSettings(settings));
+        storage.setItem(STORAGE_KEY, encodeSettings(settings, profiles));
         return '';
       } catch {
         return 'Settings could not be saved — this browser refused the write.';

@@ -11,14 +11,17 @@ import { mountPlanBlock } from './plan-block.js';
 /**
  * @param {object} o
  * @param {Element} o.pane the tab's section, already holding focusFormHtml
- * @param {() => {settings: object, errors: string[]}} o.readSettings
+ * @param {() => {settings: object, errors: string[]}} o.readSettings the
+ *   profile being edited
+ * @param {(x: number, y: number) => {settings: object, errors: string[], label: string}}
+ *   o.settingsAt the profile to plan x|y on, and its name
  * @param {() => object|null} [o.getPayload]
  * @param {Function} [o.whenViewLoaded]
  * @param {Function} [o.onFocusPlan]
  * @param {() => void} [o.onPickOnMap]
  */
 export function createFocusPane({
-  pane, readSettings, getPayload, whenViewLoaded, onFocusPlan, onPickOnMap,
+  pane, readSettings, settingsAt, getPayload, whenViewLoaded, onFocusPlan, onPickOnMap,
 }) {
   const focusForm = pane.querySelector('.sov-focus-form');
   const status = pane.querySelector('.sov-focus-status');
@@ -87,14 +90,14 @@ export function createFocusPane({
       out.innerHTML = '';
       onFocusPlan?.(null);
     };
-    const read = readSettings();
-    if (read.errors.length) {
-      fail(read.errors.join(' '));
-      return;
-    }
     const { focus, errors } = parseFocus(readFocus());
     if (errors.length) {
       fail(errors.join(' '));
+      return;
+    }
+    const read = settingsAt(focus.x, focus.y);
+    if (read.errors.length) {
+      fail(read.errors.join(' '));
       return;
     }
 
@@ -112,7 +115,7 @@ export function createFocusPane({
       }
       return;
     }
-    status.textContent = '';
+    status.textContent = `Planned on the ${read.label} profile.`;
     out.innerHTML = focusResultHtml(result);
     mountPlanBlock(out.querySelector('.sov-plan-block'), {
       neighbours: result.neighbours,

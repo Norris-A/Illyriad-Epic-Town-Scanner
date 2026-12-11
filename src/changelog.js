@@ -4,9 +4,10 @@
 
 export const CHANGELOG = [
   {
-    version: '2.2.0',
+    version: '3.0.0',
     date: null,
     changes: [
+      'Each of your towns can have its own City Configuration. Pick a town on screen from Configuring at the top of City Configuration, and Optimal Sovereignty plans that town on its own plots, buildings and bonuses. The settings you have now become Site Search’s, and the link under Scan opens them. Number of Cities and the Site Filters are shared.',
       'The tax slider runs the whole 0–100% on every plan. Green is where your city pays its way; drag into the red and the plan says what runs short each hour, like the gold you’d send in to keep a low tax going.',
       'Optimal Sovereignty no longer asks for a Starting Tax. It opens at the tile’s highest tax, like Site Search does, and you drag from there.',
       'Plans open and re-plan far faster in Firefox.',

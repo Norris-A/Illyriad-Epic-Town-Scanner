@@ -287,7 +287,9 @@ export function ownTowns(payload) {
     if (!t.own || !Number.isFinite(t.x) || !Number.isFinite(t.y)) continue;
     if (!payload.data?.[tileKey(t.y, t.x)]) continue;
     const at = `${t.x}|${t.y}`;
-    if (!seen.has(at)) seen.set(at, { x: t.x, y: t.y, label: t.name ? `${t.name} (${at})` : at });
+    if (!seen.has(at)) {
+      seen.set(at, { x: t.x, y: t.y, name: t.name, label: t.name ? `${t.name} (${at})` : at });
+    }
   }
   return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label));
 }

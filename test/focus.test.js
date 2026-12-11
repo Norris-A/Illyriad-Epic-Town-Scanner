@@ -558,8 +558,8 @@ test('the picker lists your own towns, named, and no one else’s', () => {
     },
   };
   assert.deepEqual(ownTowns(payload), [
-    { x: 100, y: -3000, label: 'Ashford (100|-3000)' },
-    { x: 360, y: -3178, label: 'Rivermeet (360|-3178)' },
+    { x: 100, y: -3000, name: 'Ashford', label: 'Ashford (100|-3000)' },
+    { x: 360, y: -3178, name: 'Rivermeet', label: 'Rivermeet (360|-3178)' },
   ], 'sorted by name, and only the ones that are yours');
 });
 
@@ -577,7 +577,7 @@ test('a town with no record is offered by position', () => {
   const payload = {
     data: tiles([-3178, 360]), s: {}, t: { [tileKey(-3178, 360)]: { rd: 'Yours' } },
   };
-  assert.deepEqual(ownTowns(payload), [{ x: 360, y: -3178, label: '360|-3178' }]);
+  assert.deepEqual(ownTowns(payload), [{ x: 360, y: -3178, name: '', label: '360|-3178' }]);
 });
 
 // The `t` block reaches past the tiles on screen, so it can name a town whose
@@ -602,7 +602,9 @@ test('a town record is read for its name and position, whatever carries it', () 
   const payload = {
     data: tiles([-3178, 360]), s: {}, t: { [tileKey(-3178, 360)]: { t: rec, rd: 'Yours', v: 9 } },
   };
-  assert.deepEqual(ownTowns(payload), [{ x: 360, y: -3178, label: 'Eruyt (360|-3178)' }]);
+  assert.deepEqual(ownTowns(payload), [
+    { x: 360, y: -3178, name: 'Eruyt', label: 'Eruyt (360|-3178)' },
+  ]);
 
   assert.equal(townRecord({ t: rec }), rec, 'a nested record was not found');
   assert.equal(townRecord(rec), rec, 'a bare record was not found');

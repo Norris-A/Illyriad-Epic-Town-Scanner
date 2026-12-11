@@ -23,6 +23,7 @@ import { ICONS, PRODUCTION_ICONS, UPKEEP_GROUP_ICONS } from '../game-icons.js';
 import { computeBOther, computeResearch, prestigeBonus, researchAt } from '../scoring.js';
 import { DEFAULT_FOCUS } from '../focus.js';
 import { SETTINGS_FIELDS, validatePlots } from '../settings.js';
+import { profileKey, profileLabel } from '../profiles.js';
 import { attr, count, escapeHtml, productionLabel } from './format.js';
 
 /**
@@ -70,6 +71,10 @@ function selectFieldHtml(f, value) {
     row: ` data-key="${f.key}"`,
     control: `<select data-key="${f.key}" id="${id}">${opts}</select>`,
   });
+}
+
+function optionHtml(value, label, selected) {
+  return `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
 }
 
 function checkboxFieldHtml(f, value) {
@@ -337,6 +342,51 @@ export function sectionSummaryHtml(name, s) {
     default:
       return '';
   }
+}
+
+/** The City Configuration's profile picker, above its form, filled by profileOptionsHtml. */
+export function profileBarHtml() {
+  return `<div class="sov-profile-bar">
+      ${fieldRowHtml({
+    id: 'sov-in-profile',
+    label: 'Configuring',
+    control: '<select class="sov-profile" id="sov-in-profile"></select>',
+  })}
+      <button type="button" class="sov-profile-remove sec" hidden>Remove</button>
+    </div>
+    <p class="sov-hint sov-profile-hint"></p>`;
+}
+
+/**
+ * The profile picker's options: Site Search, the towns with a profile, then your
+ * towns in `onScreen`, ownTowns', that have none yet, valued "add:x|y".
+ */
+export function profileOptionsHtml(profiles, onScreen = []) {
+  const option = (value, label) => optionHtml(value, label, value === (profiles.active ?? ''));
+  const saved = Object.keys(profiles.towns ?? {})
+    .map((key) => [key, profileLabel(profiles, key)])
+    .sort((a, b) => a[1].localeCompare(b[1]));
+  const unsaved = onScreen.filter((t) => !profiles.towns?.[profileKey(t.x, t.y)]);
+  return [
+    option('', profileLabel(profiles, null)),
+    saved.length
+      ? `<optgroup label="Your towns">${saved.map(([key, label]) => option(key, label)).join('')}</optgroup>`
+      : '',
+    unsaved.length
+      ? `<optgroup label="Add a town on screen">${
+        unsaved.map((t) => option(`add:${profileKey(t.x, t.y)}`, t.label)).join('')}</optgroup>`
+      : '',
+  ].join('');
+}
+
+/** What the profile being edited is used for. */
+export function profileHintText(profiles) {
+  return profiles.towns?.[profiles.active]
+    ? 'Optimal Sovereignty plans this town on these settings. Number of Cities and the '
+      + 'Site Filters are the same in every profile.'
+    : 'Site Search scans with these settings. Optimal Sovereignty also uses them on any '
+      + 'tile without a town profile of its own. Pick one of your towns on screen to give '
+      + 'it one.';
 }
 
 /** The City Configuration form; menu settings are not in it. */

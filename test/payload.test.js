@@ -129,6 +129,15 @@ test('a lake or loch is no site', () => {
   }
 });
 
+// Icefield and Playa carry the same flags as a settleable Nunatak.
+test('a tile with no food is no site, whatever else it has', () => {
+  const tile = (i, rs) => ({ b: 0, l: 1, i, rs, sov: 1, hos: 1 });
+  for (const t of [tile(73, '0|0|0|0|0'), tile(95, '0|3|3|3|0')]) {
+    assert.equal(isCandidateSite(t, SITE, EMPTY, DEFAULT_SETTINGS, []).reason, 'not-settleable', `i:${t.i}`);
+  }
+  assert.deepEqual(isCandidateSite(tile(71, '0|1|3|7|1'), SITE, EMPTY, DEFAULT_SETTINGS, []), { ok: true });
+});
+
 const RIVER_BANK = { b: 20, l: 0, rs: '0|0|0|0|8', i: 59, sov: 1, hos: 1 };
 const RIVER = { b: 20, l: 0, rs: '0|0|0|0|0', i: 59 };
 

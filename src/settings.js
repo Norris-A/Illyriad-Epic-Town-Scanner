@@ -197,7 +197,7 @@ export const SETTINGS_FIELDS = [
     type: 'calibration',
   },
 
-  // Drawn as one table, a row per production. The Flour Mill is food's booster.
+  // Drawn as one table, a row per production. The Flourmill is food's booster.
   {
     key: 'resourceBoosters',
     group: 'Production',
@@ -207,7 +207,7 @@ export const SETTINGS_FIELDS = [
   {
     key: 'flourMill',
     group: 'Production',
-    label: `Flour Mill at Level 20 (+${FLOUR_MILL_L20}%)`,
+    label: `Flourmill at Level 20 (+${FLOUR_MILL_L20}%)`,
     type: 'checkbox',
   },
   {

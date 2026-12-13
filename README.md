@@ -173,7 +173,7 @@ whole configuration at a glance. Click a section to open it.
 | Settle Tile | How the settle tile's 25 plots will be split once terraformed. **Prefill from Selected Tile** copies the plots of the result row you last clicked |
 | City Food | Food eaten per hour, Nature's Bounty and Geomancer Retreats, how many cities you have, and whether this one is your capital |
 | Research | Allembine Research, Overflowing Insight, and an optional reading of your city's actual research output, which replaces the Library's estimated output |
-| Production | For each production: whether its booster building is built (the Flour Mill, for food), whether prestige is boosting it, and how much per hour the plan must leave spare |
+| Production | For each production: whether its booster building is built (the Flourmill, for food), whether prestige is boosting it, and how much per hour the plan must leave spare |
 | City Buildings | How many you have of each building that uses wood, clay, iron or stone every hour. Their upkeep is set aside before any sovereignty is paid for, and Chanceries of Estates also make the first level of every claim cheaper. Hover a building's resource icons for what it uses |
 | Sovereignty | Claim radius, the most buildings to place, which military structure to build, and the smallest military bonus worth having |
 | Site Filters | The Minimum Tax a site needs to be listed, how far a site must be from other players, your own cities and alliance towns, whether tiles you already claim count as free ground, which terrain a site must stand on, and how many of the 8 tiles around it must be on which terrain |

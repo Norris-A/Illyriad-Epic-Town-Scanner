@@ -224,7 +224,7 @@ test('the rainforest rows are read', () => {
 
 // Not every id above 100 is a node class: 117-119 are fixed rainforest terrain
 // in the middle of that range, so the range cannot be treated as uniform.
-// [V] The server data file marks exactly six terrains `npcterrain: Yes`, and
+// The server data file marks exactly six terrains `npcterrain: Yes`, and
 // they are contiguous. Nothing in the 100+ range is one.
 test('the NPC terrain class is exactly 40-45', () => {
   assert.deepEqual([...NODE_CLASS_TERRAIN].sort((a, b) => a - b), [40, 41, 42, 43, 44, 45]);

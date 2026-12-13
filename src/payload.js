@@ -165,13 +165,15 @@ function heldClaim(key, idx, settings) {
 /**
  * Can a city sit on this tile? `set` decides where present; the live payload
  * omits it, so otherwise the tile must not be impassable, dead water, an NPC
- * lair or water. `hos` is also set on water and lairs, so it cannot decide alone.
+ * lair or water, and must have some food: the game refuses a foodless tile
+ * whatever its flags. `hos` is also set on water and lairs, so it cannot
+ * decide alone.
  */
 export function isSettleable(tile) {
   if (!tile) return false;
   if (tile.set !== undefined) return tile.set === 1;
   if (tile.imp || tile.brg || tile.npc || IMPASSABLE_TERRAIN.has(tile.i)) return false;
-  if (isWaterTile(tile)) return false;
+  if (isWaterTile(tile) || foodOf(tile) === 0) return false;
   return tile.sov === 1 && tile.hos === 1;
 }
 

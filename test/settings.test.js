@@ -157,7 +157,7 @@ test('every section of the form summarises what it holds', () => {
   const short = { ...DEFAULT_SETTINGS, plots: { wood: 5, clay: 5, iron: 5, stone: 3, food: 5 } };
   assert.match(sectionSummaryHtml('Settle Tile', short), /<b class="sov-bad">2 short<\/b>$/);
   assert.equal(sectionSummaryHtml('Production', { ...DEFAULT_SETTINGS, flourMill: false }), 'none set');
-  // The Flour Mill is food's booster, so it counts as one.
+  // The Flourmill is food's booster, so it counts as one.
   assert.equal(sectionSummaryHtml('Production', {
     ...DEFAULT_SETTINGS,
     flourMill: true,

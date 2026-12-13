@@ -1,41 +1,39 @@
-// Game constants, each marked with how well it is known: [V] verified in game,
-// [F] from a reliable source, [D] derived from one, [?] assumed. When output
-// looks wrong, re-check the [F] and [?] values first.
+// Game constants.
 
-// [F] The world's extent, inclusive. A claim ring past an edge is smaller, not
+// The world's extent, inclusive. A claim ring past an edge is smaller, not
 // missing data.
 export const WORLD_MIN_X = -1000;
 export const WORLD_MAX_X = 1000;
 export const WORLD_MIN_Y = -3300;
 export const WORLD_MAX_Y = 1000;
 
-export const PRODUCTION_BASE = 125;        // [V] production% = 125 - tax
-export const FARM_YIELD_L20 = 2014;        // [V] food/hr per farm plot at L20
-export const GOLD_PER_TAX_POP = 0.04;      // [F] Gold_income = 0.04 * T * Pop
+export const PRODUCTION_BASE = 125;        // production% = 125 - tax
+export const FARM_YIELD_L20 = 2014;        // food/hr per farm plot at L20
+export const GOLD_PER_TAX_POP = 0.04;      // Gold_income = 0.04 * T * Pop
 
-export const CLAIM_RP_PER_LEVEL_DISTANCE = 10;    // [V] RP/hr = 10 * L * d
-export const CLAIM_GOLD_PER_LEVEL_DISTANCE = 100; // [V] gold is exactly 10x RP
+export const CLAIM_RP_PER_LEVEL_DISTANCE = 10;    // RP/hr = 10 * L * d
+export const CLAIM_GOLD_PER_LEVEL_DISTANCE = 100; // gold is exactly 10x RP
 export const CLAIM_GOLD_PER_RP = CLAIM_GOLD_PER_LEVEL_DISTANCE / CLAIM_RP_PER_LEVEL_DISTANCE;
 
-// [V] The game rounds the claim distance half-up to two decimals before
+// The game rounds the claim distance half-up to two decimals before
 // multiplying: a diagonal costs as 1.41, and a (2,1) claim at level 2 costs 448
 // gold, not the 447 that rounding the product would give.
 export const CLAIM_DISTANCE_DECIMALS = 2;
 
-// [F] A level 20 Chancery of Estates takes 40% off a claim's first level, and
+// A level 20 Chancery of Estates takes 40% off a claim's first level, and
 // each further Chancery half as much again: 40%, 60%, 70%. The first level keeps
 // its discount on a claim held higher, and the levels above it pay in full (GM
-// Stormcrow's release notes, 7 October 2011). [?] Applied to the finished cost;
+// Stormcrow's release notes, 7 October 2011). Applied to the finished cost;
 // whether the game applies it before the distance rounding is unmeasured.
 export const CHANCERY_DISCOUNT_L20 = 0.4;
 
-// [V] A food claim adds its tile's food rating x level / 5 to production, so a
+// A food claim adds its tile's food rating x level / 5 to production, so a
 // 10-food tile gives +2% at level 1 and +10% at level 5. Claims are planned at
 // level 5 only: RP per point is the same at every level (bar the Chancery's
 // first-level discount), and level 5 gets the most from each building slot.
 export const FOOD_CLAIM_LEVEL = 5;
 
-// [F] Military structure upkeep per hour, of each of wood, clay, iron and
+// Military structure upkeep per hour, of each of wood, clay, iron and
 // stone, by building level.
 export const MILSOV_UPKEEP_BY_LEVEL = { 1: 150, 2: 300, 3: 600, 4: 1200, 5: 2400 };
 
@@ -47,7 +45,7 @@ export const MILSOV_UPKEEP_STEP = [1, 2, 3, 4, 5].map(
 
 export const MILSOV_MAX_LEVEL = 5;
 
-// [F] Military unit production bonus per building level: "+5% per level",
+// Military unit production bonus per building level: "+5% per level",
 // which a worked example agrees with: 8x Sov III + 12x Sov II = +240%.
 //
 // A claim has a sovereignty level, which sets its RP and gold cost, and the
@@ -56,7 +54,7 @@ export const MILSOV_MAX_LEVEL = 5;
 // structure adds its own bonus per building level (see descriptorBonus).
 export const MILSOV_BONUS_PER_LEVEL = 5;
 
-// [F] Every sovereignty structure. A 'production' structure pays
+// Every sovereignty structure. A 'production' structure pays
 // MILSOV_UPKEEP_BY_LEVEL every hour; a 'resource' one pays only its claim's RP
 // and gold. `boosts` is what a resource structure raises; `military` marks
 // the five the form offers.
@@ -100,7 +98,7 @@ export const DEFAULT_SOV_STRUCTURE = 'trainingGround';
 
 export const SOV_LEVEL_ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 
-// [V] What each terrain type `i` grants a claim on it, read off tiles in game
+// What each terrain type `i` grants a claim on it, read off tiles in game
 // and, for thirty-nine rows, from the client's Sovereignty Bonuses table, which
 // wins where they disagree.
 //
@@ -324,7 +322,7 @@ export const TERRAIN_DESCRIPTORS = {
   221: { name: 'Ferry Post' },
 };
 
-// [V] The client's terrain table (`window.terrain`), matching the server's
+// The client's terrain table (`window.terrain`), matching the server's
 // datafile_terrain.xml. Index is `i`, with 0 unused; each row is [name, terrain
 // class], the class being the client's `combat` field. Names come from here and
 // bonuses from TERRAIN_DESCRIPTORS; the terrain class is what Site Search filters
@@ -563,18 +561,18 @@ export const TERRAIN_NAMES = [
 ];
 
 // The terrain classes a city can be settled on, as TERRAIN_NAMES spells them.
-// [?] Obsidian Mountains is left out as unsettleable; unconfirmed.
+// Obsidian Mountains is left out as unsettleable; unconfirmed.
 export const SETTLE_TERRAINS = [
   'Plains', 'Small Forest', 'Large Forest', 'Small Hill', 'Large Hill',
   'Small Mountain', 'Large Mountain',
 ];
 
-// [V] The terrains the server's data file marks `impassableterrain: Yes`. The
+// The terrains the server's data file marks `impassableterrain: Yes`. The
 // map payload flags only 20-23 `imp`, and gives Lake and Loch `sov` and `hos`,
 // so by their flags alone those two would pass as settleable.
 export const IMPASSABLE_TERRAIN = new Set([18, 19, 20, 21, 22, 23]);
 
-// [V] The six terrains the server's data file marks `npcterrain: Yes`. Their
+// The six terrains the server's data file marks `npcterrain: Yes`. Their
 // ratings vary tile to tile, so only a tile's own `rs` can be trusted. This is
 // unrelated to a tile's `npc:1` flag, which marks an NPC lair on any terrain.
 export const NODE_CLASS_TERRAIN = new Set([40, 41, 42, 43, 44, 45]);
@@ -628,8 +626,8 @@ export function sharedRungs(table = TERRAIN_DESCRIPTORS) {
 // The four basic resources. Food is handled separately everywhere.
 export const BASIC_RESOURCES = ['wood', 'clay', 'iron', 'stone'];
 
-// [V] Each level 20 booster adds 40 points to its production percentage, as the
-// Flour Mill does for food.
+// Each level 20 booster adds 40 points to its production percentage, as the
+// Flourmill does for food.
 export const RESOURCE_BOOSTERS = {
   wood: 'Carpentry',
   clay: 'Kiln',
@@ -638,7 +636,7 @@ export const RESOURCE_BOOSTERS = {
 };
 export const RESOURCE_BOOSTER_BONUS = 40;
 
-// [F] City buildings that consume basic resources every hour, and how much at
+// City buildings that consume basic resources every hour, and how much at
 // level 20 (Illypedia). Every copy consumes the same, so the bill is count x
 // rate. Their food use is already in the city's consumption figure. `group` is
 // the form's heading; `hint` anything else the building does.
@@ -670,10 +668,10 @@ export const UPKEEP_BUILDINGS = [
   { key: 'tradeOffice', group: 'Trade', name: 'Trade Office', consumes: { wood: 2800, clay: 690, stone: 1580 } },
 ];
 
-// [V] Per-plot yield at level 20, the same for all four basic resources.
+// Per-plot yield at level 20, the same for all four basic resources.
 export const BASIC_YIELD_L20 = 2538;
 
-// [V] The prestige boost, in points added to the production percentage.
+// The prestige boost, in points added to the production percentage.
 export const PRESTIGE_PRODUCTION_BONUS = 20;
 
 // Food's prestige points are counted in computeBOther, with the other food bonuses.
@@ -694,21 +692,21 @@ export const MINIMUM_KEYS = [...BASIC_RESOURCES, 'food', 'research', 'gold'];
 // What a city can be sent by trade or from your other towns.
 export const IMPORT_KEYS = [...BASIC_RESOURCES, 'food'];
 
-// [V] A starting figure for food consumed per hour; the user enters their own.
+// A starting figure for food consumed per hour; the user enters their own.
 export const DEFAULT_CITY_CONSUMPTION = 30800;
 
-// [F] Additive food bonuses, in points on the production percentage.
+// Additive food bonuses, in points on the production percentage.
 export const FLOUR_MILL_L20 = 40;
 export const NATURES_BOUNTY_BY_RETREATS = [8, 16, 20, 22, 23];
 export const FAMINE_MANAGEMENT = 10;  // capital, >=10 cities
 export const SOIL_ENRICHMENT = 15;    // capital, >=30 cities
 
-// [V] Library RP/hr at level 20 without Allembine, read at 25% tax, where
+// Library RP/hr at level 20 without Allembine, read at 25% tax, where
 // production is 100%. It scales with (125 - T). Only level 20 is modelled.
 export const LIBRARY_BASE_RP_L20 = 1013;
 const LIBRARY_LEVEL = 20;
 
-// [V] Flat research bonuses, unaffected by tax: Allembine is +5 RP/hr per
+// Flat research bonuses, unaffected by tax: Allembine is +5 RP/hr per
 // library level, and Overflowing Insight half the library's base output.
 const ALLEMBINE_RP_PER_LIBRARY_LEVEL = 5;
 export const ALLEMBINE_RP = ALLEMBINE_RP_PER_LIBRARY_LEVEL * LIBRARY_LEVEL;

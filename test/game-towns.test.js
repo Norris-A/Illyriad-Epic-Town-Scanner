@@ -94,7 +94,7 @@ test('the list says what reading each town in would change', () => {
   assert.ok(!changes.some((c) => c.startsWith('plots')), 'matching plots are not listed');
   assert.ok(changes.includes('Kiln 0 → 1'));
   assert.ok(changes.includes("Archers' Field 0 → 2"));
-  assert.ok(!changes.some((c) => c.startsWith('Flour Mill')), 'the default has the Flour Mill already');
+  assert.ok(!changes.some((c) => c.startsWith('Flourmill')), 'the default has the Flourmill already');
   assert.equal(importChanges(p, towns[0]), null, 'no profile yet');
   const read = withGameTowns(p, towns, new Set([towns[1].key]));
   assert.deepEqual(importChanges(read, towns[1]), []);

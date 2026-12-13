@@ -69,7 +69,7 @@ export function importChanges(profiles, town) {
   for (const res of BASIC_RESOURCES) {
     compare(RESOURCE_BOOSTERS[res], now.resourceBoosters?.[res], next.resourceBoosters[res]);
   }
-  compare('Flour Mill', now.flourMill, next.flourMill);
+  compare('Flourmill', now.flourMill, next.flourMill);
   for (const b of UPKEEP_BUILDINGS) {
     compare(b.name, now.upkeepBuildings?.[b.key] ?? 0, next.upkeepBuildings[b.key]);
   }

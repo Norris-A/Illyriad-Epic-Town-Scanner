@@ -53,7 +53,7 @@ test('the basic yield is the measured 2,538, not the farm figure', () => {
   assert.notEqual(BASIC_YIELD_L20, FARM_YIELD_L20);
 });
 
-test("B_other = Flour Mill 40 + Nature's Bounty 20 = 60", () => {
+test("B_other = Flourmill 40 + Nature's Bounty 20 = 60", () => {
   close(computeBOther(worked), 60);
 });
 
@@ -859,7 +859,7 @@ test('every structure in the table is one kind or the other, and named', () => {
 // --- Boosters, calibrated yields and the surplus read-out -------------------
 
 test('a booster is worth exactly its face value in tax headroom', () => {
-  // The bonus is points on the production percentage, like the Flour Mill, so it
+  // The bonus is points on the production percentage, like the Flourmill, so it
   // is worth a straight 40 points against that resource's ceiling.
   const milsovAssignments = [{ sovLevel: 5, buildingLevel: 5 }];
   const bare = tRes({ milsovAssignments, plots: worked.plots, settings: worked });

@@ -230,7 +230,7 @@ function productionMatrixHtml(settings) {
       booster = boosterBox(`data-booster="${key}"`, RESOURCE_BOOSTERS[key], RESOURCE_BOOSTER_BONUS,
         boosters?.[key]);
     } else if (key === 'food') {
-      booster = boosterBox('data-key="flourMill"', 'Flour Mill', FLOUR_MILL_L20, settings.flourMill);
+      booster = boosterBox('data-key="flourMill"', 'Flourmill', FLOUR_MILL_L20, settings.flourMill);
     }
     const onPrestige = PRESTIGE_KEYS.includes(key)
       ? `<input type="checkbox" data-prestige="${key}"${prestige?.[key] ? ' checked' : ''}
@@ -244,7 +244,7 @@ function productionMatrixHtml(settings) {
       <td>${brought}</td></tr>`;
   }).join('');
   return `<table class="sov-matrix"><thead><tr><th></th>
-      <th data-key="resourceBoosters" title="A booster building at level 20 — the Flour Mill, for food — adds ${RESOURCE_BOOSTER_BONUS}% to its production: ${RESOURCE_BOOSTER_BONUS} points of tax headroom against its ceiling.">Booster +${RESOURCE_BOOSTER_BONUS}%</th>
+      <th data-key="resourceBoosters" title="A booster building at level 20 — the Flourmill, for food — adds ${RESOURCE_BOOSTER_BONUS}% to its production: ${RESOURCE_BOOSTER_BONUS} points of tax headroom against its ceiling.">Booster +${RESOURCE_BOOSTER_BONUS}%</th>
       <th data-key="prestige" title="The prestige boost adds ${PRESTIGE_PRODUCTION_BONUS}% to each production it runs on: ${PRESTIGE_PRODUCTION_BONUS} points of tax headroom. Tick only what it is running on.">Prestige +${PRESTIGE_PRODUCTION_BONUS}%</th>
       <th data-key="resourceMinimums" title="How much of each must still be free once the plan is paid for: resources after upkeep, food after the town eats, research after the claims, gold after upkeep. Zero spends it all, leaving nothing to build, grow or trade with.">Keep per hour</th>
       <th data-key="resourceImports" title="What reaches this city every hour by trade or from your other towns. It counts as production: imported food feeds the town, and imported resources pay upkeep.">Brought in per hour</th>
@@ -401,7 +401,7 @@ export function profileBarHtml() {
     </div>
     <p class="sov-hint sov-profile-hint"></p>
     <button type="button" class="sov-import-open sec"
-      title="Fill your towns’ profiles with the buildings the game has loaded: settle plots, booster buildings, the Flour Mill and City Buildings. Everything else in a profile stays as it is, and all of it can be edited afterwards.">Read Towns from the Game</button>
+      title="Fill your towns’ profiles with the buildings the game has loaded: settle plots, booster buildings, the Flourmill and City Buildings. Everything else in a profile stays as it is, and all of it can be edited afterwards.">Read Towns from the Game</button>
     <div class="sov-import" hidden></div>
     <p class="sov-hint sov-import-note"></p>`;
 }
@@ -423,7 +423,7 @@ export function importListHtml(rows) {
     })}<p class="sov-hint">${escapeHtml(what)}</p></div>`;
   }).join('');
   return `<p class="sov-heading">Read towns from the game</p>${items}
-    <p class="sov-hint">Ticked towns get the game’s settle plots, booster buildings, Flour Mill
+    <p class="sov-hint">Ticked towns get the game’s settle plots, booster buildings, Flourmill
       and City Buildings; the rest of each profile stays as it is. Number of Cities becomes
       ${rows.length}.</p>
     <div class="sov-toolbar"><button type="button" class="sov-import-go">Import Ticked Towns</button>

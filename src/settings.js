@@ -7,6 +7,7 @@ import {
   BASIC_RESOURCES,
   DEFAULT_CITY_CONSUMPTION,
   FLOUR_MILL_L20,
+  IMPORT_KEYS,
   MILSOV_STRUCTURES,
   MINIMUM_KEYS,
   NATURES_BOUNTY_BY_RETREATS,
@@ -96,6 +97,14 @@ export function parseUpkeepBuildings(raw) {
 export function parseResourceMinimums(raw) {
   const out = {};
   for (const key of MINIMUM_KEYS) {
+    out[key] = clampNumber(raw?.[key], { min: 0, max: 1e7, integer: true, fallback: 0 });
+  }
+  return out;
+}
+
+export function parseResourceImports(raw) {
+  const out = {};
+  for (const key of IMPORT_KEYS) {
     out[key] = clampNumber(raw?.[key], { min: 0, max: 1e7, integer: true, fallback: 0 });
   }
   return out;
@@ -212,6 +221,12 @@ export const SETTINGS_FIELDS = [
     group: 'Production',
     label: 'Minimum Surplus per Hour',
     type: 'minimums',
+  },
+  {
+    key: 'resourceImports',
+    group: 'Production',
+    label: 'Brought In per Hour',
+    type: 'imports',
   },
 
   {

@@ -86,7 +86,7 @@ window.addEventListener('hashchange', () => readTownPopulation());
 const overlay = createOverlay({
   getView: () => viewOf(getLatestPayload()),
   onPickSite: (x, y) => panel.selectSite(x, y),
-  onPickCentre: (x, y) => panel.planAt(x, y),
+  onPickCentre: (x, y) => panel.pickAt(x, y),
   onPicking: (armed) => panel.setPicking(armed),
   onNote: (pane, text, tooltip) => panel.setMapNote(pane, text, tooltip),
   whenViewLoaded,
@@ -108,7 +108,7 @@ const panel = createPanel({
     // The first report comes from inside createPanel, before `panel` is set.
     setTimeout(() => readTownPopulation());
   },
-  onFocusPlan: (plan, geom) => overlay.showPlan(plan, geom),
+  onFocusPlan: (plans) => overlay.showPlans(plans),
   onPickOnMap: () => overlay.togglePick(),
   getPayload: getLatestPayload,
   getGameTowns: () => readGameTowns(gameTowns()),

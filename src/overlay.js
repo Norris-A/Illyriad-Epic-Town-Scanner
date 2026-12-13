@@ -1,5 +1,5 @@
 // What the panel draws on the game's World Map: Site Search's numbered top ten
-// and selected tile, and Optimal Sovereignty's plan. Clicks on a numbered tile
+// and selected tile, and Optimal Sovereignty's plans. Clicks on a numbered tile
 // select its row, and an armed pick names a tile to plan.
 //
 // The marks go on a canvas of our own over the game's tile canvases, with
@@ -10,22 +10,14 @@
 //
 // Everything above createOverlay is DOM-free and tested under Node.
 
-import { isWorldMapHash, cellKey, roman } from './map-view.js';
+import { isWorldMapHash, hashView, cellKey, roman } from './map-view.js';
 
 // The first of these layers with a size is measured as the tile grid; the game
 // can hide some of them.
 const MAP_HOST_ID = 'mapDiv';
 const MAP_LAYER_IDS = ['mapTerrain', 'mapGrid', 'mapSov', 'mapCities'];
 
-const MAP_HASH_VIEW = /^#\/World\/Map\/(-?\d+)\/(-?\d+)\/(\d+)/;
-
 const fail = (reason) => ({ ok: false, reason });
-
-/** The view a World Map hash names, or null for a bare one. */
-export function hashView(hash) {
-  const m = MAP_HASH_VIEW.exec(hash);
-  return m && { x: Number(m[1]), y: Number(m[2]), zoom: Number(m[3]) };
-}
 
 /**
  * Where the view's tile grid sits on screen, from measurements the caller took.
@@ -167,6 +159,8 @@ const ELSEWHERE = new Set(['not-on-map', 'view-moved']);
 const MOVED_TEXT = 'The map has moved; Scan again to number this view.';
 const NONE_TEXT = 'None of the top ten is in the map’s current view.';
 const PLAN_TEXT = 'On the map: the plan is drawn inside its radius.';
+const PLANS_TEXT = 'On the map: each town’s plan is drawn inside its radius, its claims '
+  + 'outlined in the town’s colour.';
 const PLAN_MOVED_TEXT = 'The map has moved; Optimise again to draw the plan on this view.';
 const OFF_TEXT = 'The map markers are off: the game’s map is not laid out the way this '
   + 'version expects. The results below are unaffected.';
@@ -217,9 +211,9 @@ function canvasOver(geom) {
   return ctx;
 }
 
-function paintOutline(ctx, box) {
+function paintOutline(ctx, box, colour = '#6bf') {
   ctx.lineWidth = 2;
-  ctx.strokeStyle = '#6bf';
+  ctx.strokeStyle = colour;
   ctx.strokeRect(box.left + 1, box.top + 1, box.size - 2, box.size - 2);
 }
 
@@ -242,14 +236,20 @@ function paintDisc(ctx, box, rank, picked) {
   ctx.fillText(String(rank), cx, cy);
 }
 
-function paintClaim(ctx, box, colours, numeral) {
+function paintClaim(ctx, box, colours, numeral, outline) {
   ctx.globalAlpha = 0.6;
   ctx.fillStyle = colours.shade;
   ctx.fillRect(box.left, box.top, box.size, box.size);
   ctx.globalAlpha = 1;
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = colours.shade;
-  ctx.strokeRect(box.left + 0.5, box.top + 0.5, box.size - 1, box.size - 1);
+  if (outline) {
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = outline;
+    ctx.strokeRect(box.left + 1.5, box.top + 1.5, box.size - 3, box.size - 3);
+  } else {
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = colours.shade;
+    ctx.strokeRect(box.left + 0.5, box.top + 0.5, box.size - 1, box.size - 1);
+  }
   if (!numeral) return;
   const cx = box.left + box.size / 2;
   const cy = box.top + box.size / 2;
@@ -278,20 +278,29 @@ function paintCross(ctx, box) {
   ctx.stroke();
 }
 
-/** The radius as a dashed square, then the claims, then the centre on top. */
-function paintPlan(ctx, geom, plan, claims, centre) {
+/**
+ * The radius as a dashed square in the plan's colour, then the claims, outlined
+ * in that colour when `outlined`, and the centre on top.
+ */
+function paintPlan(ctx, geom, plan, boxOf, outlined) {
   const square = squareBox(geom, plan.x, plan.y, plan.radius);
   ctx.setLineDash([4, 3]);
   ctx.lineWidth = 1;
-  ctx.strokeStyle = '#6bf';
+  ctx.strokeStyle = plan.colour;
   ctx.strokeRect(square.left + 0.5, square.top + 0.5, square.size - 1, square.size - 1);
   ctx.setLineDash([]);
   const numbered = geom.pitch >= NUMERAL_PITCH;
-  for (const { mark, box } of claims) {
+  for (const mark of plan.marks) {
+    const box = boxOf(mark);
+    if (!box) continue;
     if (mark.kind === 'out') paintCross(ctx, box);
-    else paintClaim(ctx, box, CLAIM_COLOURS[mark.kind], numbered && roman(mark.level));
+    else {
+      paintClaim(ctx, box, CLAIM_COLOURS[mark.kind], numbered && roman(mark.level),
+        outlined && plan.colour);
+    }
   }
-  if (centre) paintOutline(ctx, centre);
+  const centre = boxOf(plan);
+  if (centre) paintOutline(ctx, centre, plan.colour);
 }
 
 /**
@@ -315,7 +324,7 @@ export function createOverlay({
   let selected = null;   // the result selected in the panel, until the map is left
   let moved = false;     // the top ten were dropped because the map was left
   let marked = false;    // Site Search has a marker in view
-  let plan = null;       // the optimiser's plan, {x, y, radius, marks}
+  let plans = [];        // the optimiser's plans, each {x, y, radius, colour, marks}
   let picking = false;   // the next click on the map names a tile to plan
   let pane = 'scan';     // the pane open in the panel; null while it is folded
   let press = null;      // a primary press on the map, until its release
@@ -342,7 +351,7 @@ export function createOverlay({
       else target.removeEventListener(type, fn, options);
     };
     const clicks = (pane === 'scan' && marked) || picking;
-    set(window, 'hashchange', onMove, top.length || selected || plan || picking);
+    set(window, 'hashchange', onMove, top.length || selected || plans.length || picking);
     set(document, 'pointerdown', onPress, clicks, CAPTURE_PASSIVE);
     set(document, 'pointerup', onRelease, clicks, CAPTURE_PASSIVE);
     if (!clicks) press = null;
@@ -364,7 +373,7 @@ export function createOverlay({
 
   function forget() {
     dropTop();
-    plan = null;
+    plans = [];
     stopWait();
     unpaint();
     setPicking(false);
@@ -373,7 +382,7 @@ export function createOverlay({
 
   function leave() {
     const hadTop = top.length || selected;
-    const hadPlan = plan;
+    const hadPlan = plans.length;
     forget();
     if (hadTop) {
       moved = true;
@@ -431,18 +440,19 @@ export function createOverlay({
     const outline = selected && boxOf(selected);
     marked = !!(discs.length || outline);
 
-    const claims = (plan?.marks ?? []).map((mark) => ({ mark, box: boxOf(mark) }))
-      .filter((c) => c.box);
-    const centre = plan && boxOf(plan);
-    const planned = !!(centre || claims.length);
-    if (plan) {
-      note('focus', planned ? PLAN_TEXT : `${plan.x}|${plan.y} is not in the map’s current view.`);
+    const planned = plans.some((p) => boxOf(p) || p.marks.some(boxOf));
+    if (plans.length) {
+      const away = plans.length === 1 ? `${plans[0].x}|${plans[0].y} is not`
+        : 'None of the towns is';
+      note('focus', planned ? (plans.length === 1 ? PLAN_TEXT : PLANS_TEXT)
+        : `${away} in the map’s current view.`);
     }
 
     if (pane === 'scan' ? marked : pane === 'focus' && planned) {
       const ctx = canvasOver(geom);
       if (pane === 'focus') {
-        paintPlan(ctx, geom, plan, claims, centre);
+        // One plan needs no telling apart.
+        for (const p of plans) paintPlan(ctx, geom, p, boxOf, plans.length > 1);
       } else {
         if (outline) paintOutline(ctx, outline);
         // Worst first, so where two overlap the better one is on top.
@@ -518,14 +528,19 @@ export function createOverlay({
       selected = result;
       draw();
     },
-    /** Draw the optimiser's plan, or remove it when `next` is null. */
-    showPlan(next, geom) {
-      if (next) {
-        plan = { x: geom.x, y: geom.y, radius: geom.radius, marks: planMarks(next, geom) };
+    /**
+     * Draw the optimiser's plans, each `{ plan, geom, colour, moved }` with
+     * `moved` the tiles to dot; null removes them.
+     */
+    showPlans(next) {
+      if (next?.length) {
+        plans = next.map(({ plan, geom, colour }) => ({
+          x: geom.x, y: geom.y, radius: geom.radius, colour, marks: planMarks(plan, geom),
+        }));
         draw();
         return;
       }
-      plan = null;
+      plans = [];
       if (pane === 'focus') unpaint();
       listen();
       note('focus', '');
@@ -537,7 +552,7 @@ export function createOverlay({
     setPane(next) {
       pane = next;
       setPicking(false);
-      if (top.length || selected || plan) draw();
+      if (top.length || selected || plans.length) draw();
     },
     clearTop,
     /** Follow the setting. Off hides the marks and disarms a pick; on shows them again. */
@@ -549,7 +564,7 @@ export function createOverlay({
         setPicking(false);
       }
       enabled = on;
-      if (!on || top.length || selected || plan) draw();
+      if (!on || top.length || selected || plans.length) draw();
     },
   };
 }

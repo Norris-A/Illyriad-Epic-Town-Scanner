@@ -109,9 +109,23 @@ function resourceBonus(s, resource) {
  * The surplus per hour the user has kept back from sovereignty, for any of
  * MINIMUM_KEYS. Missing or negative is no minimum.
  */
-function resourceMinimum(s, resource) {
+export function resourceMinimum(s, resource) {
   const v = s.resourceMinimums?.[resource];
   return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+/** What the city brings in per hour of food or a basic resource, by trade or from its other towns. */
+function resourceImport(s, resource) {
+  const v = s.resourceImports?.[resource];
+  return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+/**
+ * What the city's own production must cover of a resource beyond its upkeep:
+ * the minimum less what it brings in. Negative when imports exceed the minimum.
+ */
+function ownNeed(s, resource) {
+  return resourceMinimum(s, resource) - resourceImport(s, resource);
 }
 
 /**
@@ -216,8 +230,9 @@ export function tRp({ uRp, research, rpBonus = 0, minimum = 0 }) {
 
 /**
  * T_res: the ceiling set by what the basic resources must pay for — military
- * structure upkeep, the city's buildings, and any minimum surplus — checked for
- * each resource, with the worst one binding. Infinity when nothing is owed.
+ * structure upkeep, the city's buildings, and any minimum surplus less what is
+ * brought in — checked for each resource, with the worst one binding. Infinity
+ * when nothing is owed.
  *
  * `impossible` marks a resource owed by a settle tile with no plots of it: no
  * tax pays that, so the ceiling is -Infinity.
@@ -225,7 +240,7 @@ export function tRp({ uRp, research, rpBonus = 0, minimum = 0 }) {
 export function tRes({ milsovAssignments, plots, settings = {} }) {
   const none = { ceiling: Infinity, binding: null, impossible: false };
   const upkeep = milsovUpkeep(milsovAssignments ?? []);
-  const fixed = (res) => resourceMinimum(settings, res) + buildingUpkeep(settings, res);
+  const fixed = (res) => ownNeed(settings, res) + buildingUpkeep(settings, res);
   if (upkeep <= 0 && !BASIC_RESOURCES.some((res) => fixed(res) > 0)) return none;
   let worst = Infinity;
   let binding = null;
@@ -271,7 +286,7 @@ export function surplusAt({ tax, settings, sFood, uRp, uGold, milsovAssignments 
   };
   const out = {
     tax,
-    food: base.food - consumption,
+    food: base.food - consumption + resourceImport(s, 'food'),
     rp: base.rp - (uRp ?? 0) - (s.keptClaimRp ?? 0),
     gold: base.gold - (uGold ?? 0),
     upkeep,
@@ -282,7 +297,7 @@ export function surplusAt({ tax, settings, sFood, uRp, uGold, milsovAssignments 
       plots: s.plots[res], yield: BASIC_YIELD_L20, bonus: resourceBonus(s, res), tax,
     });
     out.buildingUpkeep[res] = buildingUpkeep(s, res);
-    out[res] = base[res] - upkeep - out.buildingUpkeep[res];
+    out[res] = base[res] + resourceImport(s, res) - upkeep - out.buildingUpkeep[res];
   }
   out.base = base;
   return out;
@@ -443,7 +458,7 @@ export function milsovHeadroom({
       plots: s.plots[res], yield: BASIC_YIELD_L20, bonus: resourceBonus(s, res), tax,
     });
     upkeep = Math.min(
-      upkeep, produced - resourceMinimum(s, res) - buildingUpkeep(s, res) - upkeepUsed,
+      upkeep, produced - ownNeed(s, res) - buildingUpkeep(s, res) - upkeepUsed,
     );
   }
   return {
@@ -796,7 +811,7 @@ export function prepareSite({ neighbours, settings }) {
     consumption: computeConsumption(s),
     research: computeResearch(s),
     rpBonus,
-    minFood: resourceMinimum(s, 'food'),
+    minFood: ownNeed(s, 'food'),
     minRp: resourceMinimum(s, 'research'),
     byDistance,
     keptFood,
@@ -912,9 +927,9 @@ export function planSiteAt(ctx, tax, { bestEffort = false } = {}) {
 
   return {
     tax,
-    // False when anything falls short at this tax: food, research or a basic
-    // resource below its minimum, or gold below zero.
-    runs: tax <= ceiling.value + EPS && goldLeft >= -EPS,
+    // False when anything falls short at this tax: food, research, gold or a
+    // basic resource below its minimum.
+    runs: tax <= ceiling.value + EPS && goldLeft >= resourceMinimum(s, 'gold') - EPS,
     tMax: ceiling.value,
     binding: ceiling.binding,
     sFood,
@@ -952,9 +967,9 @@ export function taxesThatRun(ctx) {
 /**
  * The highest whole-number tax down to `floor` that reaches `required`
  * military bonus, by bisection: the bonus only rises as the tax falls. Returns
- * `{ bonus, tax }`, or null when even the floor falls short.
+ * the plan at that tax, or null when even the floor falls short.
  */
-function milsovAtFloor(ctx, { required, floor, ceiling }) {
+export function milsovAtFloor(ctx, { required, floor, ceiling }) {
   const at = (tax) => {
     const p = planSiteAt(ctx, tax);
     return p && p.milsovBonus >= required ? p : null;
@@ -974,7 +989,7 @@ function milsovAtFloor(ctx, { required, floor, ceiling }) {
       hi = mid;
     }
   }
-  return { bonus: best.milsovBonus, tax: best.tax };
+  return best;
 }
 
 /**
@@ -1047,7 +1062,7 @@ export function scoreSiteFrom(ctx) {
     binding: winner.binding,
     // The highest tax reaching the minimum bonus, when it is not met for free.
     milsovMinTax: reach ? reach.tax : null,
-    milsovMinBonusAt: reach ? reach.bonus : null,
+    milsovMinBonusAt: reach ? reach.milsovBonus : null,
     // Not reachable at any tax the user accepts.
     milsovShortfall: required > 0 && plan.milsovBonus < required && !reach,
   };

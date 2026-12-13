@@ -21,7 +21,7 @@ import {
   claimLevel,
 } from '../src/payload.js';
 import { scoreSite, claimUpkeep, distance, planSiteAt } from '../src/scoring.js';
-import { focusFormHtml } from '../src/ui/forms.js';
+import { focusFormHtml, togetherTownsHtml } from '../src/ui/forms.js';
 import { planGridHtml } from '../src/ui/grid.js';
 import { claimHolderText } from '../src/ui/plan.js';
 import { centredView, mapHash } from '../src/map-view.js';
@@ -73,7 +73,9 @@ test('the markup carries every hook the optimiser reads back out of it', () => {
   const hooks = [
     'class="sov-focus-form"', 'class="sov-focus-run"', 'class="sov-town-pick"',
     'class="sov-focus-status"', 'class="sov-focus-out"', 'class="sov-legend sov-map-note"',
-    'class="sov-map-pick sov-map-only sec"',
+    'class="sov-map-pick sov-map-only sec"', 'class="sov-map-pick sec"',
+    'data-mode="one"', 'data-mode="several"', 'class="sov-together-towns"',
+    'class="sov-together-run"', 'data-only="one"', 'data-only="several"',
     'data-focus="x"', 'data-focus="y"', 'data-focus="radius"',
     'type="checkbox" data-focus="useConfiguredPlots"',
     'type="checkbox" data-focus="preserveSovereignty"',
@@ -82,6 +84,27 @@ test('the markup carries every hook the optimiser reads back out of it', () => {
   ];
   for (const hook of hooks) assert.ok(html.includes(hook), `markup is missing ${hook}`);
   assert.ok(!/undefined|null|\[object Object\]/.test(html), 'a field rendered a stray value');
+});
+
+test("Several Towns' list carries every hook the pane reads back out of it", () => {
+  const html = togetherTownsHtml([
+    { key: '1|2', label: 'Eruyt <b>', colour: '#6bf', ticked: true, goal: 'tax', floor: 25 },
+    { key: '3|4', label: '3|4', colour: '#eb8', ticked: false, goal: 'military', floor: null, added: true },
+    { key: '5|6', label: 'Fyth', colour: '#e47ba0', ticked: false, goal: 'tax', floor: null },
+  ], { tax: 20, military: null });
+  for (const hook of ['data-town="1|2"', 'data-together="ticked"', 'data-together="goal"',
+    'data-together="floor"', 'data-together-default="tax"', 'data-together-default="military"',
+    'Eruyt &lt;b&gt;', 'value="25"', 'value="20"']) {
+    assert.ok(html.includes(hook), `markup is missing ${hook}`);
+  }
+  assert.equal((html.match(/<button[^>]*sov-together-drop/g) ?? []).length, 1, 'only an added tile can be taken off');
+  assert.match(html, /aria-label="Least troop production bonus for Eruyt[^>]*>\s*<span[^>]*>% troop production</);
+  assert.match(html, /aria-label="Least tax for 3\|4">\s*<span[^>]*>% tax</);
+  assert.match(html, /placeholder="20"[^>]*aria-label="Least troop production bonus for Fyth"/,
+    "a blank box shows its goal's figure for blank boxes");
+  assert.match(html, /placeholder="—"[^>]*aria-label="Least tax for 3\|4"/);
+  assert.equal((html.match(/ checked/g) ?? []).length, 1);
+  assert.match(togetherTownsHtml([]), /None of your towns is on screen/);
 });
 
 test('the radius placeholder quotes the configured R_claim', () => {

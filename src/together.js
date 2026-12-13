@@ -1,0 +1,282 @@
+// Plans several towns at once, so that no tile is planned by two of them. Each
+// tile two or more towns could claim starts with the nearest, where it costs
+// least, then tiles move between towns while a move leaves the towns better off
+// as a group, as betterTogether judges it. No DOM.
+
+import { GOLD_PER_TAX_POP } from './constants.js';
+import { parseKey } from './payload.js';
+import {
+  prepareSite, scoreSiteFrom, planSiteAt, distance, resourceMinimum, milsovAtFloor,
+} from './scoring.js';
+import { focusSite } from './focus.js';
+
+const EPS = 1e-9;
+const MAX_PASSES = 20;
+
+/** 1, -1 or 0 as `a` beats, loses to or ties `b`, comparing values weakest first. */
+function weakestFirst(a, b) {
+  const av = [...a].sort((x, y) => x - y);
+  const bv = [...b].sort((x, y) => x - y);
+  for (let i = 0; i < av.length; i++) {
+    if (av[i] > bv[i] + EPS) return 1;
+    if (av[i] < bv[i] - EPS) return -1;
+  }
+  return 0;
+}
+
+function byTotal(a, b) {
+  const sa = a.reduce((sum, v) => sum + v, 0);
+  const sb = b.reduce((sum, v) => sum + v, 0);
+  return sa > sb + EPS ? 1 : sa < sb - EPS ? -1 : 0;
+}
+
+/**
+ * Whether one set of town scores beats another, the same towns in the same
+ * order. In turn: how many towns hold, running and keeping their minimum; how
+ * far short the others fall, the furthest first; the tax towns' whole-number
+ * taxes, weakest first, then their exact ceilings; the military towns'
+ * bonuses, weakest first; the tax towns' total military bonus; the total gold.
+ */
+export function betterTogether(a, b) {
+  const tax = (xs) => xs.filter((s) => s.goal !== 'military');
+  const mil = (xs) => xs.filter((s) => s.goal === 'military');
+  const steps = [
+    () => byTotal(a.map((s) => Number(s.holds)), b.map((s) => Number(s.holds))),
+    () => weakestFirst(a.map((s) => -s.short), b.map((s) => -s.short)),
+    () => weakestFirst(tax(a).map((s) => s.tax), tax(b).map((s) => s.tax)),
+    () => weakestFirst(tax(a).map((s) => s.taxExact), tax(b).map((s) => s.taxExact)),
+    () => weakestFirst(mil(a).map((s) => s.milsovBonus), mil(b).map((s) => s.milsovBonus)),
+    () => byTotal(tax(a).map((s) => s.milsovBonus), tax(b).map((s) => s.milsovBonus)),
+    () => byTotal(a.map((s) => s.goldNet), b.map((s) => s.goldNet)),
+  ];
+  for (const step of steps) {
+    const c = step();
+    if (c) return c > 0;
+  }
+  return false;
+}
+
+/** The plan at the first of `taxes` that runs, gold minimum included, or null. */
+function firstRunning(ctx, taxes) {
+  for (const tax of taxes) {
+    const plan = planSiteAt(ctx, tax);
+    if (plan?.runs) return plan;
+  }
+  return null;
+}
+
+/** Whole taxes from `from` to `to` by `step`; none when `to` is the wrong way. */
+function taxRange(from, to, step) {
+  const length = Math.floor((to - from) / step) + 1;
+  return Array.from({ length: length > 0 ? length : 0 }, (_, i) => from + i * step);
+}
+
+/**
+ * A town's plan on a share of the ground, and its score. A tax town runs at the
+ * highest whole tax that keeps its `floor` of military bonus; a military town
+ * at the lowest that keeps its `floor` of tax, since every point of tax given
+ * up buys research and resources for military claims. A town that cannot keep
+ * its floor shows the plan that comes closest, and `short` is how far off it
+ * falls: Infinity when no tax runs at all.
+ */
+function townPlan(town, neighbours) {
+  const ctx = prepareSite({ neighbours, settings: town.settings });
+  const base = scoreSiteFrom(ctx);
+  const { floor } = town;
+  const top = Math.min(100, base.tMax);
+  // Income alone sets the lowest tax that could keep the gold minimum.
+  const gold = resourceMinimum(ctx.settings, 'gold') / (GOLD_PER_TAX_POP * ctx.consumption);
+  const lowest = Math.max(0, Math.ceil(gold - EPS));
+  const military = town.goal === 'military';
+
+  let plan;
+  let closest;
+  if (military) {
+    plan = firstRunning(ctx, taxRange(Math.max(lowest, floor), top, 1));
+    closest = plan ?? firstRunning(ctx, taxRange(top, lowest, -1));
+  } else {
+    const keeps = base.milsovBonus >= floor ? base
+      : lowest <= top ? milsovAtFloor(ctx, { required: floor, floor: lowest, ceiling: top })
+        : null;
+    // The bonus only rises as the tax falls, so every tax below `keeps` keeps the floor too.
+    plan = !keeps || keeps.runs ? keeps : firstRunning(ctx, taxRange(keeps.tax - 1, lowest, -1));
+    closest = plan ?? firstRunning(ctx, taxRange(lowest, top, 1));
+  }
+  const shown = plan ?? closest ?? base;
+  return {
+    neighbours,
+    ctx,
+    base,
+    plan: shown,
+    score: {
+      goal: town.goal,
+      holds: !!plan,
+      short: plan ? 0 : closest ? floor - (military ? closest.tax : closest.milsovBonus) : Infinity,
+      tax: shown.tax,
+      taxExact: shown === base ? base.tMaxExact : shown.tax,
+      milsovBonus: shown.milsovBonus,
+      goldNet: shown.goldNet,
+    },
+  };
+}
+
+/**
+ * Which towns may claim each tile. A claim a town keeps under Preserve Existing
+ * Sovereignty is that town's alone, and no town claims another's centre.
+ */
+function eligibility(towns) {
+  const centres = new Set(towns.map((t) => t.key));
+  const kept = new Map();
+  towns.forEach((t, i) => {
+    for (const n of t.neighbours) if (n.held > 0) kept.set(n.key, i);
+  });
+  const eligible = new Map();
+  towns.forEach((t, i) => {
+    for (const n of t.neighbours) {
+      if (centres.has(n.key)) continue;
+      if (kept.has(n.key) && kept.get(n.key) !== i) continue;
+      if (!eligible.has(n.key)) eligible.set(n.key, []);
+      eligible.get(n.key).push(i);
+    }
+  });
+  return eligible;
+}
+
+/** The town each tile starts with: the nearest, the earlier listed on a tie. */
+function nearestOwners(towns, eligible) {
+  const owner = new Map();
+  for (const [key, who] of eligible) {
+    const { x, y } = parseKey(key);
+    const d = (i) => distance(x - towns[i].x, y - towns[i].y);
+    owner.set(key, who.reduce((best, i) => (d(i) < d(best) - EPS ? i : best)));
+  }
+  return owner;
+}
+
+/**
+ * Plans town `i` on the tiles `owner` gives it. The search meets the same share
+ * many times over, and preparing one is most of its cost, so each is planned
+ * once.
+ */
+function sharePlanner(towns) {
+  const seen = towns.map(() => new Map());
+  return (owner, i) => {
+    const neighbours = towns[i].neighbours.filter((n) => owner.get(n.key) === i);
+    const id = neighbours.map((n) => n.key).join(',');
+    if (!seen[i].has(id)) seen[i].set(id, townPlan(towns[i], neighbours));
+    return seen[i].get(id);
+  };
+}
+
+/**
+ * Move contested tiles between towns one at a time, and with `pairs` two at a
+ * time once single moves stop helping, keeping each change only if it scores
+ * strictly better. Changes `owner` in place and returns the towns' plans.
+ */
+function improve({ plan, count, eligible, owner, pairs }) {
+  const contested = [...eligible.keys()].filter((k) => eligible.get(k).length > 1);
+  let plans = Array.from({ length: count }, (_, i) => plan(owner, i));
+
+  const attempt = (changes) => {
+    const before = changes.map(([k]) => [k, owner.get(k)]);
+    const touched = new Set([...before.map(([, i]) => i), ...changes.map(([, j]) => j)]);
+    for (const [k, j] of changes) owner.set(k, j);
+    const next = plans.slice();
+    for (const i of touched) next[i] = plan(owner, i);
+    if (betterTogether(next.map((p) => p.score), plans.map((p) => p.score))) {
+      plans = next;
+      return true;
+    }
+    for (const [k, i] of before) owner.set(k, i);
+    return false;
+  };
+
+  for (let pass = 0, improved = true; improved && pass < MAX_PASSES; pass++) {
+    improved = false;
+    for (const k of contested) {
+      for (const j of eligible.get(k)) {
+        if (j !== owner.get(k) && attempt([[k, j]])) improved = true;
+      }
+    }
+    if (improved || !pairs) continue;
+    // Two tiles can be worth moving together when neither helps alone: an
+    // exchange, or both to one town.
+    const others = (k) => eligible.get(k).filter((j) => j !== owner.get(k));
+    for (let a = 0; a < contested.length; a++) {
+      for (let b = a + 1; b < contested.length; b++) {
+        const [ka, kb] = [contested[a], contested[b]];
+        for (const ja of others(ka)) {
+          for (const jb of others(kb)) {
+            if (attempt([[ka, ja], [kb, jb]])) improved = true;
+          }
+        }
+      }
+    }
+  }
+  return plans;
+}
+
+/**
+ * Plan `towns`, each at a different tile, together on one set of Optimal
+ * Sovereignty options. Each town is `{ x, y, settings }`, with optionally a
+ * `goal`, `tax` (the default) or `military`, which takes whatever ground is
+ * left, and a `floor` of the other kept first: a military bonus for a tax town,
+ * a tax for a military town.
+ *
+ * Returns `{ ok: false, reason, message }` when a town cannot be planned, with
+ * focusSite's reasons, the message naming the town. On success each entry of
+ * `towns` is a focusSite result planned on its share of the ground: `plan` is
+ * the plan its goal picks and `score` what betterTogether weighs, beside
+ * `alone`, its score planned on its own, and `split`, on the nearest split
+ * before any tile moved. `contested` lists the tiles two or more towns could
+ * claim, each with `nearest`, the town nearest it, and `to`, the town whose
+ * plan claims it, or null when none does.
+ */
+export function planTogether({ payload, towns, focus }) {
+  const alone = [];
+  for (const t of towns) {
+    const r = focusSite({ payload, focus: { ...focus, x: t.x, y: t.y }, settings: t.settings });
+    if (!r.ok) return { ...r, message: `${t.x}|${t.y}: ${r.message}` };
+    alone.push({ ...r, goal: t.goal ?? 'tax', floor: t.floor ?? 0 });
+  }
+
+  const eligible = eligibility(alone);
+  const nearest = nearestOwners(alone, eligible);
+  const plan = sharePlanner(alone);
+  const count = alone.length;
+  // Single moves can stop short of the best split, so they also start from
+  // each town holding every tile it could claim. Pairs, the dearer search, run
+  // only from the best of those finishes.
+  const starts = [nearest, ...alone.map((_, i) => new Map(
+    [...nearest].map(([k, j]) => [k, eligible.get(k).includes(i) ? i : j]),
+  ))];
+  let best = null;
+  for (const start of starts) {
+    const owner = new Map(start);
+    const plans = improve({ plan, count, eligible, owner, pairs: false });
+    if (!best || betterTogether(plans.map((p) => p.score), best.plans.map((p) => p.score))) {
+      best = { owner, plans };
+    }
+  }
+  const plans = improve({ plan, count, eligible, owner: best.owner, pairs: true });
+
+  const planned = alone.map((r, i) => ({
+    ...r,
+    ...plans[i],
+    alone: townPlan(r, r.neighbours).score,
+    split: plan(nearest, i).score,
+  }));
+
+  // A town's share can hold tiles its plan leaves unclaimed.
+  const claimant = new Map();
+  plans.forEach((p, i) => {
+    for (const t of [...p.plan.tiles, ...p.plan.milsov]) claimant.set(t.key, i);
+  });
+  const contested = [...eligible]
+    .filter(([, who]) => who.length > 1)
+    .map(([key]) => ({
+      key, ...parseKey(key), nearest: nearest.get(key), to: claimant.get(key) ?? null,
+    }));
+
+  return { ok: true, towns: planned, contested };
+}

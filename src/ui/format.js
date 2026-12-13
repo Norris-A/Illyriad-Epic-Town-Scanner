@@ -14,6 +14,9 @@ export function attr(name, v) {
 
 export const count = (v) => Number(v ?? 0).toLocaleString('en-GB');
 
+/** "1 town", "3 towns". */
+export const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
 /** A production's icon; alt is empty, as its name or figure is always beside it. */
 export function productionIcon(key) {
   const icon = PRODUCTION_ICONS[key];

@@ -8,6 +8,7 @@
 import {
   BASIC_RESOURCES,
   DEFAULT_SETTINGS,
+  IMPORT_KEYS,
   MINIMUM_KEYS,
   PLOT_KEYS,
   PLOT_TOTAL,
@@ -29,6 +30,7 @@ import {
   parseRpCalibration,
   parseResourceBoosters,
   parseUpkeepBuildings,
+  parseResourceImports,
   parseResourceMinimums,
   parsePrestige,
   parseTerrains,
@@ -87,8 +89,8 @@ const ABOUT_TIP = 'Unofficial fan tool. Illyriad, its game data and the game’s
  * @param {(result: object) => void} [o.onSelect] a result row was selected
  * @param {(pane: string|null) => void} [o.onPaneShown] the pane on screen
  *   changed, null when folded; called once at the start
- * @param {(plan: object|null, geom: object) => void} [o.onFocusPlan] the
- *   optimiser's claim grid was drawn; null when there is none
+ * @param {(plans: {plan, geom, colour, moved?}[]|null) => void} [o.onFocusPlan]
+ *   the optimiser's plans were drawn, one per town; null when there are none
  * @param {() => void} [o.onPickOnMap] Pick on map was pressed
  */
 export function createPanel({
@@ -256,7 +258,7 @@ export function createPanel({
       t.classList.toggle('on', t.dataset.tab === name);
     });
     root.querySelectorAll('[data-pane]').forEach((p) => { p.hidden = p.dataset.pane !== name; });
-    if (name === 'focus') focusPane.syncFocusRadiusHint();
+    if (name === 'focus') focusPane.sync();
     reportPane();
   }
   root.querySelectorAll('.sov-tabs button').forEach((tab) => {
@@ -342,6 +344,14 @@ export function createPanel({
           out.resourceMinimums = parseResourceMinimums(raw);
           break;
         }
+        case 'imports': {
+          const raw = {};
+          for (const key of IMPORT_KEYS) {
+            raw[key] = form.querySelector(`[data-import-of="${key}"]`).value;
+          }
+          out.resourceImports = parseResourceImports(raw);
+          break;
+        }
         case 'terrains':
           out[f.key] = parseTerrains([...terrainInputs(f.key)]
             .filter((el) => el.checked).map((el) => el.dataset.terrain));
@@ -399,6 +409,11 @@ export function createPanel({
         case 'minimums':
           for (const key of MINIMUM_KEYS) {
             form.querySelector(`[data-minimum="${key}"]`).value = v?.[key] ?? 0;
+          }
+          break;
+        case 'imports':
+          for (const key of IMPORT_KEYS) {
+            form.querySelector(`[data-import-of="${key}"]`).value = v?.[key] ?? 0;
           }
           break;
         case 'terrains':
@@ -569,9 +584,21 @@ export function createPanel({
    * settings the optimiser mirrors are the ones it plans with.
    */
   function settingsAt(x, y) {
-    const key = profiles.towns[profileKey(x, y)] ? profileKey(x, y) : null;
+    const key = profileAt(x, y);
     if (key !== profiles.active) showProfile({ ...profiles, active: key });
-    return { ...readSettings(), label: profileLabel(profiles, key) };
+    return townSettings(x, y);
+  }
+
+  /** The key of x|y's profile, or null when it plans on Site Search's. */
+  function profileAt(x, y) {
+    return profiles.towns[profileKey(x, y)] ? profileKey(x, y) : null;
+  }
+
+  /** The settings Optimal Sovereignty plans x|y on, leaving the form as it is. */
+  function townSettings(x, y) {
+    const key = profileAt(x, y);
+    const settings = profileSettings(profiles, key);
+    return { settings, errors: plotErrors(settings.plots), label: profileLabel(profiles, key) };
   }
 
   profilePick.addEventListener('pointerdown', syncProfilePicker);
@@ -734,6 +761,7 @@ export function createPanel({
     pane: $('[data-pane="focus"]'),
     readSettings,
     settingsAt,
+    townSettings,
     getPayload,
     whenViewLoaded,
     onFocusPlan,
@@ -749,7 +777,7 @@ export function createPanel({
 
   refresh({ save: false });
   syncProfilePicker();
-  focusPane.syncFocusRadiusHint();
+  focusPane.sync();
   applyCollapsed();
 
   return {
@@ -827,7 +855,7 @@ export function createPanel({
       populations.set(key, population);
       refresh({ save: false });
     },
-    planAt: focusPane.planAt,
+    pickAt: focusPane.pickAt,
     setPicking: focusPane.setPicking,
     renderIncomplete(list) {
       incomplete = list;

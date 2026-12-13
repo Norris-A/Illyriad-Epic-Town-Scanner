@@ -6,10 +6,12 @@ import {
   BASIC_RESOURCES,
   FAMINE_MANAGEMENT,
   FLOUR_MILL_L20,
+  IMPORT_KEYS,
   MILSOV_STRUCTURES,
   MINIMUM_KEYS,
   PLOT_KEYS,
   PLOT_TOTAL,
+  PRESTIGE_KEYS,
   PRESTIGE_PRODUCTION_BONUS,
   PRODUCTION_LABEL,
   RESOURCE_BOOSTER_BONUS,
@@ -24,7 +26,9 @@ import { computeBOther, computeResearch, prestigeBonus, researchAt } from '../sc
 import { DEFAULT_FOCUS } from '../focus.js';
 import { SETTINGS_FIELDS, validatePlots } from '../settings.js';
 import { casterRetreats, profileKey, profileLabel } from '../profiles.js';
-import { attr, count, escapeHtml, productionLabel } from './format.js';
+import {
+  attr, count, escapeHtml, plural, productionLabel,
+} from './format.js';
 
 /**
  * One control and its label, as a row. The label is a separate element sized
@@ -208,33 +212,42 @@ function upkeepBuildingsFieldHtml(f, buildings) {
 }
 
 /**
- * Boosters, prestige and minimum surplus as one table: a row per production, a
- * column per setting. Each control carries its own aria-label, since no single
+ * Boosters, prestige, minimum surplus and imports as one table: a row per
+ * production, a column per setting. Each control carries its own aria-label, since no single
  * <label> can name both its row and column.
  */
 function productionMatrixHtml(settings) {
-  const { resourceBoosters: boosters, prestige, resourceMinimums: minimums } = settings;
+  const {
+    resourceBoosters: boosters, prestige, resourceMinimums: minimums, resourceImports: imports,
+  } = settings;
+  const none = '<span class="sov-none">—</span>';
   const rows = MINIMUM_KEYS.map((key) => {
     const name = PRODUCTION_LABEL[key];
     const boosterBox = (hook, building, bonus, on) => `<input type="checkbox" ${hook}${
       on ? ' checked' : ''} aria-label="${building}" title="${building} (+${bonus}% ${name})">`;
-    let booster = '<span class="sov-none">—</span>';
+    let booster = none;
     if (BASIC_RESOURCES.includes(key)) {
       booster = boosterBox(`data-booster="${key}"`, RESOURCE_BOOSTERS[key], RESOURCE_BOOSTER_BONUS,
         boosters?.[key]);
     } else if (key === 'food') {
       booster = boosterBox('data-key="flourMill"', 'Flour Mill', FLOUR_MILL_L20, settings.flourMill);
     }
-    return `<tr><td>${productionLabel(key)}</td><td>${booster}</td>
-      <td><input type="checkbox" data-prestige="${key}"${prestige?.[key] ? ' checked' : ''}
-        aria-label="Prestige on ${name}"></td>
+    const onPrestige = PRESTIGE_KEYS.includes(key)
+      ? `<input type="checkbox" data-prestige="${key}"${prestige?.[key] ? ' checked' : ''}
+        aria-label="Prestige on ${name}">` : none;
+    const brought = IMPORT_KEYS.includes(key)
+      ? `<input type="number" data-import-of="${key}" min="0" step="1"
+        value="${imports?.[key] ?? 0}" aria-label="${name} brought in per hour">` : none;
+    return `<tr><td>${productionLabel(key)}</td><td>${booster}</td><td>${onPrestige}</td>
       <td><input type="number" data-minimum="${key}" min="0" step="1"
-        value="${minimums?.[key] ?? 0}" aria-label="Keep at least this much ${name} per hour"></td></tr>`;
+        value="${minimums?.[key] ?? 0}" aria-label="Keep at least this much ${name} per hour"></td>
+      <td>${brought}</td></tr>`;
   }).join('');
   return `<table class="sov-matrix"><thead><tr><th></th>
       <th data-key="resourceBoosters" title="A booster building at level 20 — the Flour Mill, for food — adds ${RESOURCE_BOOSTER_BONUS}% to its production: ${RESOURCE_BOOSTER_BONUS} points of tax headroom against its ceiling.">Booster +${RESOURCE_BOOSTER_BONUS}%</th>
       <th data-key="prestige" title="The prestige boost adds ${PRESTIGE_PRODUCTION_BONUS}% to each production it runs on: ${PRESTIGE_PRODUCTION_BONUS} points of tax headroom. Tick only what it is running on.">Prestige +${PRESTIGE_PRODUCTION_BONUS}%</th>
-      <th data-key="resourceMinimums" title="How much of each must still be free once the plan is paid for: resources after upkeep, food after the town eats, research after the claims. Zero spends it all, leaving nothing to build, grow or trade with.">Keep per hour</th>
+      <th data-key="resourceMinimums" title="How much of each must still be free once the plan is paid for: resources after upkeep, food after the town eats, research after the claims, gold after upkeep. Zero spends it all, leaving nothing to build, grow or trade with.">Keep per hour</th>
+      <th data-key="resourceImports" title="What reaches this city every hour by trade or from your other towns. It counts as production: imported food feeds the town, and imported resources pay upkeep.">Brought in per hour</th>
     </tr></thead><tbody>${rows}</tbody></table>`;
 }
 
@@ -330,7 +343,6 @@ export function researchInUse(s) {
 
 /** A section's one-line summary for its folded header, as markup. */
 export function sectionSummaryHtml(name, s) {
-  const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
   switch (name) {
     case 'Settle Tile': {
       const r = validatePlots(s.plots);
@@ -345,12 +357,13 @@ export function sectionSummaryHtml(name, s) {
       return `${count(Math.round(researchInUse(s)))}/hr${s.rpCalibration ? ' · measured' : ''}`;
     case 'Production': {
       const on = (o) => Object.values(o ?? {}).filter(Boolean).length;
-      const [prestige, minimums] = [s.prestige, s.resourceMinimums].map(on);
+      const [prestige, minimums, imports] = [s.prestige, s.resourceMinimums, s.resourceImports].map(on);
       const boosters = on(s.resourceBoosters) + (s.flourMill ? 1 : 0);
       return [
         boosters && plural(boosters, 'booster'),
         prestige && `prestige ×${prestige}`,
         minimums && plural(minimums, 'minimum'),
+        imports && plural(imports, 'import'),
       ].filter(Boolean).join(' · ') || 'none set';
     }
     case 'City Buildings': {
@@ -505,6 +518,57 @@ export function focusRadiusTitle(rClaim) {
   return `How far out sovereignty may be placed. Blank follows City Configuration, currently ${rClaim}.`;
 }
 
+/** A minimum box for `goal`, and its unit. `hooks` names what it sets. */
+function floorHtml({ goal, value, placeholder, hooks, label }) {
+  const military = goal === 'military';
+  return `<input type="number" ${hooks} min="0" max="${military ? 100 : 1000}" step="1"
+        placeholder="${escapeHtml(placeholder ?? '—')}"${attr('value', value)} aria-label="Least ${
+  military ? 'tax' : 'troop production bonus'} for ${escapeHtml(label)}">
+      ${military ? '<span class="sov-together-unit">% tax</span>'
+    : '<span class="sov-together-unit" title="The bonus military sovereignty gives the speed a town trains troops">% troop production</span>'}`;
+}
+
+/**
+ * Several Towns' list, one row per town `{ key, label, colour, ticked, goal,
+ * floor, added }`: `floor` is the least troop production bonus a tax town
+ * keeps, or the least tax a military town does. `added` marks a tile picked
+ * from the map, which can be taken off again. `defaults` holds each goal's
+ * minimum for the towns whose box is blank.
+ */
+export function togetherTownsHtml(rows, defaults) {
+  if (!rows.length) {
+    return '<p class="sov-hint">None of your towns is on screen. Move the map, or add a tile from it.</p>';
+  }
+  const blanks = [['tax', 'Most Tax'], ['military', 'Most Military']].map(([goal, name], i) => `
+    <div class="sov-together-row sov-together-default">
+      <span class="sov-together-blank"${i ? '' : ' title="Each figure applies to the towns of that goal whose own box is blank."'}>${
+  i ? '' : 'Blank boxes'}</span><span>${name}</span>
+      ${floorHtml({
+    goal, value: defaults[goal], hooks: `data-together-default="${goal}"`, label: `${name} towns left blank`,
+  })}
+    </div>`).join('');
+  const items = rows.map((r) => {
+    const id = `sov-cb-together-${r.key.replace('|', '_')}`;
+    const goal = (value, label) => optionHtml(value, label, r.goal === value);
+    return `<div class="sov-together-row" data-town="${escapeHtml(r.key)}">
+      <input type="checkbox" data-together="ticked" id="${id}"${r.ticked ? ' checked' : ''}>
+      <i class="sov-swatch" style="background:${r.colour}"></i>
+      <label for="${id}" title="${escapeHtml(r.key)}">${escapeHtml(r.label)}</label>
+      <select data-together="goal" aria-label="Goal for ${escapeHtml(r.label)}">${
+  goal('tax', 'Most Tax')}${goal('military', 'Most Military')}</select>
+      ${floorHtml({
+    goal: r.goal, value: r.floor, placeholder: defaults[r.goal], hooks: 'data-together="floor"', label: r.label,
+  })}
+      ${r.added ? `<button type="button" class="sov-together-drop sec" aria-label="Take ${
+    escapeHtml(r.label)} off the list">×</button>` : '<span class="sov-together-drop"></span>'}
+    </div>`;
+  }).join('');
+  return `<div class="sov-together-row sov-together-head"><span></span><span></span>
+      <span title="Your towns in the map's current view, then tiles added from the map. Untick a town to leave it out.">Towns</span>
+      <span title="Where the town's ground goes once it keeps its minimum: to the most tax, or to the most troop production.">Goal</span>
+      <span class="sov-together-keep" title="Kept before the goal takes the rest: a Most Tax town keeps this troop production bonus, a Most Military town this tax.">Keep at Least</span><span></span></div>${blanks}${items}`;
+}
+
 /**
  * The optimiser's form. Its own inputs are read by readFocus and parseFocus;
  * the City Configuration section's controls mirror that tab's and are read there.
@@ -513,7 +577,13 @@ export function focusFormHtml(focus, settings) {
   const f = { ...DEFAULT_FOCUS, ...focus };
   const rClaim = Math.round(settings?.rClaim ?? 2);
   return `<form class="sov-focus-form" autocomplete="off">
+      <div class="sov-seg" role="group" aria-label="What to plan">
+        <button type="button" data-mode="one" class="on" aria-pressed="true">One Town</button>
+        <button type="button" data-mode="several" aria-pressed="false"
+          title="Plan towns close enough to share ground together, so no tile is planned twice.">Several Towns</button>
+      </div>
       <div class="sov-card">
+        <div data-only="one">
         ${fieldRowHtml({
     id: 'sov-in-town-pick',
     label: 'One of Your Towns',
@@ -526,8 +596,18 @@ export function focusFormHtml(focus, settings) {
             <input type="number" data-focus="y" step="1" placeholder="y" aria-label="y"${attr('value', f.y)}>
             <span class="sov-or sov-map-only">or</span>
             <button type="button" class="sov-map-pick sov-map-only sec"
-              title="Then click a tile on the World Map to fill these in and optimise it.">Pick on map</button>
+              title="Then click a tile on the World Map to fill these in and optimise it."
+              data-label="Pick on map">Pick on map</button>
           </span></div>
+        </div>
+        <div data-only="several" hidden>
+          <div class="sov-together-towns"></div>
+          <p class="sov-hint">Each town is planned on its own City Configuration profile. It
+            keeps its minimum first, and its goal takes the rest.</p>
+          <p class="sov-map-only"><button type="button" class="sov-map-pick sec"
+            title="Then click a tile on the World Map to plan a town there alongside yours."
+            data-label="Add a Tile from the Map">Add a Tile from the Map</button></p>
+        </div>
         ${fieldRowHtml({
     id: 'sov-in-focus-radius',
     label: 'Sovereignty Radius',
@@ -554,15 +634,21 @@ export function focusFormHtml(focus, settings) {
       hooks: ' data-focus="useConfiguredPlots"',
       row: ` title="On: plan on the allocation below, the tile as you will terraform it. Off: plan on the tile's ratings as they are today."`,
     })}
+        <div data-only="one">
         <div class="sov-f-block" title="${PLOTS_TITLE}">
           ${plotInputsHtml('data-mirror-plot', 'sov-in-focus-plot', settings?.plots)}
           <div class="sov-plotbar"></div>
           <div class="sov-plot-sum"><span class="sov-plot-total"></span></div>
         </div>
         ${mirrorFieldHtml(SETTINGS_FIELDS.find((s) => s.key === 'ownClaimsAvailable'), 'focus')}
-        <p class="sov-hint">These are City Configuration's own, as is everything else the plan uses.</p>`,
+        <p class="sov-hint">These are City Configuration's own, as is everything else the plan uses.</p>
+        </div>
+        <p class="sov-hint" data-only="several" hidden>Each town's plots and everything else
+          come from its own profile.</p>`,
   })}
-      <div class="sov-run"><button type="button" class="sov-focus-run">${GLYPHS.target}Optimise</button></div>
+      <div class="sov-run"><button type="button" class="sov-focus-run" data-only="one">${
+  GLYPHS.target}Optimise</button><button type="button" class="sov-together-run" data-only="several"
+        hidden>${GLYPHS.target}Plan Together</button></div>
     </form>
     <p class="sov-legend sov-map-note"></p>
     <div class="sov-focus-status"></div>

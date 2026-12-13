@@ -104,12 +104,13 @@ picks it up instead of silently running a stale copy.
 | `src/capture.js` | Reads the client's live `window.mapData`, cut to the tiles on screen. Reader only — no requests |
 | `src/worker.js` | Web Worker entry; bundled to a string and inlined |
 | `src/focus.js` | The Optimal Sovereignty calculator — one named tile, planned on the shared engine. No DOM |
+| `src/together.js` | Plans several towns at once so no tile is planned twice: contested tiles start with the nearest town, then move while the towns come out better as a group. Drives Optimal Sovereignty's Several Towns. No DOM |
 | `src/profiles.js` | Town profiles: each town's own City Configuration, laid over the one Site Search scans with, and which settings every profile shares. Resolves Nature's Bounty cast from another town's retreats. No DOM |
 | `src/game-towns.js` | Reads your towns' buildings out of the game client's `dt[PlayerId].towns` into their profiles, and the population off the game's Taxation, Resources and Castle pages. No DOM |
 | `src/settings.js` | The City Configuration's settings, one entry each in `SETTINGS_FIELDS`, and the validators that read them from the form or from storage. No DOM |
 | `src/map-view.js` | Names the panel and the overlay share: World Map routes, a claim's cell in a plan, a sovereignty level's numeral |
 | `src/ui/panel.js` | Side panel controller — builds the panel and wires the three tabs, the gear menu and the changelog to their renderers. All of it is drawn in a shadow root, so the game's CSS cannot reach it; reach it from the console through `document.querySelector('sov-scanner').shadowRoot` |
-| `src/ui/focus-pane.js` | The Optimal Sovereignty tab's controller — its form, the town picker and the plan it draws |
+| `src/ui/focus-pane.js` | The Optimal Sovereignty tab's controller — its form, the town picker, Several Towns' list and the plans it draws |
 | `src/ui/plan-block.js` | A live plan: the read-out under a tax slider, re-planned as the slider moves or a tile is crossed out. Shared by a result row and the optimiser |
 | `src/ui/layout.js` | The panel's drag, and the position, fold and open sections it keeps in this browser |
 | `src/ui/tooltips.js` | The panel's own tooltip, in place of the browser's |
@@ -120,7 +121,7 @@ picks it up instead of silently running a stale copy.
 | `src/ui/grid.js` | The claim grid as markup. No DOM |
 | `src/ui/format.js` | Small pieces of markup and text the renderers share, and the one number formatter |
 | `src/changelog.js` | The player-facing changes in each version, shown under the panel's changelog button |
-| `src/overlay.js` | What the panel draws on the game's World Map — Site Search's numbered top ten and selected row, and the optimiser's plan — and the clicks on it that open a row or pick a tile to plan. The geometry is DOM-free and tested |
+| `src/overlay.js` | What the panel draws on the game's World Map — Site Search's numbered top ten and selected row, and the optimiser's plans, each town in its colour — and the clicks on it that open a row or pick a tile to plan. The geometry is DOM-free and tested |
 | `src/app-icons.js` | The tool's own art as inline SVG: the app mark and the panel's line glyphs |
 | `src/game-icons.js` | The game's icons from the Illyriad fansite kit, as data URIs, and which icon each resource, building group and structure shows |
 | `src/settings-store.js` | Saving and restoring the City Configuration; sanitizes anything it loads |

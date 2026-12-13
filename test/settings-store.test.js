@@ -29,8 +29,15 @@ test('a round trip returns exactly what went in', () => {
     upkeepBuildings: { ...DEFAULT_SETTINGS.upkeepBuildings, cavalryParadeGround: 3, chanceryOfEstates: 2 },
     resourceBoosters: { wood: true, clay: false, iron: true, stone: false },
     rpCalibration: { observedRpPerHour: 820, atTax: 30 },
+    resourceMinimums: { ...DEFAULT_SETTINGS.resourceMinimums, gold: 1500 },
+    resourceImports: { ...DEFAULT_SETTINGS.resourceImports, food: 4000, stone: 250 },
   });
   assert.deepEqual(decodeSettings(encodeSettings(s)).settings, s);
+});
+
+test('only food and the basic resources can be brought in', () => {
+  const s = sanitizeSettings({ resourceImports: { food: '1200', gold: 50, research: 9, wood: -3 } });
+  assert.deepEqual(s.resourceImports, { wood: 0, clay: 0, iron: 0, stone: 0, food: 1200 });
 });
 
 test('the defaults survive a round trip untouched', () => {

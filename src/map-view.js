@@ -4,6 +4,7 @@
 import { SOV_LEVEL_ROMAN } from './constants.js';
 
 const WORLD_MAP_HASH = '#/World/Map';
+const MAP_HASH_VIEW = /^#\/World\/Map\/(-?\d+)\/(-?\d+)\/(\d+)/;
 
 /** Whether a location hash is the World Map, including deep links to a tile. */
 export function isWorldMapHash(hash) {
@@ -13,6 +14,12 @@ export function isWorldMapHash(hash) {
 /** The view centred on x|y, zoomed out at least far enough to show `radius`. */
 export function centredView(x, y, zoom, radius) {
   return { x, y, zoom: Math.max(zoom, radius) };
+}
+
+/** The view a World Map hash names, or null for a bare one. */
+export function hashView(hash) {
+  const m = MAP_HASH_VIEW.exec(hash);
+  return m && { x: Number(m[1]), y: Number(m[2]), zoom: Number(m[3]) };
 }
 
 /** The World Map route to `view`, as the game writes it. */

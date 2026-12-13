@@ -1218,6 +1218,45 @@ test('a research floor is charged like a claim, and buys no military', () => {
   assert.ok(fenced.surplus.rp >= 400 - 1e-6, 'and the floor survives the whole plan');
 });
 
+test('food brought in is food the claims need not grow', () => {
+  const noFloor = { ...worked, tMin: -1000 };
+  const bare = prepareSite({ neighbours: ring8, settings: noFloor });
+  const fed = prepareSite({
+    neighbours: ring8, settings: { ...noFloor, resourceImports: { food: 3000 } },
+  });
+  const tax = scoreSite({ neighbours: ring8, settings: noFloor }).tMax;
+  assert.ok(scoreSite({ neighbours: ring8, settings: fed.settings }).tMax > tax);
+  const [a, b] = [planSiteAt(bare, tax), planSiteAt(fed, tax)];
+  assert.ok(b.spend < a.spend, 'the same tax holds on cheaper food claims');
+  close(b.surplus.food, surplusAt({ ...b, settings: noFloor }).food + 3000, 1e-6);
+});
+
+test('resources brought in widen the military budget and the resource ceiling', () => {
+  const imports = { wood: 4000, clay: 4000, iron: 4000, stone: 4000 };
+  const free = milsovHeadroom({ tax: 50, settings: worked, uRp: 0, buildingsUsed: 0 });
+  const fed = milsovHeadroom({
+    tax: 50, settings: { ...worked, resourceImports: imports }, uRp: 0, buildingsUsed: 0,
+  });
+  close(fed.upkeep, free.upkeep + 4000, 1e-6);
+
+  const owed = [{ structure: 'trainingGround', sovLevel: 5, buildingLevel: 5 }];
+  const ceiling = (s) => tRes({ milsovAssignments: owed, plots: worked.plots, settings: s }).ceiling;
+  assert.ok(ceiling({ ...worked, resourceImports: imports }) > ceiling(worked));
+});
+
+test('a gold minimum is a tax the city cannot run below', () => {
+  const ctx = prepareSite({ neighbours: ring8, settings: { ...worked, tMin: -1000 } });
+  const tax = scoreSite({ neighbours: ring8, settings: ctx.settings }).tMax;
+  const plan = planSiteAt(ctx, tax);
+  assert.equal(plan.runs, true, 'precondition: the tax runs without a minimum');
+  const keeping = (gold) => planSiteAt(
+    { ...ctx, settings: { ...ctx.settings, resourceMinimums: { ...worked.resourceMinimums, gold } } },
+    tax,
+  ).runs;
+  assert.equal(keeping(plan.goldNet - 1), true);
+  assert.equal(keeping(plan.goldNet + 1), false);
+});
+
 // --- Prestige ---------------------------------------------------------------
 
 const prestigeOn = (...keys) => Object.fromEntries(

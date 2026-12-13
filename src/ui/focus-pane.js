@@ -1,12 +1,18 @@
 // The Optimal Sovereignty tab's controller: its form, the town picker, the
-// refusal for a tile off screen, and the plan it draws.
+// refusal for a tile off screen, and the plan it draws. Several Towns plans a
+// list of towns together and draws each in its own colour.
 
 import { focusRadius, focusSite, ownTowns, parseFocus } from '../focus.js';
-import { centredView, mapHash } from '../map-view.js';
+import { centredView, hashView, mapHash } from '../map-view.js';
+import { clampNumber } from '../settings.js';
+import { planTogether } from '../together.js';
 import { escapeHtml } from './format.js';
-import { focusRadiusTitle } from './forms.js';
-import { focusResultHtml } from './plan.js';
+import { focusRadiusTitle, togetherTownsHtml } from './forms.js';
+import { focusResultHtml, togetherResultHtml } from './plan.js';
 import { mountPlanBlock } from './plan-block.js';
+
+// One Town's plan is drawn in the first.
+const TOWN_COLOURS = ['#6bf', '#eb8', '#e47ba0', '#7fdca0', '#b9a3ff', '#5dcaa5', '#f09595', '#ef9f27'];
 
 /**
  * @param {object} o
@@ -14,20 +20,33 @@ import { mountPlanBlock } from './plan-block.js';
  * @param {() => {settings: object, errors: string[]}} o.readSettings the
  *   profile being edited
  * @param {(x: number, y: number) => {settings: object, errors: string[], label: string}}
- *   o.settingsAt the profile to plan x|y on, and its name
+ *   o.settingsAt the profile to plan x|y on, and its name. The form switches to it.
+ * @param {(x: number, y: number) => {settings: object, errors: string[], label: string}}
+ *   o.townSettings the same, leaving the form as it is
  * @param {() => object|null} [o.getPayload]
  * @param {Function} [o.whenViewLoaded]
- * @param {Function} [o.onFocusPlan]
+ * @param {(plans: {plan, geom, colour}[]|null) => void} [o.onFocusPlan]
+ *   the plans to draw on the map, or null for none
  * @param {() => void} [o.onPickOnMap]
  */
 export function createFocusPane({
-  pane, readSettings, settingsAt, getPayload, whenViewLoaded, onFocusPlan, onPickOnMap,
+  pane, readSettings, settingsAt, townSettings, getPayload, whenViewLoaded, onFocusPlan,
+  onPickOnMap,
 }) {
   const focusForm = pane.querySelector('.sov-focus-form');
   const status = pane.querySelector('.sov-focus-status');
+  const out = pane.querySelector('.sov-focus-out');
   const townPick = focusForm.querySelector('.sov-town-pick');
+  const townList = focusForm.querySelector('.sov-together-towns');
   let refusedView = null;  // the view centring an off-screen refusal's tile
   let stopWaiting = null;  // ends a wait for that view to load
+  let stopFollowing = null; // ends Several Towns' wait for a panned view to load
+  let mode = 'one';
+  // Several Towns' list by x|y: your towns on screen, and tiles added from the
+  // map. What is set on a row outlives the row while the map moves.
+  const together = new Map();
+  // Each goal's minimum for the towns whose own box is blank.
+  const defaults = { tax: null, military: null };
 
   function syncFocusRadiusHint() {
     const { settings: s } = readSettings();
@@ -80,16 +99,38 @@ export function createFocusPane({
       : `The map has moved. Optimise again to check ${x}|${y} on this view.`;
   }
 
-  function runFocus() {
-    const out = pane.querySelector('.sov-focus-out');
+  /** Stop following an earlier refusal's tile as the map moves. */
+  function stopRefusal() {
     window.removeEventListener('hashchange', onRefusedMove);
     stopWaiting?.();
     stopWaiting = null;
-    const fail = (message) => {
-      status.textContent = message;
-      out.innerHTML = '';
-      onFocusPlan?.(null);
-    };
+  }
+
+  /** Say `message` in place of a plan. */
+  function fail(message) {
+    status.textContent = message;
+    out.innerHTML = '';
+    onFocusPlan?.(null);
+  }
+
+  const geomOf = (r) => ({ radius: r.radius, x: r.x, y: r.y, kept: r.kept?.claims });
+
+  /** Mount the live plan block for `r`, a focusSite result, into `block`. */
+  function mountResult(block, r, onPlan) {
+    mountPlanBlock(block, {
+      neighbours: r.neighbours,
+      // The settings the plan was made with, which can differ from the form's.
+      settings: r.settings,
+      ctx: r.ctx,
+      base: r.base,
+      geom: geomOf(r),
+      tax: r.plan.tax,
+      onPlan,
+    });
+  }
+
+  function runFocus() {
+    stopRefusal();
     const { focus, errors } = parseFocus(readFocus());
     if (errors.length) {
       fail(errors.join(' '));
@@ -117,19 +158,129 @@ export function createFocusPane({
     }
     status.textContent = `Planned on the ${read.label} profile.`;
     out.innerHTML = focusResultHtml(result);
-    mountPlanBlock(out.querySelector('.sov-plan-block'), {
-      neighbours: result.neighbours,
-      // The settings the plan was made with, which can differ from the form's.
-      settings: result.settings,
-      ctx: result.ctx,
-      base: result.base,
-      geom: { radius: result.radius, x: result.x, y: result.y, kept: result.kept?.claims },
-      tax: result.plan.tax,
-      onPlan: onFocusPlan,
+    mountResult(out.querySelector('.sov-plan-block'), result,
+      (plan, geom) => onFocusPlan?.([{ plan, geom, colour: TOWN_COLOURS[0] }]));
+  }
+
+  /** Put x|y on Several Towns' list, ticked, unless it is there already. */
+  function list(x, y, label, added = false) {
+    const key = `${x}|${y}`;
+    if (!together.has(key)) {
+      together.set(key, { key, x, y, label, ticked: true, goal: 'tax', floor: null, added });
+    }
+  }
+
+  /** Several Towns' rows in list order: your towns on screen by name, then added tiles. */
+  function togetherRows() {
+    const payload = getPayload?.();
+    const onScreen = new Set();
+    for (const t of payload ? ownTowns(payload) : []) {
+      onScreen.add(`${t.x}|${t.y}`);
+      list(t.x, t.y, t.name || `${t.x}|${t.y}`);
+    }
+    const rows = [...together.values()].filter((r) => r.added || onScreen.has(r.key));
+    const own = rows.filter((r) => !r.added).sort((a, b) => a.label.localeCompare(b.label));
+    return [...own, ...rows.filter((r) => r.added)]
+      .map((r, i) => ({ ...r, colour: TOWN_COLOURS[i % TOWN_COLOURS.length] }));
+  }
+
+  function syncTogetherTowns() {
+    townList.innerHTML = togetherTownsHtml(togetherRows(), defaults);
+  }
+
+  // Several Towns' list follows the map, once the client has loaded the view
+  // it moved to.
+  window.addEventListener('hashchange', () => {
+    stopFollowing?.();
+    stopFollowing = null;
+    const view = hashView(location.hash);
+    if (mode !== 'several' || !view) return;
+    const shown = getPayload?.();
+    if (shown?.x === view.x && shown.y === view.y && shown.zoom === view.zoom) {
+      syncTogetherTowns();
+      return;
+    }
+    stopFollowing = whenViewLoaded?.(view, () => {
+      stopFollowing = null;
+      syncTogetherTowns();
+    }) ?? null;
+  });
+
+  /** A minimum box's value, clamped to its range and shown as read; null when blank. */
+  function readFloor(el) {
+    const v = clampNumber(el.value, { min: 0, max: Number(el.max), integer: true, fallback: null });
+    el.value = v ?? '';
+    return v;
+  }
+
+  function setMode(next) {
+    mode = next;
+    for (const b of focusForm.querySelectorAll('[data-mode]')) {
+      const on = b.dataset.mode === next;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    for (const el of focusForm.querySelectorAll('[data-only]')) el.hidden = el.dataset.only !== next;
+    if (next === 'several') syncTogetherTowns();
+    stopRefusal();
+    fail('');
+  }
+
+  function runTogether() {
+    // Each town's own coordinates stand in for these.
+    const { focus } = parseFocus({ ...readFocus(), x: 0, y: 0 });
+    const rows = togetherRows().filter((r) => r.ticked);
+    if (rows.length < 2) {
+      fail('Tick at least two towns to plan together.');
+      return;
+    }
+    const towns = [];
+    for (const r of rows) {
+      const read = townSettings(r.x, r.y);
+      if (read.errors.length) {
+        fail(`${r.label} (${read.label} profile): ${read.errors.join(' ')}`);
+        return;
+      }
+      const floor = r.floor ?? defaults[r.goal];
+      if ((r.goal === 'military' || floor) && !read.settings.milsovStructure) {
+        fail(`${r.label} needs a troop production bonus, but the ${read.label} profile places no `
+          + 'military structure. Choose one under Sovereignty in City Configuration.');
+        return;
+      }
+      towns.push({ x: r.x, y: r.y, goal: r.goal, floor, settings: read.settings });
+    }
+    fail('Planning the towns together…');
+    // Let the message paint before the search holds the page.
+    setTimeout(() => {
+      const result = planTogether({ payload: getPayload?.(), towns, focus });
+      if (!result.ok) {
+        fail(result.message);
+        return;
+      }
+      status.textContent = 'Each town is planned on its own profile.';
+      out.innerHTML = togetherResultHtml(result, rows);
+      const drawn = result.towns.map((t, i) => ({
+        plan: t.plan, geom: geomOf(t), colour: rows[i].colour,
+      }));
+      onFocusPlan?.(drawn);
+      // Each town's block is mounted when first opened, and redraws its town.
+      for (const fold of out.querySelectorAll('.sov-together-plan')) {
+        fold.addEventListener('toggle', () => {
+          const i = Number(fold.dataset.i);
+          const block = fold.querySelector('.sov-plan-block');
+          if (!fold.open || block.childElementCount) return;
+          mountResult(block, result.towns[i], (plan, geom) => {
+            drawn[i] = { ...drawn[i], plan, geom };
+            onFocusPlan?.(drawn);
+          });
+        });
+      }
     });
   }
 
+  /** Plan x|y in One Town. */
   function planAt(x, y) {
+    if (mode !== 'one') setMode('one');
     focusForm.querySelector('[data-focus="x"]').value = x;
     focusForm.querySelector('[data-focus="y"]').value = y;
     // Clear the town picker: this tile came from elsewhere.
@@ -144,6 +295,33 @@ export function createFocusPane({
 
   focusForm.addEventListener('change', (e) => {
     const el = e.target;
+    const blank = el.dataset.togetherDefault;
+    if (blank) {
+      defaults[blank] = readFloor(el);
+      // Not redrawn: that would pull the focus back here as Tab leaves.
+      for (const r of townList.querySelectorAll('[data-town]')) {
+        if (together.get(r.dataset.town).goal !== blank) continue;
+        r.querySelector('[data-together="floor"]').placeholder = defaults[blank] ?? '—';
+      }
+      return;
+    }
+    const row = el.closest('[data-town]');
+    if (row) {
+      const town = together.get(row.dataset.town);
+      const field = el.dataset.together;
+      if (field === 'ticked') town.ticked = el.checked;
+      else if (field === 'goal') {
+        town.goal = el.value;
+        // The floor is of the other goal's measure, so it means nothing after a switch.
+        town.floor = null;
+        syncTogetherTowns();
+        // The redraw replaced the select the focus was on.
+        townList.querySelector(`[data-town="${town.key}"] [data-together="goal"]`).focus();
+      } else if (field === 'floor') {
+        town.floor = readFloor(el);
+      }
+      return;
+    }
     if (el.dataset.focus === 'x' || el.dataset.focus === 'y') {
       // Typed coordinates no longer match the town in the picker.
       townPick.value = '';
@@ -155,20 +333,56 @@ export function createFocusPane({
     focusForm.querySelector('[data-focus="y"]').value = y;
   });
 
+  // Enter steps down the minimums, as in a spreadsheet.
+  townList.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.target.type !== 'number') return;
+    e.preventDefault();
+    const boxes = [...townList.querySelectorAll('input[type=number]')];
+    const next = boxes[boxes.indexOf(e.target) + 1];
+    if (next) {
+      next.focus();
+      next.select();
+    } else {
+      e.target.blur();
+    }
+  });
+
   focusForm.addEventListener('submit', (e) => e.preventDefault());
   focusForm.addEventListener('click', (e) => {
-    if (e.target.closest('.sov-focus-run')) runFocus();
+    const modeButton = e.target.closest('[data-mode]');
+    const drop = e.target.closest('button.sov-together-drop');
+    if (modeButton) {
+      if (modeButton.dataset.mode !== mode) setMode(modeButton.dataset.mode);
+    } else if (drop) {
+      together.delete(drop.closest('[data-town]').dataset.town);
+      syncTogetherTowns();
+    } else if (e.target.closest('.sov-focus-run')) runFocus();
+    else if (e.target.closest('.sov-together-run')) runTogether();
     else if (e.target.closest('.sov-map-pick')) onPickOnMap?.();
   });
 
   return {
-    syncFocusRadiusHint,
+    /** Bring the pane up to date as it is opened. */
+    sync() {
+      syncFocusRadiusHint();
+      if (mode === 'several') syncTogetherTowns();
+    },
     planAt,
-    /** While a pick is armed, Pick on map becomes its cancel button. */
+    /** A tile picked on the map: planned in One Town, added to the list in Several Towns. */
+    pickAt(x, y) {
+      if (mode === 'one') {
+        planAt(x, y);
+        return;
+      }
+      list(x, y, `${x}|${y}`, true);
+      syncTogetherTowns();
+    },
+    /** While a pick is armed, the pick buttons become its cancel button. */
     setPicking(armed) {
-      const button = focusForm.querySelector('.sov-map-pick');
-      button.classList.toggle('sov-picking', armed);
-      button.textContent = armed ? 'Click a tile · Cancel' : 'Pick on map';
+      for (const button of focusForm.querySelectorAll('.sov-map-pick')) {
+        button.classList.toggle('sov-picking', armed);
+        button.textContent = armed ? 'Click a tile · Cancel' : button.dataset.label;
+      }
     },
   };
 }

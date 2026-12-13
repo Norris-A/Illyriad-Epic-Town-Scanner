@@ -187,7 +187,7 @@ export const CSS = `
 .sov-panel .sov-matrix td{padding:3px 4px;border-bottom:1px solid #2a2a2a;text-align:center}
 .sov-panel .sov-matrix th:first-child,.sov-panel .sov-matrix td:first-child{text-align:left}
 .sov-panel .sov-matrix tr:last-child td{border-bottom:0}
-.sov-panel .sov-matrix input[type=number]{width:72px;text-align:right}
+.sov-panel .sov-matrix input[type=number]{width:58px;text-align:right}
 .sov-matrix .sov-none{color:#555}
 
 .sov-heading{display:flex;align-items:center;gap:6px;margin:10px 0 2px;padding-bottom:3px;
@@ -337,6 +337,38 @@ export const CSS = `
 .sov-sw.sov-sw-kept{background:#1b2430;border-color:#4a6a8a}
 .sov-sw.sov-sw-free{background:#1e1e1e;border-color:#3a3a3a}
 .sov-sw.sov-sw-out{background:#2b1a1a;border-color:#8a3a3a;color:#e55}
+.sov-seg{display:flex;margin:0 0 8px;border:1px solid var(--line2);border-radius:4px;overflow:hidden}
+.sov-panel .sov-seg button{flex:1;justify-content:center;border-radius:0;background:transparent;
+  color:var(--muted);font-weight:normal}
+.sov-panel .sov-seg button.on{background:var(--accent);color:#fff;font-weight:600}
+.sov-swatch{display:inline-block;flex:none;width:9px;height:9px;border-radius:2px;margin-right:5px}
+.sov-together-row{display:grid;grid-template-columns:28px 14px minmax(0,1fr) 104px 44px 64px 20px;
+  align-items:center;gap:4px;min-height:24px}
+.sov-together-row>label{cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sov-together-head{min-height:0;font-size:10px;font-weight:600;color:var(--muted)}
+.sov-together-head>span[title]{cursor:help}
+.sov-together-keep{grid-column:span 2}
+.sov-together-unit{font-size:10px;line-height:1.15;color:var(--muted)}
+.sov-panel .sov-together-row input[type=number]{width:44px;text-align:right;
+  -moz-appearance:textfield;appearance:textfield}
+.sov-panel .sov-together-row input[type=number]::-webkit-inner-spin-button,
+.sov-panel .sov-together-row input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.sov-together-default{color:var(--muted)}
+.sov-together-default+.sov-together-row:not(.sov-together-default){margin-top:4px;padding-top:4px;
+  border-top:1px solid var(--line2)}
+.sov-together-blank{grid-column:1/4}
+.sov-together-blank[title]{cursor:help}
+.sov-panel .sov-together-row select{width:104px}
+.sov-panel .sov-together-drop{padding:0 5px}
+.sov-panel table.sov-together-table{width:100%;border-collapse:collapse;margin:2px 0 4px}
+.sov-panel .sov-together-table th{padding:2px 4px 4px;border-bottom:1px solid var(--line2);
+  font-size:10px;font-weight:600;color:var(--muted);text-align:right;cursor:help}
+.sov-panel .sov-together-table td{padding:3px 4px;border-bottom:1px solid #2a2a2a;text-align:right}
+.sov-panel .sov-together-table th:first-child,.sov-panel .sov-together-table td:first-child{text-align:left}
+.sov-together-plan{margin:0 0 6px;background:var(--card);border:1px solid var(--line);border-radius:6px}
+.sov-together-plan>summary{display:flex;align-items:center;gap:4px;padding:6px 9px;cursor:pointer}
+.sov-together-plan>.sov-plan-block{padding:0 9px 6px}
+
 /* Any display rule above beats the browser's own [hidden], so this one comes last. */
 .sov-panel [hidden]{display:none}
 `;

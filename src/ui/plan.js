@@ -1,14 +1,15 @@
 // A plan's read-out as markup: the tax slider, the balance table, the military
-// and upkeep notes, and the optimiser's headline for its tile. No DOM.
+// and upkeep notes, the optimiser's headline for its tile, and Several Towns'
+// comparison. No DOM.
 
 import {
   BASIC_RESOURCES, CLAIM_GOLD_PER_RP, PRODUCTION_LABEL, SOV_LEVEL_ROMAN,
 } from '../constants.js';
 import {
-  bindingLabel, count, escapeHtml, limitHtml, MILSOV_BLOCKED_TEXT, productionIcon, productionLabel,
+  bindingLabel, count, escapeHtml, limitHtml, MILSOV_BLOCKED_TEXT, plural, productionIcon,
+  productionLabel,
 } from './format.js';
 import { planGridHtml } from './grid.js';
-
 /** What was placed, as "2× Sov II + 1× Sov I", highest level first. */
 function milsovSplitText(plan) {
   const counts = new Map();
@@ -282,4 +283,71 @@ export function detailBodyHtml(plan, base, geom) {
 
   // Balance first, right under the slider; the tall grid last.
   return `${short}${balance}${buildingNote}${milPlan}${res}${trade}${planGridHtml(plan, geom)}`;
+}
+
+/**
+ * A town's score as a Several Towns cell: its goal's measure, or how far it
+ * falls short of its minimum, with the plan's figures in its tooltip.
+ */
+function scoreCell(s) {
+  if (!s.holds && !Number.isFinite(s.short)) {
+    return '<span title="No tax keeps its minimums and pays its upkeep">runs at no tax</span>';
+  }
+  const figures = `${s.tax}% tax, +${s.milsovBonus}% troop production, ${
+    count(s.goldNet)} gold/hr after claims`;
+  if (!s.holds) {
+    const of = s.goal === 'military' ? 'tax' : 'troop production bonus';
+    return `<span title="Short of its minimum ${of}. Closest plan: ${figures}">${
+      Math.ceil(s.short)}% short</span>`;
+  }
+  return `<span title="${figures}">${s.goal === 'military' ? `+${s.milsovBonus}%` : `${s.tax}%`}</span>`;
+}
+
+/** A Several Towns cell's standing as it reads: holding first, then the figure shown. */
+function cellRank(s) {
+  if (!s.holds) return [0, -Math.ceil(s.short)];
+  return [1, s.goal === 'military' ? s.milsovBonus : s.tax];
+}
+
+/** 1, -1 or 0 as cell `a` reads better than, worse than or the same as `b`. */
+function compareCells(a, b) {
+  const [ra, rb] = [cellRank(a), cellRank(b)];
+  for (let i = 0; i < ra.length; i++) {
+    if (Math.abs(ra[i] - rb[i]) > 1e-9) return ra[i] > rb[i] ? 1 : -1;
+  }
+  return 0;
+}
+
+/**
+ * Several Towns' result: what planning together did for each town, then a fold
+ * per town for its own plan. `towns` holds each planned town's `{ label, colour }`,
+ * in the order planned.
+ */
+export function togetherResultHtml(r, towns) {
+  const moved = r.contested.filter((c) => c.to !== null && c.to !== c.nearest).length;
+  const rows = r.towns.map((t, i) => {
+    const c = compareCells(t.score, t.split);
+    const vs = c > 0 ? ' class="sov-ok"' : c < 0 ? ' class="sov-bad"' : '';
+    return `<tr><td><i class="sov-swatch" style="background:${towns[i].colour}"></i>${
+      escapeHtml(towns[i].label)}</td><td>${scoreCell(t.alone)}</td><td>${
+      scoreCell(t.split)}</td><td${vs}>${scoreCell(t.score)}</td></tr>`;
+  }).join('');
+  const folds = r.towns.map((t, i) => `<details class="sov-together-plan" data-i="${i}">
+      <summary><i class="sov-swatch" style="background:${towns[i].colour}"></i><b>${
+  escapeHtml(towns[i].label)}</b> ${t.x}|${t.y}</summary>
+      <div class="sov-plan-block"></div></details>`).join('');
+  return `<div class="sov-result-h"><span class="sov-chip">${plural(r.towns.length, 'town')}</span>
+      <span class="sov-chip" title="Tiles more than one of the towns could claim">${
+  plural(r.contested.length, 'shared tile')}</span>
+      <span class="sov-chip" title="Shared tiles claimed by a town other than the nearest">${
+  moved} moved</span></div>
+    <table class="sov-together-table"><thead><tr><th>Town</th>
+      <th title="Planned on its own, counting tiles another town may also claim">Alone</th>
+      <th title="Each shared tile with the nearest town">Nearest</th>
+      <th title="Shared tiles where they do the towns most good: first to towns short of their minimum, then to the weakest town. This is the plan on the map.">Together</th>
+    </tr></thead><tbody>${rows}</tbody></table>
+    <p class="sov-hint">A Most Military town shows its troop production bonus, and a town that
+      cannot keep its minimum how far short it falls. Open a town for its plan on its
+      share of the ground; its tax slider never takes tiles from the others.</p>
+    ${folds}`;
 }

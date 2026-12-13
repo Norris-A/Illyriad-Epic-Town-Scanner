@@ -689,7 +689,10 @@ export const PRODUCTION_LABEL = {
   gold: 'Gold',
 };
 
-export const MINIMUM_KEYS = [...BASIC_RESOURCES, 'food', 'research'];
+export const MINIMUM_KEYS = [...BASIC_RESOURCES, 'food', 'research', 'gold'];
+
+// What a city can be sent by trade or from your other towns.
+export const IMPORT_KEYS = [...BASIC_RESOURCES, 'food'];
 
 // [V] A starting figure for food consumed per hour; the user enters their own.
 export const DEFAULT_CITY_CONSUMPTION = 30800;
@@ -740,7 +743,9 @@ export const DEFAULT_SETTINGS = {
   upkeepBuildings: Object.fromEntries(UPKEEP_BUILDINGS.map((b) => [b.key, 0])),
   // Surplus per hour the plan must leave free. Food is counted after what the
   // city eats, research after what the claims cost.
-  resourceMinimums: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0 },
+  resourceMinimums: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 },
+  // Brought in per hour, by trade or from your other towns.
+  resourceImports: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0 },
   prestige: {
     wood: false, clay: false, iron: false, stone: false, food: false, research: false,
   },

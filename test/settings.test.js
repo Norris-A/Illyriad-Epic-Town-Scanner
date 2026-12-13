@@ -142,7 +142,7 @@ test('the markup carries every hook createPanel reads back out of it', () => {
     } else if (f.type === 'select' || f.type === 'caster') {
       assert.ok(where.includes(`<select data-key="${f.key}"`), `${f.key} is not a select`);
     } else if (!['plots', 'milsov', 'calibration', 'boosters', 'upkeepBuildings', 'prestige',
-      'minimums', 'terrains'].includes(f.type)) {
+      'minimums', 'imports', 'terrains'].includes(f.type)) {
       assert.ok(where.includes(`<input type="number" data-key="${f.key}"`), `${f.key} is not a number input`);
     }
   }
@@ -163,7 +163,8 @@ test('every section of the form summarises what it holds', () => {
     flourMill: true,
     resourceBoosters: { wood: true, clay: true },
     resourceMinimums: { food: 100 },
-  }), '3 boosters · 1 minimum');
+    resourceImports: { wood: 50, food: 2000 },
+  }), '3 boosters · 1 minimum · 2 imports');
 });
 
 test('the plot bar draws a cell per plot, and marks any past the 25th', () => {

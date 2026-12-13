@@ -12,6 +12,7 @@ import {
   parseRpCalibration,
   parseResourceBoosters,
   parseUpkeepBuildings,
+  parseResourceImports,
   parseResourceMinimums,
   parsePrestige,
   parseTerrains,
@@ -101,6 +102,9 @@ export function sanitizeSettings(raw) {
         break;
       case 'minimums':
         out.resourceMinimums = parseResourceMinimums(v);
+        break;
+      case 'imports':
+        out.resourceImports = parseResourceImports(v);
         break;
       case 'terrains':
         out[f.key] = parseTerrains(v);

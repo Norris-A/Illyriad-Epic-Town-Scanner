@@ -8,7 +8,7 @@ import {
   descriptorFor,
   sharedRungs,
 } from '../src/constants.js';
-import { descriptorText, descriptorBadge } from '../src/ui/grid.js';
+import { descriptorText } from '../src/ui/grid.js';
 
 // A rung is NOT unique to one terrain: i:6 and i:120 both grant Papermill +3%
 // and were read in the same biome. The list is pinned so a new duplicate is
@@ -109,30 +109,6 @@ test('an unread bonus, a node class and an id off the table read differently', (
 
 test('descriptorText names the bonus, its product and its structure', () => {
   assert.match(descriptorText({ i: 52 }), /Thick Forest: \+3% Bows per level of Bowyer/);
-});
-
-// The badge is the same fact on the tile itself rather than in hover text.
-test('the badge names the product, and shows nothing for plain terrain', () => {
-  assert.match(descriptorBadge({ i: 52 }), /\+3% Bows/);
-  assert.equal(descriptorBadge({ i: 58 }), '');   // Plains, no bonus
-  assert.equal(descriptorBadge({ i: 300 }), '');  // unidentified
-  assert.equal(descriptorBadge({}), '');          // no `i` at all
-});
-
-// The pairs an icon set cannot tell apart. Writing the product out is the only
-// thing that separates them on the tile, so it is pinned.
-test('rungs sharing a subject stay distinguishable on the tile', () => {
-  assert.match(descriptorBadge({ i: 52 }), /Bows/);            // Bowyer
-  assert.match(descriptorBadge({ i: 53 }), /Ranged Units/);    // Target Range
-  assert.match(descriptorBadge({ i: 49 }), /Horses/);          // Farrier
-  assert.match(descriptorBadge({ i: 33 }), /Cavalry Units/);   // Jousting Yard
-});
-
-// No art for these, so none is borrowed — a wrong icon reads as a fact.
-test('no descriptor badge carries an image', () => {
-  for (const i of Object.keys(TERRAIN_DESCRIPTORS)) {
-    assert.doesNotMatch(descriptorBadge({ i: Number(i) }), /<img/, `i:${i}`);
-  }
 });
 
 // Two rungs reach +3 on a military structure and the rest stop at +2, so the

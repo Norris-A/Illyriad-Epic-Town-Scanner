@@ -2,7 +2,9 @@
 
 import { GLYPHS } from '../app-icons.js';
 import { ICONS } from '../game-icons.js';
-import { count, escapeHtml, limitHtml, MILSOV_BLOCKED_TEXT } from './format.js';
+import {
+  attr, count, escapeHtml, limitHtml, MILSOV_BLOCKED_TEXT, unitProductionText,
+} from './format.js';
 
 /** What the scan covered and how many sites it found. */
 export function scanSummaryText(scan) {
@@ -10,44 +12,33 @@ export function scanSummaryText(scan) {
     count(scan.candidates)} site${scan.candidates === 1 ? '' : 's'} found`;
 }
 
-/** The Military column: the free bonus, then warning pills, each led by an icon. */
+/**
+ * The Military column: the free bonus, or a dash whose hover says why there is
+ * none, then a pill when the minimum bonus is met at a lower tax.
+ */
 function militaryCellHtml(r) {
-  const troops = `<img src="${ICONS.troops}" alt="">`;
-  const flags = [];
-  if (r.milsovBlocked) {
-    flags.push({
-      cls: 'sov-pill-bad',
-      html: `${troops}none`,
-      title: `No military sovereignty fits here for free — ${
-        MILSOV_BLOCKED_TEXT[r.milsovBlocked] ?? 'nothing was left over'}.`,
-    });
-  }
-  // The minimum bonus is not met for free, but is at a lower tax.
-  if (r.milsovMinTax != null) {
-    flags.push({
-      cls: 'sov-pill-warn',
-      html: `${troops}min at ${r.milsovMinTax.toFixed(0)}%`,
-      title: `This site reaches your minimum military bonus (+${r.milsovMinBonusAt}%) `
-        + `at ${r.milsovMinTax.toFixed(0)}% tax, against the ${r.tMax.toFixed(0)}% it holds `
-        + `on food alone. Open the row and drag the tax slider to see the trade.`,
-    });
-  }
-  return `${r.milsovBonus ? `<b class="sov-mil-v">+${r.milsovBonus}%</b>` : ''}${flags
-    .map((f) => `<span class="sov-pill ${f.cls}" title="${escapeHtml(f.title)}">${f.html}</span>`)
-    .join('')}`;
-}
-
-/** A column heading drawn as an icon, named in its alt and hover text. */
-function iconHeading(icon, name, title) {
-  return `<th title="${escapeHtml(title)}"><img src="${icon}" alt="${escapeHtml(name)}"></th>`;
+  const why = r.milsovBlocked
+    ? `No military sovereignty fits here for free: ${
+      MILSOV_BLOCKED_TEXT[r.milsovBlocked] ?? 'nothing was left over'}.`
+    : null;
+  const bonus = r.milsovBonus
+    ? `<b class="sov-mil-v">+${r.milsovBonus}%</b>`
+    : `<span class="sov-dash"${attr('title', why)}>–</span>`;
+  const min = r.milsovMinTax == null ? '' : `<span class="sov-pill sov-pill-warn" title="${
+    escapeHtml(`This site reaches your minimum military bonus (+${r.milsovMinBonusAt}%) `
+      + `at ${r.milsovMinTax.toFixed(0)}% tax, against the ${r.tMax.toFixed(0)}% it holds `
+      + 'on food alone. Open the row and drag the tax slider to see the trade.')}"><img src="${
+    ICONS.troops}" alt="">min at ${r.milsovMinTax.toFixed(0)}%</span>`;
+  return bonus + min;
 }
 
 /**
  * The results pane: the scan summary, shown even when nothing was found, an
  * empty line for the map markers' note, and the table. The first ten rows are
- * numbered as on the map.
+ * numbered as on the map. The Military heading names the units the scan's
+ * `structure` trains faster.
  */
-export function resultsHtml(results, summary) {
+export function resultsHtml(results, summary, structure) {
   const head = `<p class="sov-meta">${GLYPHS.target}${summary}</p>
     <p class="sov-warn sov-stale" hidden>Settings changed since this scan. Scan again to update.</p>`;
   if (!results?.length) return `${head}<p class="sov-note">No available sites met the minimum tax.</p>`;
@@ -69,10 +60,10 @@ export function resultsHtml(results, summary) {
         <table>
           <thead><tr><th>Site</th>
             <th title="The highest tax this site holds on food alone, and the icon of what stops it going higher">Max Tax</th>
-            ${iconHeading(ICONS.food, 'Food', 'Spare food per hour at that tax')}
-            ${iconHeading(ICONS.research, 'Research', 'Research per hour the claims cost')}
-            ${iconHeading(ICONS.gold, 'Net Gold', 'Gold per hour after claim upkeep')}
-            ${iconHeading(ICONS.troops, 'Military', 'Military unit production bonus. It costs this site no tax.')}</tr></thead>
+            <th title="Spare food per hour at that tax">Food</th>
+            <th title="Research per hour the claims cost">Research</th>
+            <th title="Gold per hour after claim upkeep">Gold/hr</th>
+            <th title="Bonus to ${unitProductionText(structure)}. It costs this site no tax.">Military</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>`;
 }

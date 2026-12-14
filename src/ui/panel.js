@@ -871,7 +871,7 @@ export function createPanel({
       selected = null;
       const summary = { ...scan, candidates: results.length };
       $('.sov-prefill-src').textContent = '';   // the old selection is gone
-      el.innerHTML = resultsHtml(results, scanSummaryText(summary));
+      el.innerHTML = resultsHtml(results, scanSummaryText(summary), scan.settings.milsovStructure);
       markStale(siteSettings());
 
       el.querySelectorAll('.sov-row').forEach((row) => {

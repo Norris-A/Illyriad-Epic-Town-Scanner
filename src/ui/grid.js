@@ -10,14 +10,14 @@ const FOOD_ICON = `<img src="${ICONS.food}" alt="food">`;
 const CROSS = '<span class="sov-x">✕</span>';
 
 /**
- * One grid cell. `body` and `badge` are markup; `pick` makes the cell
- * clickable, carrying the offsets the click handler reads.
+ * One grid cell. `body` is markup; `pick` makes the cell clickable, carrying
+ * the offsets the click handler reads.
  */
-function gridCell({ cls, title, level, body, badge, dx, dy, pick }) {
+function gridCell({ cls, title, level, body, dx, dy, pick }) {
   return `<td class="sov-cell ${cls}${pick ? ' sov-pick' : ''}"${
     pick ? ` data-dx="${dx}" data-dy="${dy}" tabindex="-1"` : ''} title="${escapeHtml(title)}">${
     level ? `<span class="sov-lv">${level}</span>` : ''}${
-    body ? `<span class="sov-cv">${body}</span>` : ''}${badge ?? ''}</td>`;
+    body ? `<span class="sov-cv">${body}</span>` : ''}</td>`;
 }
 
 /**
@@ -34,19 +34,6 @@ export function descriptorText(tile) {
   if (d.nodeClass) return `${d.name}${varies}`;
   if (!d.building) return `${d.name} — no sovereignty bonus`;
   return `${d.name}: +${d.bonus}% ${d.product} per level of ${d.building}`;
-}
-
-/**
- * A tile's terrain bonus as shown on the grid, e.g. "+3% Bows". The product is
- * written out because the icons cannot tell the products apart. Empty when the
- * terrain grants nothing or is unidentified.
- */
-export function descriptorBadge(tile) {
-  const d = tile?.descriptor ?? (typeof tile?.i === 'number' ? descriptorFor(tile.i) : null);
-  if (!d?.building) return '';
-  return `<span class="sov-desc" title="${escapeHtml(
-    `+${d.bonus}% ${d.product} per level of ${d.building}`)}">+${d.bonus}% ${
-    escapeHtml(d.product)}</span>`;
 }
 
 /** A claim's hourly research, counting only the levels it adds to a kept claim. */
@@ -100,14 +87,12 @@ export function planGridHtml(plan, geom) {
     if (held > 0) anyKept = true;
     specs.set(cellKey(t.dx, t.dy), held > 0 ? {
       cls: 'sov-cell-kept',
-      badge: descriptorBadge(t),
       title: tip(`${name(t.dx, t.dy)} — Sov ${roman(held)} claim, kept as it is`, place(t),
         descriptorText(t)),
       level: roman(held),
       body: 'kept',
     } : {
       cls: t.water ? 'sov-cell-free sov-cell-water' : 'sov-cell-free',
-      badge: descriptorBadge(t),
       title: tip(`${name(t.dx, t.dy)} — ${t.relaid ? 'Claimed, not used in this plan' : 'Unclaimed'}`,
         place(t), descriptorText(t)),
       body: `${FOOD_ICON} ${t.food}`,
@@ -116,7 +101,6 @@ export function planGridHtml(plan, geom) {
   for (const t of plan.tiles ?? []) {
     specs.set(cellKey(t.dx, t.dy), {
       cls: 'sov-cell-food',
-      badge: descriptorBadge(t),
       title: tip(`${name(t.dx, t.dy)} — Sov ${roman(t.level)} food claim`, place(t),
         claimCostText(t), descriptorText(t)),
       level: roman(t.level),
@@ -128,7 +112,6 @@ export function planGridHtml(plan, geom) {
     const icon = STRUCTURE_ICONS[structure.key];
     specs.set(cellKey(m.dx, m.dy), {
       cls: 'sov-cell-mil',
-      badge: descriptorBadge(m),
       title: tip(`${name(m.dx, m.dy)} — Sov ${roman(m.sovLevel)} ${
         structure.military ? 'military' : structure.name} claim`,
         `Level ${m.buildingLevel} ${structure.name} · ${
@@ -188,8 +171,8 @@ export function planGridHtml(plan, geom) {
       <span><i class="sov-sw sov-sw-free"></i>Unclaimed</span>
       <span><i class="sov-sw sov-sw-out">✕</i>Unavailable</span>
     </div>
-    <p class="sov-legend">I–V claim level · L building level · last line terrain bonus.${
-  pickable ? ' Click a tile to cross it out.' : ''} Hover a tile for more.</p>`;
+    <p class="sov-legend">I–V claim level · L building level.${
+  pickable ? ' Click a tile to cross it out.' : ''} Hover a tile for its terrain bonus.</p>`;
 }
 
 function range(r) {

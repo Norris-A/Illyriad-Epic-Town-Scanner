@@ -105,3 +105,10 @@ The following notice is displayed as the fansite kit terms require:
 > Illyriad Games Limited is in no way responsible for the content on or
 > functioning of this website, nor can it be liable for any damage arising
 > from the use of this website.
+
+## Fonts
+
+The fonts in src/ui/fonts/ (Source Sans 3, Alegreya Sans, Alegreya SC and
+Almendra SC) are not covered by the licence above. They are distributed under
+the SIL Open Font License 1.1: their copyright notices and the licence text are
+in src/ui/fonts/OFL.txt, and the built userscript ends with the same text.

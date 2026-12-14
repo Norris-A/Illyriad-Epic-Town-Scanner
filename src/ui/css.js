@@ -10,6 +10,7 @@ export const THEMES = `
 :host{
   --font:'Source Sans 3',system-ui,sans-serif;
   --font-display:var(--font);
+  --font-heading:var(--font);
   --bg:#14181d;--head-bg:#0e1114;--head-text:#ece9e2;--head-icon:#a3abb5;--head-icon-hi:#fff;
   --head-muted:#8b94a0;--head-rule:#2c333c;--tabs-bg:#0e1114;--tab-text:#a3abb5;--tab-on:#ece9e2;
   --tab-mark:#6cb4ff;--card:#1b2027;--card-hi:#222831;--field:#0e1114;--raised:#2a3139;
@@ -39,6 +40,7 @@ export const THEMES = `
 :host([data-theme="parchment"]){
   --font:'Alegreya Sans','Segoe UI',system-ui,sans-serif;
   --font-display:'Almendra SC',Georgia,serif;
+  --font-heading:'Alegreya SC',Georgia,serif;
   --bg:#efe2c4;--head-bg:#2e1c10;--head-text:#f3dfa8;--head-icon:#d9bf86;--head-icon-hi:#fff4d6;
   --head-muted:#c9ae7a;--head-rule:#b08a3a;--tabs-bg:#e2cda2;--tab-text:#5e4834;--tab-on:#2b1d12;
   --tab-mark:#1e5a9c;--card:#fffaf0;--card-hi:#f9f0dc;--field:#fffdf7;--raised:#e2cda2;
@@ -66,7 +68,7 @@ export const CSS = THEMES + `
    so every element gets them here, first, and nested elements need explicit
    rules: they never inherit size, weight or colour. Figures are lining, as
    some theme fonts default to old-style ones that rise and fall. */
-.sov-panel,.sov-panel *{color:var(--text);background:transparent;font:12px/1.4 var(--font);font-variant-numeric:lining-nums}
+.sov-panel,.sov-panel *{color:var(--text);background:transparent;font:14px/1.4 var(--font);font-variant-numeric:lining-nums}
 .sov-panel strong,.sov-panel b{font-weight:700}
 /* Lets a glyph's currentColor follow its button instead of the reset. */
 .sov-panel .sov-glyph,.sov-panel .sov-glyph *{color:inherit}
@@ -75,7 +77,7 @@ export const CSS = THEMES + `
 .sov-panel{position:fixed;top:0;right:0;width:420px;max-height:100vh;overflow:hidden;
   display:flex;flex-direction:column;z-index:99999;background:var(--bg);
   border-left:1px solid var(--line2);box-shadow:-2px 0 8px var(--shadow)}
-.sov-panel h2{flex:none;margin:0;padding:8px 10px;font-size:13px;font-weight:600;
+.sov-panel h2{flex:none;margin:0;padding:8px 10px;font-size:14px;font-weight:600;
   color:var(--head-text);background:var(--head-bg);border-bottom:1px solid var(--head-rule);
   cursor:move;user-select:none}
 .sov-panel h2 .sov-h2-inner{display:flex;align-items:center;gap:8px}
@@ -91,16 +93,16 @@ export const CSS = THEMES + `
 .sov-panel h2 .sov-gear:hover,.sov-panel h2 .sov-changelog:hover{color:var(--head-icon-hi)}
 .sov-panel h2 .sov-gear:focus-visible,.sov-panel h2 .sov-changelog:focus-visible{outline:1px solid var(--focus)}
 .sov-panel h2 .sov-changelog .sov-glyph{display:block;width:16px;height:16px}
-.sov-panel h2 .sov-build{color:var(--head-muted);font-size:10px;font-weight:normal}
+.sov-panel h2 .sov-build{color:var(--head-muted);font-size:11px;font-weight:normal}
 /* No pointer events, so the icon never takes the header's drag. */
 .sov-panel h2 .sov-app-icon{flex:none;width:18px;height:18px;pointer-events:none}
 /* The header's popovers live outside the panel, so the panel's overflow cannot
    clip them, and need their own reset. */
-.sov-menu,.sov-menu *{color:var(--text);background:transparent;font:12px/1.4 var(--font);font-variant-numeric:lining-nums}
+.sov-menu,.sov-menu *{color:var(--text);background:transparent;font:14px/1.4 var(--font);font-variant-numeric:lining-nums}
 .sov-menu{position:fixed;z-index:100000;width:260px;box-sizing:border-box;
   background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;
   box-shadow:0 4px 12px var(--shadow)}
-.sov-menu h3{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--text-strong)}
+.sov-menu h3{margin:0 0 6px;font:700 15px/1.3 var(--font-heading);color:var(--text-strong)}
 .sov-menu[hidden]{display:none}
 .sov-menu.sov-changelog-menu{width:320px}
 /* Replaces the browser's own tooltip for every title in the panel and its
@@ -108,7 +110,7 @@ export const CSS = THEMES + `
 .sov-tip{position:fixed;z-index:100001;max-width:280px;box-sizing:border-box;padding:6px 8px;
   background:var(--card);border:1px solid var(--line2);border-radius:6px;
   box-shadow:0 4px 12px var(--shadow);pointer-events:none;white-space:pre-line;
-  color:var(--text);font:12px/1.45 var(--font);font-variant-numeric:lining-nums}
+  color:var(--text);font:13px/1.45 var(--font);font-variant-numeric:lining-nums}
 .sov-tip[hidden]{display:none}
 /* A tooltip of several lines leads with what the thing is. */
 .sov-tip.sov-tip-multi::first-line{font-weight:600;color:var(--text-strong)}
@@ -200,10 +202,10 @@ export const CSS = THEMES + `
 .sov-panel .sov-sec-ico img{width:22px;height:22px;margin:0;image-rendering:pixelated}
 .sov-panel .sov-sec-ico img:not(:only-child){width:16px;height:16px}
 .sov-panel .sov-sec-ico img+img{margin-left:-8px}
-.sov-panel .sov-sec-name{flex:none;font-weight:600;color:var(--text-strong)}
+.sov-panel .sov-sec-name{flex:none;font:700 15px/1.3 var(--font-heading);color:var(--text-strong)}
 .sov-sum{margin-left:auto;min-width:0;display:flex;align-items:center;justify-content:flex-end;
-  gap:3px;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden}
-.sov-panel .sov-sum *{font-size:11px;color:inherit}
+  gap:3px;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden}
+.sov-panel .sov-sum *{font-size:12px;color:inherit}
 .sov-panel .sov-sum img{width:12px;height:12px;margin:0 0 0 4px;image-rendering:pixelated}
 .sov-panel .sov-sum .sov-bad{color:var(--bad);font-weight:700}
 .sov-chev{flex:none;display:flex;color:var(--faint);transition:transform .12s}
@@ -216,7 +218,7 @@ export const CSS = THEMES + `
   image-rendering:pixelated}
 .sov-plot-fields{display:flex;gap:4px;margin:2px 0}
 .sov-plot{flex:1;text-align:center}
-.sov-plot-fields label{display:block;font-size:10px;color:var(--text-2);cursor:pointer}
+.sov-plot-fields label{display:block;font-size:12px;color:var(--text-2);cursor:pointer}
 .sov-plot-fields label .sov-ico{display:block;width:18px;height:18px;margin:0 auto 1px}
 .sov-panel .sov-plot-fields input{width:100%;text-align:center}
 .sov-plotbar{display:flex;gap:1px;height:7px;margin:5px 0 3px}
@@ -228,25 +230,25 @@ export const CSS = THEMES + `
 .sov-plotbar>i.sov-p-food{background:var(--res-food)}
 .sov-plotbar>i.sov-p-over{background:var(--bad)}
 .sov-plot-sum{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 6px}
-.sov-plot-sum .sov-plot-total{font-size:11px}
-.sov-panel .sov-plot-sum button{padding:3px 8px;font-size:11px;white-space:nowrap}
+.sov-plot-sum .sov-plot-total{font-size:12px}
+.sov-panel .sov-plot-sum button{padding:3px 8px;font-size:12px;white-space:nowrap}
 .sov-bad{color:var(--bad);font-weight:bold}
 .sov-ok{color:var(--ok)}
 
 .sov-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:10px;
-  background:var(--raised);border:1px solid var(--line2);font-size:11px;white-space:nowrap}
+  background:var(--raised);border:1px solid var(--line2);font-size:12px;white-space:nowrap}
 .sov-panel .sov-chip img{width:12px;height:12px;margin:0;image-rendering:pixelated}
-.sov-panel .sov-chip b{font-size:11px}
+.sov-panel .sov-chip b{font-size:12px}
 .sov-chip.sov-on{color:var(--accent-text);border-color:var(--accent-line);background:var(--accent-soft)}
 .sov-chip.sov-off{color:var(--faint)}
 .sov-derived{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 0}
-.sov-derived-food{margin:6px 0 0;color:var(--accent-text);font-size:11px}
+.sov-derived-food{margin:6px 0 0;color:var(--accent-text);font-size:12px}
 
 .sov-panel table.sov-matrix{width:100%;border-collapse:collapse}
 .sov-panel .sov-matrix th{padding:2px 4px 4px;border-bottom:1px solid var(--line2);
-  font-size:10px;font-weight:600;color:var(--muted);text-align:center;cursor:help}
+  font-size:12px;font-weight:600;color:var(--muted);text-align:center;white-space:normal;cursor:help}
 .sov-panel .sov-matrix td{padding:3px 4px;border-bottom:1px solid var(--line-soft);text-align:center}
-.sov-panel .sov-matrix th:first-child,.sov-panel .sov-matrix td:first-child{text-align:left}
+.sov-panel .sov-matrix th:first-child,.sov-panel .sov-matrix td:first-child{text-align:left;white-space:nowrap}
 .sov-panel .sov-matrix tr:last-child td{border-bottom:0}
 .sov-panel .sov-matrix input[type=number]{width:58px;text-align:right}
 .sov-matrix .sov-none{color:var(--disabled)}
@@ -255,7 +257,7 @@ export const CSS = THEMES + `
   border-bottom:1px solid var(--line);color:var(--accent-text);font-weight:600}
 .sov-heading:first-child{margin-top:0}
 .sov-panel .sov-heading img{width:18px;height:18px;image-rendering:pixelated}
-.sov-subheading{margin:10px 0 3px;color:var(--muted);font-size:10px;font-weight:600;
+.sov-subheading{margin:10px 0 3px;color:var(--muted);font-size:12px;font-weight:600;
   text-transform:uppercase;letter-spacing:.06em}
 .sov-f>.sov-uses{flex:none;display:inline-flex;gap:3px;margin-left:auto;cursor:help}
 .sov-panel .sov-uses img{width:12px;height:12px;image-rendering:pixelated}
@@ -270,42 +272,43 @@ export const CSS = THEMES + `
 .sov-panel fieldset.sov-override{border:1px solid var(--bad-line);border-radius:6px;background:var(--bad-soft);
   margin:6px 0 2px;padding:2px 8px 6px}
 .sov-panel fieldset.sov-override.sov-override-on{border-color:var(--bad)}
-.sov-panel .sov-override>legend{padding:0 4px;color:var(--bad);font-weight:600;font-size:11px}
+.sov-panel .sov-override>legend{padding:0 4px;color:var(--bad);font-weight:600;font-size:12px}
 
 .sov-form-foot{display:flex;align-items:center;gap:8px;margin:10px 0 0}
 
-.sov-hint{color:var(--muted);font-size:11px;margin:2px 0}
-.sov-note{color:var(--text-2);font-size:11px;margin:2px 0}
-.sov-warn{color:var(--bad);font-weight:bold;font-size:11px;margin:2px 0}
+.sov-hint{color:var(--muted);font-size:12px;margin:3px 0}
+.sov-note{color:var(--text-2);font-size:12px;margin:3px 0}
+.sov-warn{color:var(--bad);font-weight:bold;font-size:12px;margin:3px 0}
 .sov-flag{color:var(--flag)}
-.sov-legend{color:var(--muted);font-size:10px;margin:2px 0}
-.sov-meta{display:flex;align-items:center;gap:6px;margin:0 0 4px;color:var(--text-2);font-size:11px}
+.sov-legend{color:var(--muted);font-size:12px;margin:3px 0}
+.sov-meta{display:flex;align-items:center;gap:6px;margin:0 0 4px;color:var(--text-2);font-size:12px}
 .sov-meta .sov-glyph{color:var(--muted)}
 
 .sov-panel table{width:100%;border-collapse:collapse}
 .sov-panel th,.sov-panel td{padding:3px 4px;border-bottom:1px solid var(--line-soft);text-align:right}
-.sov-panel th{font-size:11px;font-weight:600;color:var(--muted);border-bottom-color:var(--line2)}
+.sov-panel th{font-size:12px;font-weight:600;color:var(--muted);border-bottom-color:var(--line2)}
 .sov-panel th:first-child,.sov-panel td:first-child{text-align:left}
-.sov-panel .sov-results td{font-variant-numeric:tabular-nums lining-nums}
+.sov-panel .sov-results td{font-size:13px;font-variant-numeric:tabular-nums lining-nums}
+.sov-panel .sov-dash{color:var(--faint)}
 .sov-panel .sov-results th img{width:14px;height:14px;vertical-align:-3px;image-rendering:pixelated}
 .sov-panel .sov-results td.sov-at{text-align:left;white-space:nowrap}
 .sov-row{cursor:pointer}
 .sov-row:hover>td{background:var(--row-hover)}
 .sov-selected>td,.sov-selected:hover>td{background:var(--selected)}
 .sov-panel td.sov-tax-cell,.sov-panel td.sov-mil-cell{white-space:nowrap}
-.sov-panel .sov-tax-cell b{font-size:12px;color:var(--text-strong)}
+.sov-panel .sov-tax-cell b{font-size:13px;color:var(--text-strong)}
 .sov-panel th{white-space:nowrap}
-.sov-panel .sov-mil-v{font-size:12px;color:var(--mil)}
+.sov-panel .sov-mil-v{font-size:13px;color:var(--mil)}
 .sov-panel .sov-pill img{width:11px;height:11px;margin-right:3px;vertical-align:-2px;image-rendering:pixelated}
 .sov-panel .sov-tax-cell img{width:12px;height:12px;margin-left:4px;vertical-align:-2px;
   image-rendering:pixelated}
-.sov-panel .sov-cap{margin-left:4px;font-size:9px;color:var(--muted)}
+.sov-panel .sov-cap{margin-left:4px;font-size:11px;color:var(--muted)}
 /* Styled like the numbered markers on the World Map. */
 .sov-rank{display:inline-block;box-sizing:border-box;min-width:18px;height:18px;margin-right:6px;
-  border-radius:9px;text-align:center;font-size:10px;line-height:16px;font-weight:700;color:var(--faint)}
+  border-radius:9px;text-align:center;font-size:11px;line-height:16px;font-weight:700;color:var(--faint)}
 .sov-rank.sov-rank-top{border:2px solid var(--map-ring);background:var(--map-disc);color:var(--map-text);
   line-height:14px}
-.sov-pill{display:inline-block;margin:1px 0 1px 2px;padding:0 6px;border-radius:8px;font-size:10px;
+.sov-pill{display:inline-block;margin:1px 0 1px 2px;padding:0 6px;border-radius:8px;font-size:11px;
   line-height:15px;white-space:nowrap;background:var(--raised);color:var(--text-2);cursor:help}
 .sov-pill.sov-pill-warn{background:var(--warn-soft);color:var(--warn-text)}
 .sov-pill.sov-pill-bad{background:var(--bad-soft);color:var(--bad)}
@@ -317,13 +320,13 @@ export const CSS = THEMES + `
 .sov-xy{display:flex;align-items:center;gap:4px}
 .sov-panel .sov-xy input{width:58px;text-align:right}
 .sov-panel .sov-xy button{padding:3px 8px;white-space:nowrap}
-.sov-xy .sov-or{color:var(--faint);font-size:11px}
+.sov-xy .sov-or{color:var(--faint);font-size:12px}
 .sov-no-map .sov-map-only{display:none}
 .sov-panel a.sov-map-centre{color:var(--link);text-decoration:underline}
 
 .sov-result-h{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:10px 0 4px;
   padding-top:10px;border-top:1px solid var(--line)}
-.sov-panel .sov-xy-big{margin-right:4px;font:700 16px/1.4 var(--font-display);color:var(--text-strong)}
+.sov-panel .sov-xy-big{margin-right:4px;font:700 22px/1.2 var(--font-heading);color:var(--text-strong)}
 
 .sov-tax{display:flex;align-items:center;gap:8px;margin:2px 0 6px;padding:6px 8px;
   background:var(--card);border-radius:6px;--thumb-edge:var(--accent);--thumb-fill:var(--thumb)}
@@ -339,16 +342,16 @@ export const CSS = THEMES + `
   background:var(--thumb-fill);cursor:pointer}
 .sov-panel .sov-tax-range::-moz-range-thumb{box-sizing:border-box;width:var(--thumb);height:var(--thumb);
   border:2px solid var(--thumb-edge);border-radius:50%;background:var(--thumb-fill);cursor:pointer}
-.sov-panel .sov-tax output{min-width:36px;text-align:right;font:700 15px/1.4 var(--font);
+.sov-panel .sov-tax output{min-width:42px;text-align:right;font:700 18px/1.4 var(--font);
   color:var(--accent-text);font-variant-numeric:tabular-nums lining-nums}
 .sov-panel .sov-tax-loss output{color:var(--bad)}
 .sov-short{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 6px}
 .sov-short span{font-variant-numeric:tabular-nums lining-nums}
 .sov-panel table.sov-balance{margin:4px 0}
 .sov-panel .sov-balance th,.sov-panel .sov-balance td{padding:3px 3px}
-.sov-panel .sov-balance td{font-variant-numeric:tabular-nums lining-nums}
+.sov-panel .sov-balance td{font-size:13px;font-variant-numeric:tabular-nums lining-nums}
 .sov-panel .sov-balance td.sov-use{width:46%;text-align:left}
-.sov-panel .sov-balance .sov-use-txt{display:block;font-size:9px;color:var(--faint);line-height:1.2}
+.sov-panel .sov-balance .sov-use-txt{display:block;font-size:11px;color:var(--faint);line-height:1.2}
 .sov-bar{position:relative;height:6px;margin-top:2px;border-radius:3px;background:var(--bar-track);overflow:hidden}
 .sov-bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--bar)}
 .sov-bar.sov-bar-full>i{background:var(--bar-full)}
@@ -358,19 +361,18 @@ export const CSS = THEMES + `
   font-variant-numeric:tabular-nums lining-nums}
 .sov-panel .sov-mil .sov-mil-what{color:var(--mil)}
 .sov-mil .sov-hint{display:block;margin:1px 0 0}
-.sov-desc{display:block;font-size:9px;line-height:1.15;opacity:.85;word-break:break-word}
 
 /* The claim grid. Selectors are qualified to outrank the panel's own table and
    td rules. */
 .sov-grid-wrap{overflow-x:auto;margin:6px 0}
 .sov-panel table.sov-grid{width:auto;border-collapse:separate;border-spacing:2px}
-.sov-panel .sov-grid th{padding:0 2px;border:0;text-align:center;font-size:10px;font-weight:400;
+.sov-panel .sov-grid th{padding:0 2px;border:0;text-align:center;font-size:11px;font-weight:400;
   color:var(--faint);font-variant-numeric:tabular-nums lining-nums}
 .sov-panel .sov-grid td{width:46px;height:38px;padding:1px;border:1px solid var(--cell-line);
   border-radius:3px;text-align:center;vertical-align:middle;background:var(--cell)}
 .sov-grid img{width:12px;height:12px;vertical-align:-2px;image-rendering:pixelated}
-.sov-lv{display:block;font-size:10px;font-weight:700;letter-spacing:.5px;color:var(--cell-lv)}
-.sov-cv{display:block;font-size:11px;font-variant-numeric:tabular-nums lining-nums}
+.sov-lv{display:block;font-size:13px;font-weight:700;letter-spacing:.5px;color:var(--cell-lv)}
+.sov-cv{display:block;font-size:12px;font-variant-numeric:tabular-nums lining-nums}
 .sov-panel .sov-grid .sov-cell-town{background:var(--town-cell);border-color:var(--town-cell-line)}
 .sov-grid .sov-cell-town .sov-lv{color:var(--town-cell-text)}
 .sov-panel .sov-grid .sov-cell-food{background:var(--food-cell);border-color:var(--food-cell-line)}
@@ -393,7 +395,7 @@ export const CSS = THEMES + `
 .sov-panel .sov-row:focus-visible,.sov-grid .sov-pick:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .sov-panel :is(button,a,summary,input[type=range]):focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .sov-keys{display:flex;flex-wrap:wrap;gap:3px 10px;margin:2px 0}
-.sov-keys>span{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--text-2)}
+.sov-keys>span{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--text-2)}
 .sov-sw{display:inline-block;box-sizing:border-box;width:11px;height:11px;border:1px solid;
   border-radius:2px;font-size:9px;line-height:9px;text-align:center}
 .sov-sw.sov-sw-food{background:var(--food-cell);border-color:var(--food-cell-line)}
@@ -409,10 +411,10 @@ export const CSS = THEMES + `
 .sov-together-row{display:grid;grid-template-columns:28px 14px minmax(0,1fr) 104px 44px 64px 20px;
   align-items:center;gap:4px;min-height:24px}
 .sov-together-row>label{cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sov-together-head{min-height:0;font-size:10px;font-weight:600;color:var(--muted)}
+.sov-together-head{min-height:0;font-size:12px;font-weight:600;color:var(--muted)}
 .sov-together-head>span[title]{cursor:help}
 .sov-together-keep{grid-column:span 2}
-.sov-together-unit{font-size:10px;line-height:1.15;color:var(--muted)}
+.sov-together-unit{font-size:11px;line-height:1.15;color:var(--muted)}
 .sov-panel .sov-together-row input[type=number]{width:44px;text-align:right;
   -moz-appearance:textfield;appearance:textfield}
 .sov-panel .sov-together-row input[type=number]::-webkit-inner-spin-button,
@@ -426,7 +428,7 @@ export const CSS = THEMES + `
 .sov-panel .sov-together-drop{padding:0 5px}
 .sov-panel table.sov-together-table{width:100%;border-collapse:collapse;margin:2px 0 4px}
 .sov-panel .sov-together-table th{padding:2px 4px 4px;border-bottom:1px solid var(--line2);
-  font-size:10px;font-weight:600;color:var(--muted);text-align:right;cursor:help}
+  font-size:12px;font-weight:600;color:var(--muted);text-align:right;cursor:help}
 .sov-panel .sov-together-table td{padding:3px 4px;border-bottom:1px solid var(--line-soft);text-align:right}
 .sov-panel .sov-together-table th:first-child,.sov-panel .sov-together-table td:first-child{text-align:left}
 .sov-together-plan{margin:0 0 6px;background:var(--card);border:1px solid var(--line);border-radius:6px}

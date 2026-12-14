@@ -17,6 +17,10 @@ export const CHANGELOG = [
       'Optimal Sovereignty no longer asks for a Starting Tax. It opens at the tile’s highest tax, like Site Search does, and you drag from there.',
       'Site Search no longer offers tiles with no food, such as ice fields, bare desert and volcanic ground. The game won’t let you settle there.',
       'Plans open and re-plan far faster in Firefox.',
+      'A new look, and a choice of two: Ink, a blue-black panel with clearer contrast, or Parchment, cream and wood to match the game. Pick one under Theme in the gear menu.',
+      'The panel works from the keyboard: Tab reaches the results and the claim grid, the arrow keys move through them, Enter or Space opens a site or crosses out a tile, and Escape closes a site.',
+      'Shorter, plainer wording throughout the panel, with the detail in the hover text.',
+      'Military Structure is chosen by the units it trains faster, with the building named beneath, and a plan’s military bonus names them: a Training Ground gives spear unit production.',
     ],
   },
   {

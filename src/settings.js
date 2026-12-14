@@ -149,9 +149,9 @@ export const SETTINGS_FIELDS = [
     group: 'City Food',
     label: 'Cast From',
     type: 'caster',
-    hint: 'The town that casts Nature’s Bounty here. Its Geomancers’ Retreats, under City '
-      + 'Buildings in its own profile, set the bonus. Only towns with a profile and a '
-      + `retreat are listed, and at most ${NATURES_BOUNTY_BY_RETREATS.length - 1} retreats count.`,
+    hint: 'The town that casts Nature’s Bounty here; the Geomancers’ Retreats in its profile '
+      + 'set the bonus. Lists towns with a profile and a retreat; at most '
+      + `${NATURES_BOUNTY_BY_RETREATS.length - 1} retreats count.`,
     enabledWhen: (s) => !!s.naturesBounty,
   },
   {
@@ -260,8 +260,7 @@ export const SETTINGS_FIELDS = [
     group: 'Site Filters',
     label: 'Treat Your Own Claims as Available',
     type: 'checkbox',
-    hint: 'On: tiles you already claim count as free ground, as if you gave them up. '
-      + 'Off: they are off limits, except to the town that holds them.',
+    hint: 'On: tiles you claim count as free ground. Off: only the town that holds them can use them.',
   },
   {
     key: 'siteTerrains',
@@ -269,15 +268,15 @@ export const SETTINGS_FIELDS = [
     subsection: 'Terrain',
     label: 'Site Tile',
     type: 'terrains',
-    hint: 'List only sites on the ticked terrain. With none ticked, every terrain is listed.',
+    hint: 'Only sites on the ticked terrain. None ticked: any terrain.',
   },
   {
     key: 'surroundTerrains',
     group: 'Site Filters',
     label: 'Surrounding Tiles',
     type: 'terrains',
-    hint: 'List only sites with enough of the 8 tiles around them on the ticked terrain. '
-      + 'River banks count as Plains. With none ticked, every site is listed.',
+    hint: 'Only sites with enough of the 8 tiles around them on the ticked terrain. '
+      + 'River banks count as Plains. None ticked: any site.',
   },
   {
     key: 'surroundMin',
@@ -288,17 +287,24 @@ export const SETTINGS_FIELDS = [
     max: 8,
     integer: true,
     fallback: 8,
-    hint: 'How many of the 8 tiles around a site must be on the terrain ticked above. '
-      + 'Tiles past the edge of the world count as none.',
+    hint: 'Tiles past the edge of the world don’t count.',
   },
 
+  {
+    key: 'theme',
+    group: 'Display',
+    label: 'Theme',
+    type: 'select',
+    menu: true,
+    options: [{ value: 'ink', label: 'Ink' }, { value: 'parchment', label: 'Parchment' }],
+  },
   {
     key: 'autoMinimizeOffMap',
     group: 'Display',
     label: 'Minimise when off the World Map',
     type: 'checkbox',
     menu: true,
-    hint: 'Folds the panel to its icon on any page but the World Map, the only one with map data.',
+    hint: 'Folds the panel to its icon off the World Map, the only page with map data.',
   },
   {
     key: 'mapOverlay',
@@ -306,9 +312,8 @@ export const SETTINGS_FIELDS = [
     label: 'Mark sites on the World Map',
     type: 'checkbox',
     menu: true,
-    hint: 'After a Scan, numbers the top ten on the map and outlines the selected row’s tile; '
-      + 'after Optimise, draws the plan. It draws on the game’s own map, so it depends on '
-      + 'that map’s layout.',
+    hint: 'Numbers the top ten after a Scan and draws the plan after Optimise, on the '
+      + 'game’s own map.',
   },
 ];
 

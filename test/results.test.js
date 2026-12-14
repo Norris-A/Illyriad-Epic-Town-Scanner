@@ -55,11 +55,11 @@ test('a table gets an empty map line between the summary and the rows', () => {
 test('the scan summary states the area covered and the count found', () => {
   assert.equal(
     scanSummaryText({ x: -877, y: -2848, zoom: 2, scanned: 25, candidates: 1 }),
-    'Centred on -877|-2848, 5×5 tiles. Checked 25 tiles and found 1 candidate.',
+    'Centred on -877|-2848 · 25 tiles checked · 1 site found',
   );
   assert.match(
     scanSummaryText({ x: 0, y: 0, zoom: 20, scanned: 1681, candidates: 0 }),
-    /41×41 tiles\. Checked 1,681 tiles and found 0 candidates\./,
+    /1,681 tiles checked · 0 sites found$/,
   );
 });
 

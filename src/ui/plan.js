@@ -6,8 +6,8 @@ import {
   BASIC_RESOURCES, CLAIM_GOLD_PER_RP, PRODUCTION_LABEL, SOV_LEVEL_ROMAN,
 } from '../constants.js';
 import {
-  bindingLabel, count, escapeHtml, limitHtml, MILSOV_BLOCKED_TEXT, plural, productionIcon,
-  productionLabel,
+  attr, bindingLabel, count, escapeHtml, limitHtml, MILSOV_BLOCKED_TEXT, plural, productionIcon,
+  productionLabel, unitProductionText,
 } from './format.js';
 import { planGridHtml } from './grid.js';
 /** What was placed, as "2× Sov II + 1× Sov I", highest level first. */
@@ -40,7 +40,7 @@ export function upkeepLimitHtml(plan) {
 export function milsovPlanHtml(plan) {
   if (!plan?.milsov?.length) return '';
   return `<p class="sov-mil"><b class="sov-mil-bonus">+${plan.milsovBonus}%</b>
-    <span class="sov-mil-what">military unit production</span>
+    <span class="sov-mil-what">${unitProductionText(plan.milsov[0].structure)}</span>
     <span class="sov-hint">${escapeHtml(milsovSplitText(plan))}, upkeep ${
   count(plan.milsovUpkeep)}/hr of wood, clay, iron and stone.</span></p>`;
 }
@@ -118,47 +118,47 @@ export function planBlockHtml({ base, plan, runs, geom }) {
 }
 
 /**
- * What the plan did with the town's existing claims: what keeping them costs,
- * or how many were laid out afresh.
+ * What the plan did with the town's existing claims, as `{ text, title }`: what
+ * keeping them costs, or how many were laid out afresh. null, or an empty
+ * `text`, when there is nothing to say; `title` adds the detail for its hover.
  */
 function keptNote(r) {
   if (!r?.preserving) {
-    if (!r?.released) return '';
+    if (!r?.released) return null;
     const one = r.released === 1;
-    return `Preserve Existing Sovereignty is off, so the ${r.released} claim${one ? '' : 's'} `
-      + `${escapeHtml(r.homeTown)} already holds inside the radius ${one ? 'is' : 'are'} `
-      + 'planned as empty ground and priced in full, as though given up and laid out again. '
-      + 'Turn it on to plan around them instead.';
+    return {
+      text: `${r.homeTown}’s ${r.released} claim${one ? '' : 's'} here ${one ? 'is' : 'are'} `
+        + 'planned afresh at full price.',
+      title: 'Preserve Existing Sovereignty is off. Turn it on to plan around them.',
+    };
   }
   // Sovereignty belongs to a town: a tile with no town has none to keep.
   if (!r.preserveTown) {
-    return 'Preserve Existing Sovereignty is on, but this tile carries no town — '
-      + 'sovereignty belongs to a town, so there is none here to keep and the plan is drawn '
-      + 'on empty ground.';
+    return { text: 'No town here, so there is no sovereignty to preserve.' };
   }
   const kept = r.kept;
   const parts = [];
   if (kept.claims.length) {
-    parts.push(`Keeping ${kept.claims.length} claim${kept.claims.length === 1 ? '' : 's'} `
-      + `${escapeHtml(r.preserveTown)} already holds, costing `
-      + `${count(Math.round(kept.rp))} research and `
-      + `${count(Math.round(kept.rp * CLAIM_GOLD_PER_RP))} gold an hour, which is taken off `
-      + 'the top. Their buildings stay as they stand, counted in the building cap and the '
-      + 'upkeep. The plan may raise a food claim to Sov V or a building of the military '
-      + 'structure it plans, or build on a claim with no building, and pays only for the '
-      + 'levels it adds.');
+    parts.push(`Keeps ${r.preserveTown}’s ${kept.claims.length} claim${
+      kept.claims.length === 1 ? '' : 's'}: ${count(Math.round(kept.rp))} research and ${
+      count(Math.round(kept.rp * CLAIM_GOLD_PER_RP))} gold an hour.`);
   }
   if (kept.unknownLevel) {
-    parts.push(`${kept.unknownLevel} more carry a level that could not be read, `
-      + 'and are planned as bare ground.');
+    parts.push(`${kept.unknownLevel} more, of a level that could not be read, are planned as bare ground.`);
   }
   if (kept.otherTown) {
     const one = kept.otherTown === 1;
-    parts.push(`${kept.otherTown} claim${one ? '' : 's'} of yours inside the radius `
-      + `belong${one ? 's' : ''} to another of your towns, and ${one ? 'is' : 'are'} held `
-      + "against this one on the same terms as a stranger's.");
+    parts.push(`${kept.otherTown} claim${one ? '' : 's'} here belong${one ? 's' : ''} to `
+      + 'another of your towns, and count as taken.');
   }
-  return parts.join(' ');
+  return {
+    text: parts.join(' '),
+    title: kept.claims.length
+      ? 'Their cost comes off the top, and their buildings stay, counted in the building cap '
+        + 'and upkeep. The plan may raise a food claim to Sov V or a building of the military '
+        + 'structure it plans, or build on an empty claim, paying only for the levels it adds.'
+      : undefined,
+  };
 }
 
 /** Who holds sovereignty on a tile, from its claim's `rd` ("Confed " has a trailing space). */
@@ -173,7 +173,7 @@ export function claimHolderText(rd) {
 
 /** One focusSite result: its headline chips, warnings and notes, then the plan. */
 export function focusResultHtml(r) {
-  const notes = [r.plotNote, keptNote(r)].filter(Boolean);
+  const notes = [r.plotNote && { text: r.plotNote }, keptNote(r)].filter((n) => n?.text);
   // Warnings only; the plan is still shown. A town's own tile is planned on
   // purpose, so it is not warned about.
   const warnings = [];
@@ -200,7 +200,8 @@ export function focusResultHtml(r) {
   // The caller mounts the plan block into the empty div.
   return `<div class="sov-result-h"><span class="sov-xy-big">${r.x}|${r.y}</span>${chips}</div>
     ${warnings.map((w) => `<p class="sov-warn">${escapeHtml(w)}</p>`).join('')}
-    ${ceiling}${notes.map((n) => `<p class="sov-note">${escapeHtml(n)}</p>`).join('')}
+    ${ceiling}${notes.map((n) => `<p class="sov-note"${attr('title', n.title)}>${
+  escapeHtml(n.text)}</p>`).join('')}
     <div class="sov-plan-block"></div>`;
 }
 
@@ -293,10 +294,10 @@ function scoreCell(s) {
   if (!s.holds && !Number.isFinite(s.short)) {
     return '<span title="No tax keeps its minimums and pays its upkeep">runs at no tax</span>';
   }
-  const figures = `${s.tax}% tax, +${s.milsovBonus}% troop production, ${
+  const figures = `${s.tax}% tax, +${s.milsovBonus}% ${unitProductionText(s.structure)}, ${
     count(s.goldNet)} gold/hr after claims`;
   if (!s.holds) {
-    const of = s.goal === 'military' ? 'tax' : 'troop production bonus';
+    const of = s.goal === 'military' ? 'tax' : `${unitProductionText(s.structure)} bonus`;
     return `<span title="Short of its minimum ${of}. Closest plan: ${figures}">${
       Math.ceil(s.short)}% short</span>`;
   }
@@ -328,12 +329,12 @@ export function togetherResultHtml(r, towns) {
   const rows = r.towns.map((t, i) => {
     const c = compareCells(t.score, t.split);
     const vs = c > 0 ? ' class="sov-ok"' : c < 0 ? ' class="sov-bad"' : '';
-    return `<tr><td><i class="sov-swatch" style="background:${towns[i].colour}"></i>${
+    return `<tr><td><i class="sov-swatch" style="background:var(${towns[i].colour})"></i>${
       escapeHtml(towns[i].label)}</td><td>${scoreCell(t.alone)}</td><td>${
       scoreCell(t.split)}</td><td${vs}>${scoreCell(t.score)}</td></tr>`;
   }).join('');
   const folds = r.towns.map((t, i) => `<details class="sov-together-plan" data-i="${i}">
-      <summary><i class="sov-swatch" style="background:${towns[i].colour}"></i><b>${
+      <summary><i class="sov-swatch" style="background:var(${towns[i].colour})"></i><b>${
   escapeHtml(towns[i].label)}</b> ${t.x}|${t.y}</summary>
       <div class="sov-plan-block"></div></details>`).join('');
   return `<div class="sov-result-h"><span class="sov-chip">${plural(r.towns.length, 'town')}</span>
@@ -346,8 +347,6 @@ export function togetherResultHtml(r, towns) {
       <th title="Each shared tile with the nearest town">Nearest</th>
       <th title="Shared tiles where they do the towns most good: first to towns short of their minimum, then to the weakest town. This is the plan on the map.">Together</th>
     </tr></thead><tbody>${rows}</tbody></table>
-    <p class="sov-hint">A Most Military town shows its troop production bonus, and a town that
-      cannot keep its minimum how far short it falls. Open a town for its plan on its
-      share of the ground; its tax slider never takes tiles from the others.</p>
+    <p class="sov-hint" title="A Most Military town shows its troop production bonus, and a town that cannot keep its minimum how far short it falls.">Open a town for its plan on its share of the ground. Its tax slider never takes tiles from the others.</p>
     ${folds}`;
 }

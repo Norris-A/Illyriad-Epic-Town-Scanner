@@ -6,10 +6,8 @@ import { count, escapeHtml, limitHtml, MILSOV_BLOCKED_TEXT } from './format.js';
 
 /** What the scan covered and how many sites it found. */
 export function scanSummaryText(scan) {
-  const side = 2 * scan.zoom + 1;
-  return `Centred on ${scan.x}|${scan.y}, ${side}×${side} tiles. Checked ${
-    count(scan.scanned)} tiles and found ${count(scan.candidates)} candidate${
-    scan.candidates === 1 ? '' : 's'}.`;
+  return `Centred on ${scan.x}|${scan.y} · ${count(scan.scanned)} tiles checked · ${
+    count(scan.candidates)} site${scan.candidates === 1 ? '' : 's'} found`;
 }
 
 /** The Military column: the free bonus, then warning pills, each led by an icon. */
@@ -51,14 +49,14 @@ function iconHeading(icon, name, title) {
  */
 export function resultsHtml(results, summary) {
   const head = `<p class="sov-meta">${GLYPHS.target}${summary}</p>
-    <p class="sov-warn sov-stale" hidden>Settings have changed — scan again to update these results.</p>`;
+    <p class="sov-warn sov-stale" hidden>Settings changed since this scan. Scan again to update.</p>`;
   if (!results?.length) return `${head}<p class="sov-note">No available sites met the minimum tax.</p>`;
   const rows = results.slice(0, 200).map((r, n) => `
-        <tr class="sov-row" data-n="${n}">
+        <tr class="sov-row" data-n="${n}" tabindex="${n ? -1 : 0}">
           <td class="sov-at"><span class="sov-rank${n < 10 ? ' sov-rank-top' : ''}">${n + 1}</span>${
   r.x}|${r.y}</td>
           <td class="sov-tax-cell"${Number.isFinite(r.tMaxExact)
-    ? ` title="The arithmetic reaches ${r.tMaxExact.toFixed(2)}%, but tax is whole numbers only, so the plan is made at this rate."`
+    ? ` title="${r.tMaxExact.toFixed(2)}% before rounding down: tax is set in whole numbers."`
     : ''}><b>${Number.isFinite(r.tMax) ? r.tMax.toFixed(0) : r.tMax}%</b>${limitHtml(r)}</td>
           <td>${r.surplus ? count(Math.round(r.surplus.food)) : ''}</td>
           <td>${r.uRp.toFixed(0)}</td>
@@ -70,11 +68,11 @@ export function resultsHtml(results, summary) {
         <p class="sov-legend sov-map-note"></p>
         <table>
           <thead><tr><th>Site</th>
-            <th title="The highest whole-number tax this site can hold on food alone — the game takes no other kind — and the icon of what stops it going higher">Max Tax</th>
-            ${iconHeading(ICONS.food, 'Food', 'Food per hour the city nets at that tax')}
+            <th title="The highest tax this site holds on food alone, and the icon of what stops it going higher">Max Tax</th>
+            ${iconHeading(ICONS.food, 'Food', 'Spare food per hour at that tax')}
             ${iconHeading(ICONS.research, 'Research', 'Research per hour the claims cost')}
             ${iconHeading(ICONS.gold, 'Net Gold', 'Gold per hour after claim upkeep')}
-            ${iconHeading(ICONS.troops, 'Military', 'Free military unit production bonus — costs this site no tax — and anything to know about it')}</tr></thead>
+            ${iconHeading(ICONS.troops, 'Military', 'Military unit production bonus. It costs this site no tax.')}</tr></thead>
           <tbody>${rows}</tbody>
         </table>`;
 }

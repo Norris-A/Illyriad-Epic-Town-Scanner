@@ -9,6 +9,7 @@ import { APP_ICON_SVG } from './src/app-icons.js';
 import { CHANGELOG } from './src/changelog.js';
 
 const RELEASE = process.argv.includes('--release');
+const FONT_LICENCE = readFileSync('src/ui/fonts/OFL.txt', 'utf8');
 const { version: PKG_VERSION, description: PKG_DESCRIPTION } = JSON.parse(
   readFileSync('package.json', 'utf8'),
 );
@@ -91,7 +92,8 @@ async function makeConfig() {
     target: 'es2020',
     outfile: OUT,
     banner: { js: `${BANNER}(function (${BUILT_INS}) {` },
-    footer: { js: `})(${BUILT_INS});` },
+    footer: { js: `})(${BUILT_INS});\n\n/* The panel's fonts:\n\n${FONT_LICENCE}*/` },
+    loader: { '.woff2': 'dataurl' },
     define: {
       __WORKER_SOURCE__: JSON.stringify(workerSource),
       __BUILD_VERSION__: JSON.stringify(VERSION),

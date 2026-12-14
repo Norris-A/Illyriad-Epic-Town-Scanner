@@ -157,7 +157,7 @@ function plotsFieldHtml(f, plots) {
 
 function calibrationFieldHtml(f, cal) {
   return `<fieldset class="sov-f-block sov-override" data-key="${f.key}"
-      title="Your city's research per hour as the game shows it, and the tax it was read at. Replaces the Library's own output. Leave the two tick-boxes above as your city has them: their bonuses are taken out of the reading.">
+      title="Your city's research per hour as the game shows it, and the tax it was read at. Replaces the Library’s estimate. Set the two tick-boxes above as your city has them: their bonuses are taken out of the reading.">
       <legend>Override — ${escapeHtml(f.label)}</legend>
       ${fieldRowHtml({
     id: 'sov-in-cal-observedRpPerHour',
@@ -206,7 +206,7 @@ function upkeepBuildingsFieldHtml(f, buildings) {
     });
   }).join('');
   return `<div class="sov-f-block" data-key="${f.key}"
-      title="Each copy consumes the same every hour as the first. That comes off production before sovereignty is paid for, so the plan never spends what these buildings need.">
+      title="Each copy consumes as much as the first. Their upkeep is paid before sovereignty, so the plan never spends it.">
       ${rows}
     </div>`;
 }
@@ -244,28 +244,30 @@ function productionMatrixHtml(settings) {
       <td>${brought}</td></tr>`;
   }).join('');
   return `<table class="sov-matrix"><thead><tr><th></th>
-      <th data-key="resourceBoosters" title="A booster building at level 20 — the Flourmill, for food — adds ${RESOURCE_BOOSTER_BONUS}% to its production: ${RESOURCE_BOOSTER_BONUS} points of tax headroom against its ceiling.">Booster +${RESOURCE_BOOSTER_BONUS}%</th>
-      <th data-key="prestige" title="The prestige boost adds ${PRESTIGE_PRODUCTION_BONUS}% to each production it runs on: ${PRESTIGE_PRODUCTION_BONUS} points of tax headroom. Tick only what it is running on.">Prestige +${PRESTIGE_PRODUCTION_BONUS}%</th>
-      <th data-key="resourceMinimums" title="How much of each must still be free once the plan is paid for: resources after upkeep, food after the town eats, research after the claims, gold after upkeep. Zero spends it all, leaving nothing to build, grow or trade with.">Keep per hour</th>
-      <th data-key="resourceImports" title="What reaches this city every hour by trade or from your other towns. It counts as production: imported food feeds the town, and imported resources pay upkeep.">Brought in per hour</th>
+      <th data-key="resourceBoosters" title="A level 20 booster building (the Flourmill, for food) adds ${RESOURCE_BOOSTER_BONUS}% to its production.">Booster +${RESOURCE_BOOSTER_BONUS}%</th>
+      <th data-key="prestige" title="The prestige boost adds ${PRESTIGE_PRODUCTION_BONUS}% to each production it runs on. Tick only what it is running on.">Prestige +${PRESTIGE_PRODUCTION_BONUS}%</th>
+      <th data-key="resourceMinimums" title="What must stay free once the plan is paid for: resources after upkeep, food after the town eats, research after the claims, gold after upkeep. Zero spends it all.">Keep per hour</th>
+      <th data-key="resourceImports" title="What reaches this city each hour by trade or from your other towns. It counts as production.">Brought in per hour</th>
     </tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 /**
- * Which military structure to place. Only the five military Production
- * Structures are offered; the engine decides how many, at what levels and where.
+ * Which military structure to place, offered by the units it trains faster.
+ * Only the five military Production Structures are offered; the engine decides
+ * how many, at what levels and where. The line below names the building.
  */
 function milsovFieldHtml(f, structure) {
   const opts = MILSOV_STRUCTURES.map((s) =>
-    `<option value="${s.key}"${s.key === structure ? ' selected' : ''}>${escapeHtml(s.name)}</option>`).join('');
+    `<option value="${s.key}"${s.key === structure ? ' selected' : ''}>${s.unit}</option>`).join('');
   return `<div class="sov-f-block" data-key="${f.key}">
       ${fieldRowHtml({
     id: `sov-in-${f.key}`,
     label: escapeHtml(f.label),
     control: `<select data-key="${f.key}" id="sov-in-${f.key}"
-          title="Which structure to place on the tiles the food plan leaves free. It only uses what food leaves over, so it never costs the site tax.">
+          title="Built on the tiles the food plan leaves free, from what food leaves over, so it never costs tax.">
           <option value=""${structure ? '' : ' selected'}>None — food only</option>${opts}</select>`,
   })}
+      <p class="sov-hint sov-milsov-building"></p>
     </div>`;
 }
 
@@ -401,7 +403,7 @@ export function profileBarHtml() {
     </div>
     <p class="sov-hint sov-profile-hint"></p>
     <button type="button" class="sov-import-open sec"
-      title="Fill your towns’ profiles with the buildings the game has loaded: settle plots, booster buildings, the Flourmill and City Buildings. Everything else in a profile stays as it is, and all of it can be edited afterwards.">Read Towns from the Game</button>
+      title="Fill your towns’ profiles from what the game has loaded: settle plots, booster buildings, the Flourmill and City Buildings. Nothing else changes.">Read Towns from the Game</button>
     <div class="sov-import" hidden></div>
     <p class="sov-hint sov-import-note"></p>`;
 }
@@ -423,9 +425,7 @@ export function importListHtml(rows) {
     })}<p class="sov-hint">${escapeHtml(what)}</p></div>`;
   }).join('');
   return `<p class="sov-heading">Read towns from the game</p>${items}
-    <p class="sov-hint">Ticked towns get the game’s settle plots, booster buildings, Flourmill
-      and City Buildings; the rest of each profile stays as it is. Number of Cities becomes
-      ${rows.length}.</p>
+    <p class="sov-hint">Nothing else in a profile changes. Number of Cities becomes ${rows.length}.</p>
     <div class="sov-toolbar"><button type="button" class="sov-import-go">Import Ticked Towns</button>
       <button type="button" class="sov-import-cancel sec">Cancel</button></div>`;
 }
@@ -455,16 +455,14 @@ export function profileOptionsHtml(profiles, onScreen = []) {
 /** What the profile being edited is used for. */
 export function profileHintText(profiles) {
   return profiles.towns?.[profiles.active]
-    ? 'Optimal Sovereignty plans this town on these settings. Number of Cities and the '
-      + 'Site Filters are the same in every profile.'
-    : 'Site Search scans with these settings. Optimal Sovereignty also uses them on any '
-      + 'tile without a town profile of its own. Pick one of your towns on screen to give '
-      + 'it one, or read them all from the game.';
+    ? 'This town’s own settings. Number of Cities and the Site Filters are shared.'
+    : 'Used by Site Search, and by Optimal Sovereignty for any tile without a profile of its '
+      + 'own. Pick a town above to give it one.';
 }
 
-const POPULATION_NOTE = '<p class="sov-hint sov-pop-note" hidden title="The town’s population '
-  + 'now, from the game’s Taxation, Resources or Castle page. A plan is for the city once it '
-  + 'has grown, so Food Consumed per Hour is left as you set it."></p>';
+const POPULATION_NOTE = '<p class="sov-hint sov-pop-note" hidden title="The population now, from '
+  + 'the game’s Taxation, Resources or Castle page. Plans are for the grown city, so Food '
+  + 'Consumed per Hour stays as you set it."></p>';
 
 /** The City Configuration form; menu settings are not in it. */
 export function settingsFormHtml(settings) {
@@ -552,7 +550,7 @@ export function togetherTownsHtml(rows, defaults) {
     const goal = (value, label) => optionHtml(value, label, r.goal === value);
     return `<div class="sov-together-row" data-town="${escapeHtml(r.key)}">
       <input type="checkbox" data-together="ticked" id="${id}"${r.ticked ? ' checked' : ''}>
-      <i class="sov-swatch" style="background:${r.colour}"></i>
+      <i class="sov-swatch" style="background:var(${r.colour})"></i>
       <label for="${id}" title="${escapeHtml(r.key)}">${escapeHtml(r.label)}</label>
       <select data-together="goal" aria-label="Goal for ${escapeHtml(r.label)}">${
   goal('tax', 'Most Tax')}${goal('military', 'Most Military')}</select>
@@ -602,8 +600,8 @@ export function focusFormHtml(focus, settings) {
         </div>
         <div data-only="several" hidden>
           <div class="sov-together-towns"></div>
-          <p class="sov-hint">Each town is planned on its own City Configuration profile. It
-            keeps its minimum first, and its goal takes the rest.</p>
+          <p class="sov-hint">Each town plans on its own profile, keeps its minimum first, and
+            gives the rest to its goal.</p>
           <p class="sov-map-only"><button type="button" class="sov-map-pick sec"
             title="Then click a tile on the World Map to plan a town there alongside yours."
             data-label="Add a Tile from the Map">Add a Tile from the Map</button></p>
@@ -620,7 +618,7 @@ export function focusFormHtml(focus, settings) {
     label: 'Preserve Existing Sovereignty',
     checked: f.preserveSovereignty,
     hooks: ' data-focus="preserveSovereignty"',
-    row: ' title="On: the town on this tile keeps the claims it holds, and the plan pays only to raise them. Off: they are laid out afresh at full price."',
+    row: ' title="On: the town here keeps its claims, and the plan pays only to raise them. Off: they are laid out afresh at full price."',
   })}
       </div>
       ${sectionHtml({
@@ -641,10 +639,8 @@ export function focusFormHtml(focus, settings) {
           <div class="sov-plot-sum"><span class="sov-plot-total"></span></div>
         </div>
         ${mirrorFieldHtml(SETTINGS_FIELDS.find((s) => s.key === 'ownClaimsAvailable'), 'focus')}
-        <p class="sov-hint">These are City Configuration's own, as is everything else the plan uses.</p>
-        </div>
-        <p class="sov-hint" data-only="several" hidden>Each town's plots and everything else
-          come from its own profile.</p>`,
+        <p class="sov-hint">Shared with City Configuration, like everything else the plan uses.</p>
+        </div>`,
   })}
       <div class="sov-run"><button type="button" class="sov-focus-run" data-only="one">${
   GLYPHS.target}Optimise</button><button type="button" class="sov-together-run" data-only="several"
@@ -665,7 +661,7 @@ export function scanFormHtml() {
     name: 'Site Filters',
     icons: SECTION_ICONS['Site Filters'],
     sum: 'Site Filters',
-    body: `${body}<p class="sov-hint">These are City Configuration's own; change them in either place.</p>`,
+    body: `${body}<p class="sov-hint">Shared with City Configuration.</p>`,
   })}</form>`;
 }
 

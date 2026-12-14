@@ -145,12 +145,20 @@ const TOP_COUNT = 10;
 const CLICK_SLOP = 4;
 // Tile size in pixels below which claim levels are not drawn.
 const NUMERAL_PITCH = 20;
-// The panel claim grid's colours.
-const CLAIM_COLOURS = {
-  food: { shade: '#3a5', text: '#7fdca0' },
-  mil: { shade: '#a83', text: '#eb8' },
-  kept: { shade: '#4a6a8a', text: '#8ab' },
-};
+/** The theme's map colours, read through `colour`, which resolves a token. */
+function mapPalette(colour) {
+  const claim = (kind) => ({ shade: colour(`--map-${kind}`), text: colour(`--map-${kind}-text`) });
+  return {
+    pick: colour('--map-pick'),
+    ring: colour('--map-ring'),
+    disc: colour('--map-disc'),
+    text: colour('--map-text'),
+    cross: colour('--map-cross'),
+    food: claim('food'),
+    mil: claim('mil'),
+    kept: claim('kept'),
+  };
+}
 const CAPTURE_PASSIVE = { capture: true, passive: true };
 
 // Refusals meaning the map shows another view, not an unknown layout.
@@ -211,32 +219,32 @@ function canvasOver(geom) {
   return ctx;
 }
 
-function paintOutline(ctx, box, colour = '#6bf') {
+function paintOutline(ctx, box, colour) {
   ctx.lineWidth = 2;
   ctx.strokeStyle = colour;
   ctx.strokeRect(box.left + 1, box.top + 1, box.size - 2, box.size - 2);
 }
 
 // The disc has a minimum size so its number stays readable at the deepest zoom.
-function paintDisc(ctx, box, rank, picked) {
+function paintDisc(ctx, box, rank, picked, pal) {
   const d = Math.max(box.size - 2, 14);
   const cx = box.left + box.size / 2;
   const cy = box.top + box.size / 2;
   ctx.beginPath();
   ctx.arc(cx, cy, d / 2, 0, 2 * Math.PI);
-  ctx.fillStyle = 'rgba(27,27,27,.85)';
+  ctx.fillStyle = pal.disc;
   ctx.fill();
   ctx.lineWidth = 1;
-  ctx.strokeStyle = picked ? '#6bf' : '#3a5';
+  ctx.strokeStyle = picked ? pal.pick : pal.ring;
   ctx.stroke();
-  ctx.fillStyle = '#e6e6e6';
+  ctx.fillStyle = pal.text;
   ctx.font = `700 ${d >= 18 ? 11 : 10}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(rank), cx, cy);
 }
 
-function paintClaim(ctx, box, colours, numeral, outline) {
+function paintClaim(ctx, box, colours, numeral, outline, rim) {
   ctx.globalAlpha = 0.6;
   ctx.fillStyle = colours.shade;
   ctx.fillRect(box.left, box.top, box.size, box.size);
@@ -259,17 +267,17 @@ function paintClaim(ctx, box, colours, numeral, outline) {
   // A dark rim keeps the numeral legible over any terrain.
   ctx.lineJoin = 'round';
   ctx.lineWidth = 3;
-  ctx.strokeStyle = 'rgba(27,27,27,.85)';
+  ctx.strokeStyle = rim;
   ctx.strokeText(numeral, cx, cy);
   ctx.fillStyle = colours.text;
   ctx.fillText(numeral, cx, cy);
 }
 
-function paintCross(ctx, box) {
+function paintCross(ctx, box, colour) {
   const near = box.size / 4;
   const far = box.size - near;
   ctx.lineWidth = 2;
-  ctx.strokeStyle = '#e55';
+  ctx.strokeStyle = colour;
   ctx.beginPath();
   ctx.moveTo(box.left + near, box.top + near);
   ctx.lineTo(box.left + far, box.top + far);
@@ -282,25 +290,22 @@ function paintCross(ctx, box) {
  * The radius as a dashed square in the plan's colour, then the claims, outlined
  * in that colour when `outlined`, and the centre on top.
  */
-function paintPlan(ctx, geom, plan, boxOf, outlined) {
+function paintPlan(ctx, geom, plan, boxOf, outlined, pal, own) {
   const square = squareBox(geom, plan.x, plan.y, plan.radius);
   ctx.setLineDash([4, 3]);
   ctx.lineWidth = 1;
-  ctx.strokeStyle = plan.colour;
+  ctx.strokeStyle = own;
   ctx.strokeRect(square.left + 0.5, square.top + 0.5, square.size - 1, square.size - 1);
   ctx.setLineDash([]);
   const numbered = geom.pitch >= NUMERAL_PITCH;
   for (const mark of plan.marks) {
     const box = boxOf(mark);
     if (!box) continue;
-    if (mark.kind === 'out') paintCross(ctx, box);
-    else {
-      paintClaim(ctx, box, CLAIM_COLOURS[mark.kind], numbered && roman(mark.level),
-        outlined && plan.colour);
-    }
+    if (mark.kind === 'out') paintCross(ctx, box, pal.cross);
+    else paintClaim(ctx, box, pal[mark.kind], numbered && roman(mark.level), outlined && own, pal.disc);
   }
   const centre = boxOf(plan);
-  if (centre) paintOutline(ctx, centre, plan.colour);
+  if (centre) paintOutline(ctx, centre, own);
 }
 
 /**
@@ -316,9 +321,11 @@ function paintPlan(ctx, geom, plan, boxOf, outlined) {
  * @param {(view: object, onLoaded: () => void) => (() => void)|null}
  *   o.whenViewLoaded call `onLoaded` once the client has loaded `view`;
  *   returns what stops the wait, or null where it cannot wait
+ * @param {(token: string) => string} o.themeColour a theme token's colour, such as
+ *   '--map-pick'
  */
 export function createOverlay({
-  getView, onPickSite, onPickCentre, onPicking, onNote, whenViewLoaded,
+  getView, onPickSite, onPickCentre, onPicking, onNote, whenViewLoaded, themeColour,
 }) {
   let top = [];          // the last Scan's first ten, until the map is left
   let selected = null;   // the result selected in the panel, until the map is left
@@ -450,14 +457,15 @@ export function createOverlay({
 
     if (pane === 'scan' ? marked : pane === 'focus' && planned) {
       const ctx = canvasOver(geom);
+      const pal = mapPalette(themeColour);
       if (pane === 'focus') {
         // One plan needs no telling apart.
-        for (const p of plans) paintPlan(ctx, geom, p, boxOf, plans.length > 1);
+        for (const p of plans) paintPlan(ctx, geom, p, boxOf, plans.length > 1, pal, themeColour(p.colour));
       } else {
-        if (outline) paintOutline(ctx, outline);
+        if (outline) paintOutline(ctx, outline, pal.pick);
         // Worst first, so where two overlap the better one is on top.
         for (const d of [...discs].reverse()) {
-          paintDisc(ctx, d.box, d.rank, d.r.x === selected?.x && d.r.y === selected?.y);
+          paintDisc(ctx, d.box, d.rank, d.r.x === selected?.x && d.r.y === selected?.y, pal);
         }
       }
     } else {
@@ -530,7 +538,7 @@ export function createOverlay({
     },
     /**
      * Draw the optimiser's plans, each `{ plan, geom, colour, moved }` with
-     * `moved` the tiles to dot; null removes them.
+     * `colour` a theme token and `moved` the tiles to dot; null removes them.
      */
     showPlans(next) {
       if (next?.length) {

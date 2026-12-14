@@ -115,6 +115,7 @@ function townPlan(town, neighbours) {
       tax: shown.tax,
       taxExact: shown === base ? base.tMaxExact : shown.tax,
       milsovBonus: shown.milsovBonus,
+      structure: ctx.settings.milsovStructure,
       goldNet: shown.goldNet,
     },
   };

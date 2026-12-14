@@ -41,8 +41,16 @@ function bindPlanBlock(scope, ctx, base, geom, onPlan) {
 export function mountPlanBlock(scope, state) {
   const excluded = new Set();
   let tax = state.tax;
+  // The grid is one Tab stop, on the tile last focused.
+  let home = null;
+  const keyOf = (cell) => cellKey(Number(cell.dataset.dx), Number(cell.dataset.dy));
+  const picks = () => [...scope.querySelectorAll('.sov-pick')];
+  const rove = () => {
+    const cells = picks();
+    (cells.find((c) => keyOf(c) === home) ?? cells[0])?.setAttribute('tabindex', '0');
+  };
 
-  const draw = () => {
+  const render = () => {
     // Only re-prepare (the expensive part) when tiles are crossed out.
     let ctx = state.ctx;
     let base = state.base;
@@ -69,18 +77,61 @@ export function mountPlanBlock(scope, state) {
     scope.innerHTML = planBlockHtml({ base, plan, runs, geom });
     bindPlanBlock(scope, ctx, base, geom, (t, p) => {
       tax = t;
+      rove();
       state.onPlan?.(p, geom);
     });
     state.onPlan?.(plan, geom);
+  };
+  const draw = () => {
+    render();
+    rove();
+  };
+
+  /** Cross a tile out, or back in, and keep focus on it through the redraw. */
+  const toggle = (cell) => {
+    home = keyOf(cell);
+    if (!excluded.delete(home)) excluded.add(home);
+    draw();
+    picks().find((c) => keyOf(c) === home)?.focus({ preventScroll: true });
   };
 
   // Delegated, since every redraw replaces the grid.
   scope.addEventListener('click', (e) => {
     const cell = e.target.closest('.sov-pick');
-    if (!cell || !scope.contains(cell)) return;
-    const key = cellKey(Number(cell.dataset.dx), Number(cell.dataset.dy));
-    if (!excluded.delete(key)) excluded.add(key);
-    draw();
+    if (cell && scope.contains(cell)) toggle(cell);
+  });
+  scope.addEventListener('focusin', (e) => {
+    if (!e.target.classList.contains('sov-pick')) return;
+    home = keyOf(e.target);
+    for (const c of picks()) c.tabIndex = c === e.target ? 0 : -1;
+  });
+  // The arrow keys move between tiles, skipping those that take no clicks;
+  // Enter or Space crosses one out.
+  scope.addEventListener('keydown', (e) => {
+    const cell = e.target;
+    if (!cell.classList.contains('sov-pick')) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggle(cell);
+      return;
+    }
+    // The top row is the highest y, as on the game map.
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const cells = picks();
+    const span = Math.max(...cells.map((c) => Math.max(Math.abs(c.dataset.dx), Math.abs(c.dataset.dy))));
+    let dx = Number(cell.dataset.dx);
+    let dy = Number(cell.dataset.dy);
+    while (Math.abs(dx) <= span && Math.abs(dy) <= span) {
+      dx += step[0];
+      dy += step[1];
+      const to = cells.find((c) => keyOf(c) === cellKey(dx, dy));
+      if (to) {
+        to.focus();
+        return;
+      }
+    }
   });
   draw();
 }

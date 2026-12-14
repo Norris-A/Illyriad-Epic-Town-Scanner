@@ -15,7 +15,7 @@ const CROSS = '<span class="sov-x">✕</span>';
  */
 function gridCell({ cls, title, level, body, badge, dx, dy, pick }) {
   return `<td class="sov-cell ${cls}${pick ? ' sov-pick' : ''}"${
-    pick ? ` data-dx="${dx}" data-dy="${dy}"` : ''} title="${escapeHtml(title)}">${
+    pick ? ` data-dx="${dx}" data-dy="${dy}" tabindex="-1"` : ''} title="${escapeHtml(title)}">${
     level ? `<span class="sov-lv">${level}</span>` : ''}${
     body ? `<span class="sov-cv">${body}</span>` : ''}${badge ?? ''}</td>`;
 }
@@ -188,9 +188,8 @@ export function planGridHtml(plan, geom) {
       <span><i class="sov-sw sov-sw-free"></i>Unclaimed</span>
       <span><i class="sov-sw sov-sw-out">✕</i>Unavailable</span>
     </div>
-    <p class="sov-legend">I–V is the claim level, L the building's, and the last line the
-      terrain bonus.${pickable ? ' Click a tile to cross it out and re-plan without it.' : ''}
-      Hover a tile for the rest.</p>`;
+    <p class="sov-legend">I–V claim level · L building level · last line terrain bonus.${
+  pickable ? ' Click a tile to cross it out.' : ''} Hover a tile for more.</p>`;
 }
 
 function range(r) {

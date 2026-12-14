@@ -90,6 +90,7 @@ const overlay = createOverlay({
   onPicking: (armed) => panel.setPicking(armed),
   onNote: (pane, text, tooltip) => panel.setMapNote(pane, text, tooltip),
   whenViewLoaded,
+  themeColour: (token) => panel.themeColour(token),
 });
 
 const panel = createPanel({

@@ -13,6 +13,7 @@ import {
   PLOT_KEYS,
   PLOT_TOTAL,
   PRESTIGE_KEYS,
+  SOV_STRUCTURE_BY_KEY,
 } from '../constants.js';
 import { APP_ICON_SVG, GLYPHS } from '../app-icons.js';
 import { CHANGELOG } from '../changelog.js';
@@ -39,6 +40,7 @@ import {
 } from '../settings.js';
 import { isWorldMapHash } from '../map-view.js';
 import { CSS } from './css.js';
+import { FONT_FACES } from './fonts.js';
 import {
   installDrag, loadOpenSections, saveOpenSections, loadPanelCollapsed, savePanelCollapsed,
 } from './layout.js';
@@ -100,6 +102,10 @@ export function createPanel({
   // Everything the panel draws lives in a shadow root, where no rule from the
   // page can match it. `all` stops the host passing the page's inherited font
   // and colour in, and !important keeps it ahead of any page rule on the host.
+  const fonts = document.createElement('style');
+  fonts.textContent = FONT_FACES;
+  document.head.appendChild(fonts);
+
   const host = document.createElement('sov-scanner');
   host.style.setProperty('all', 'initial', 'important');
   const shadow = host.attachShadow({ mode: 'open' });
@@ -136,8 +142,8 @@ export function createPanel({
         ${scanFormHtml()}
         <div class="sov-toolbar"><button class="sov-scan"
             title="Rank every tile on screen you could settle">${GLYPHS.search}Scan</button></div>
-        <p class="sov-hint sov-scan-with">Scans with the <button type="button"
-          class="sov-link sov-scan-settings">Site Search settings</button> in City Configuration.</p>
+        <p class="sov-hint sov-scan-with">Scans with your <button type="button"
+          class="sov-link sov-scan-settings">Site Search settings</button>.</p>
         <div class="sov-status"></div>
         <div class="sov-results"></div>
         <div class="sov-diagnostics"></div>
@@ -251,6 +257,39 @@ export function createPanel({
     toggleCollapsed();
   });
   scanBtn.addEventListener('click', onScan);
+
+  // The results are one Tab stop: the arrow keys move between rows, Enter or
+  // Space opens a row, and Escape closes the site it is in. The row last
+  // focused is the stop.
+  const resultsEl = $('.sov-results');
+  resultsEl.addEventListener('focusin', (e) => {
+    if (!e.target.classList.contains('sov-row')) return;
+    for (const r of resultsEl.querySelectorAll('.sov-row')) r.tabIndex = r === e.target ? 0 : -1;
+  });
+  resultsEl.addEventListener('keydown', (e) => {
+    const row = e.target;
+    if (e.key === 'Escape') {
+      const detail = row.closest('.sov-detail')
+        ?? (row.nextElementSibling?.classList.contains('sov-detail') ? row.nextElementSibling : null);
+      if (!detail) return;
+      const owner = detail.previousElementSibling;
+      detail.remove();
+      owner.focus();
+      return;
+    }
+    if (!row.classList.contains('sov-row')) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      row.click();
+      return;
+    }
+    const rows = [...resultsEl.querySelectorAll('.sov-row')];
+    const i = rows.indexOf(row);
+    const to = rows[{ ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: rows.length - 1 }[e.key]];
+    if (!to) return;
+    e.preventDefault();
+    to.focus();
+  });
 
   // Opening the optimiser re-reads the radius placeholder from the settings.
   function showTab(name) {
@@ -481,6 +520,10 @@ export function createPanel({
     for (const sum of root.querySelectorAll('.sov-sum')) {
       sum.innerHTML = sectionSummaryHtml(sum.dataset.sum, s);
     }
+    const building = form.querySelector('.sov-milsov-building');
+    const structure = SOV_STRUCTURE_BY_KEY[s.milsovStructure];
+    building.hidden = !structure;
+    building.textContent = structure ? `Uses the ${structure.name}.` : '';
     for (const el of form.querySelectorAll('[data-upkeep]')) {
       el.closest('.sov-f').classList.toggle('sov-has', Number(el.value) > 0);
     }
@@ -504,6 +547,7 @@ export function createPanel({
     $('.sov-profile-hint').textContent = profileHintText(profiles);
 
     root.classList.toggle('sov-no-map', !s.mapOverlay);
+    host.dataset.theme = s.theme;
     markStale(siteSettings());
     for (const el of root.querySelectorAll('[data-mirror-key], [data-mirror-plot], [data-mirror-terrain]')) {
       const own = mirrored(el);
@@ -723,7 +767,7 @@ export function createPanel({
   function prefill() {
     const src = $('.sov-prefill-src');
     if (!selected || !selected.rs) {
-      src.textContent = 'Click a result row first — Prefill copies that tile’s resource ratings.';
+      src.textContent = 'Select a result first: Prefill copies its plot ratings.';
       return;
     }
     writePlots(selected.rs);
@@ -750,8 +794,8 @@ export function createPanel({
   function drawIncomplete() {
     $('.sov-diagnostics').innerHTML = incomplete.length
       ? `<p class="sov-hint">${incomplete.length} ${
-        incomplete.length === 1 ? 'site was' : 'sites were'} skipped because their claim radius
-        runs off screen. Zoom out or pan so the whole area is on screen, then scan again.</p>`
+        incomplete.length === 1 ? 'site' : 'sites'} skipped: their claims run off screen. Zoom out
+        and scan again.</p>`
       : '';
   }
 
@@ -771,7 +815,7 @@ export function createPanel({
   /** Open a scanned site in the optimiser and plan it there. */
   function optimiseSite(result) {
     showTab('focus');
-    focusPane.planAt(result.x, result.y);
+    focusPane.planAt(result.x, result.y, { takeFocus: true });
     $('.sov-focus-status').scrollIntoView({ block: 'start' });
   }
 
@@ -788,6 +832,8 @@ export function createPanel({
     },
     /** The profile being edited, as `{ settings, errors }`. */
     getSettings: readSettings,
+    /** The colour a theme token holds in the theme showing now. */
+    themeColour: (token) => getComputedStyle(host).getPropertyValue(token).trim(),
     setSettings: writeSettings,
     /** The profile Site Search scans on, as `{ settings, errors }`. */
     getSiteSettings() {
@@ -834,6 +880,8 @@ export function createPanel({
           toggleDetail(row, results[Number(row.dataset.n)], scanSettings, optimiseSite);
         });
       });
+      // Only when Scan still has focus, so a scan never pulls focus from elsewhere.
+      if (shadow.activeElement === scanBtn) el.querySelector('.sov-row')?.focus();
     },
     /**
      * Select the listed site at x|y and open its plan, as a row click does. False

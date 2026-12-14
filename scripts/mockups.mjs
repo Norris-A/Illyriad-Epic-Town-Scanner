@@ -36,6 +36,7 @@ async function bundle(entry, define = {}) {
     target: 'es2020',
     write: false,
     logLevel: 'warning',
+    loader: { '.woff2': 'dataurl' },
     define,
   });
   return result.outputFiles[0].text;

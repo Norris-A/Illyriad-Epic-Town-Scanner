@@ -57,13 +57,14 @@ export const MILSOV_BONUS_PER_LEVEL = 5;
 // Every sovereignty structure. A 'production' structure pays
 // MILSOV_UPKEEP_BY_LEVEL every hour; a 'resource' one pays only its claim's RP
 // and gold. `boosts` is what a resource structure raises; `military` marks
-// the five the form offers.
+// the five the form offers, and `unit` the troops each one trains faster, as
+// the client's Sovereignty Bonuses table names them.
 export const SOV_STRUCTURES = [
-  { key: 'trainingGround', name: 'Training Ground', type: 'production', military: true },
-  { key: 'targetRange', name: 'Target Range', type: 'production', military: true },
-  { key: 'militaryAcademy', name: 'Military Academy', type: 'production', military: true },
-  { key: 'joustingYard', name: 'Jousting Yard', type: 'production', military: true },
-  { key: 'assemblyYard', name: 'Assembly Yard', type: 'production', military: true },
+  { key: 'trainingGround', name: 'Training Ground', type: 'production', military: true, unit: 'Spear' },
+  { key: 'targetRange', name: 'Target Range', type: 'production', military: true, unit: 'Ranged' },
+  { key: 'militaryAcademy', name: 'Military Academy', type: 'production', military: true, unit: 'Infantry' },
+  { key: 'joustingYard', name: 'Jousting Yard', type: 'production', military: true, unit: 'Cavalry' },
+  { key: 'assemblyYard', name: 'Assembly Yard', type: 'production', military: true, unit: 'Siege' },
   // Crafting structures: not offered, but terrain descriptors name them.
   { key: 'cattleRancher', name: 'Cattle Rancher', type: 'production' },
   { key: 'bladesmith', name: 'Bladesmith', type: 'production' },
@@ -764,6 +765,7 @@ export const DEFAULT_SETTINGS = {
   // Sites below this military bonus are not listed; it never changes a plan.
   milsovMinBonus: 0,
   ownClaimsAvailable: false,
+  theme: 'ink',
   autoMinimizeOffMap: true,
   mapOverlay: true,
 };

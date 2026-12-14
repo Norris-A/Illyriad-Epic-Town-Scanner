@@ -11,8 +11,8 @@ import { focusRadiusTitle, togetherTownsHtml } from './forms.js';
 import { focusResultHtml, togetherResultHtml } from './plan.js';
 import { mountPlanBlock } from './plan-block.js';
 
-// One Town's plan is drawn in the first.
-const TOWN_COLOURS = ['#6bf', '#eb8', '#e47ba0', '#7fdca0', '#b9a3ff', '#5dcaa5', '#f09595', '#ef9f27'];
+// Theme tokens; One Town's plan is drawn in the first.
+const TOWN_COLOURS = Array.from({ length: 8 }, (_, i) => `--town-${i + 1}`);
 
 /**
  * @param {object} o
@@ -129,7 +129,8 @@ export function createFocusPane({
     });
   }
 
-  function runFocus() {
+  /** Plan One Town; `takeFocus` moves focus to the plan's tax slider. */
+  function runFocus({ takeFocus = false } = {}) {
     stopRefusal();
     const { focus, errors } = parseFocus(readFocus());
     if (errors.length) {
@@ -160,6 +161,7 @@ export function createFocusPane({
     out.innerHTML = focusResultHtml(result);
     mountResult(out.querySelector('.sov-plan-block'), result,
       (plan, geom) => onFocusPlan?.([{ plan, geom, colour: TOWN_COLOURS[0] }]));
+    if (takeFocus) out.querySelector('.sov-tax-range')?.focus();
   }
 
   /** Put x|y on Several Towns' list, ticked, unless it is there already. */
@@ -226,7 +228,8 @@ export function createFocusPane({
     fail('');
   }
 
-  function runTogether() {
+  /** Plan Several Towns; `takeFocus` moves focus to the first town's plan. */
+  function runTogether({ takeFocus = false } = {}) {
     // Each town's own coordinates stand in for these.
     const { focus } = parseFocus({ ...readFocus(), x: 0, y: 0 });
     const rows = togetherRows().filter((r) => r.ticked);
@@ -275,17 +278,18 @@ export function createFocusPane({
           });
         });
       }
+      if (takeFocus) out.querySelector('.sov-together-plan summary')?.focus();
     });
   }
 
-  /** Plan x|y in One Town. */
-  function planAt(x, y) {
+  /** Plan x|y in One Town; `takeFocus` as runFocus. */
+  function planAt(x, y, { takeFocus = false } = {}) {
     if (mode !== 'one') setMode('one');
     focusForm.querySelector('[data-focus="x"]').value = x;
     focusForm.querySelector('[data-focus="y"]').value = y;
     // Clear the town picker: this tile came from elsewhere.
     townPick.value = '';
-    runFocus();
+    runFocus({ takeFocus });
   }
 
   // Rebuild the town list as the picker is reached for: pointerdown fires before
@@ -356,8 +360,8 @@ export function createFocusPane({
     } else if (drop) {
       together.delete(drop.closest('[data-town]').dataset.town);
       syncTogetherTowns();
-    } else if (e.target.closest('.sov-focus-run')) runFocus();
-    else if (e.target.closest('.sov-together-run')) runTogether();
+    } else if (e.target.closest('.sov-focus-run')) runFocus({ takeFocus: true });
+    else if (e.target.closest('.sov-together-run')) runTogether({ takeFocus: true });
     else if (e.target.closest('.sov-map-pick')) onPickOnMap?.();
   });
 

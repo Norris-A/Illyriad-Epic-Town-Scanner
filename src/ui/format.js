@@ -1,7 +1,7 @@
 // Small pieces of markup and text that more than one of the panel's renderers
 // draw. No DOM.
 
-import { PRODUCTION_LABEL } from '../constants.js';
+import { PRODUCTION_LABEL, SOV_STRUCTURE_BY_KEY } from '../constants.js';
 import { ICONS, PRODUCTION_ICONS } from '../game-icons.js';
 
 export function escapeHtml(s) {
@@ -18,6 +18,12 @@ export const count = (v) => Number(v ?? 0).toLocaleString('en-GB');
 export const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** A production's icon; alt is empty, as its name or figure is always beside it. */
+/** What a military structure's bonus speeds up, as "spear unit production". */
+export function unitProductionText(structureKey) {
+  const unit = SOV_STRUCTURE_BY_KEY[structureKey]?.unit;
+  return unit ? `${unit.toLowerCase()} unit production` : 'troop production';
+}
+
 export function productionIcon(key) {
   const icon = PRODUCTION_ICONS[key];
   return icon ? `<img class="sov-ico" src="${icon}" alt="">` : '';

@@ -79,7 +79,7 @@ function resolvePlots(focus, settings, rs) {
     return {
       plots: configured,
       source: 'config',
-      note: 'Planned on the plot allocation from City Configuration, not this tile’s own ratings.',
+      note: 'Planned on City Configuration’s plot allocation, not this tile’s ratings.',
     };
   }
   const own = plotsFromRs(rs);

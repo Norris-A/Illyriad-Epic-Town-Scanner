@@ -14,6 +14,7 @@ export const THEMES = `
   --bg:#14181d;--head-bg:#0e1114;--head-text:#ece9e2;--head-icon:#a3abb5;--head-icon-hi:#fff;
   --head-muted:#8b94a0;--head-rule:#2c333c;--tabs-bg:#0e1114;--tab-text:#a3abb5;--tab-on:#ece9e2;
   --tab-mark:#6cb4ff;--card:#1b2027;--card-hi:#222831;--field:#0e1114;--raised:#2a3139;
+  --app-icon-tile-top:#2b72bd;--app-icon-tile-bottom:#163f70;--app-icon-rim:#d9b24e;--app-icon-edge:none;
   --row-hover:#1d232a;--selected:#1c2d40;--detail:#171c22;
   --line:#2c333c;--line2:#3a434e;--line-soft:#252b33;
   --text:#ece9e2;--text-strong:#fff;--text-2:#c9ced5;--muted:#a3abb5;--faint:#8b94a0;
@@ -44,6 +45,7 @@ export const THEMES = `
   --bg:#efe2c4;--head-bg:#2e1c10;--head-text:#f3dfa8;--head-icon:#d9bf86;--head-icon-hi:#fff4d6;
   --head-muted:#c9ae7a;--head-rule:#b08a3a;--tabs-bg:#e2cda2;--tab-text:#5e4834;--tab-on:#2b1d12;
   --tab-mark:#1e5a9c;--card:#fffaf0;--card-hi:#f9f0dc;--field:#fffdf7;--raised:#e2cda2;
+  --app-icon-tile-top:#f6ecd2;--app-icon-tile-bottom:#e2cda2;--app-icon-rim:#b08a3a;--app-icon-edge:#2e1c10;
   --row-hover:#f6ecd8;--selected:#d8e6f5;--detail:#f8f0de;
   --line:#d6c19a;--line2:#c9b083;--line-soft:#e6d6b6;
   --text:#2b1d12;--text-strong:#1a0f06;--text-2:#4a3826;--muted:#6b5340;--faint:#7a644b;
@@ -96,6 +98,11 @@ export const CSS = THEMES + `
 .sov-panel h2 .sov-build{color:var(--head-muted);font-size:11px;font-weight:normal}
 /* No pointer events, so the icon never takes the header's drag. */
 .sov-panel h2 .sov-app-icon{flex:none;width:18px;height:18px;pointer-events:none}
+/* Override the Ink colours APP_ICON_SVG carries for the Tampermonkey @icon. */
+.sov-app-icon .sov-app-icon-tile-top{stop-color:var(--app-icon-tile-top)}
+.sov-app-icon .sov-app-icon-tile-bottom{stop-color:var(--app-icon-tile-bottom)}
+.sov-app-icon .sov-app-icon-rim{stroke:var(--app-icon-rim)}
+.sov-app-icon .sov-app-icon-edge{stroke:var(--app-icon-edge)}
 /* The header's popovers live outside the panel, so the panel's overflow cannot
    clip them, and need their own reset. */
 .sov-menu,.sov-menu *{color:var(--text);background:transparent;font:14px/1.4 var(--font);font-variant-numeric:lining-nums}

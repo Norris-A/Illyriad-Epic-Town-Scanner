@@ -1,31 +1,42 @@
 // The tool's own drawings: the app mark and the panel's line glyphs, as inline SVG.
 
-// The crown in white, for a mask. The same-colour stroke rounds the point tips.
-const CROWN_MASK = '<path d="M19.5 39.5 L18 24.5 L26 30.5 L32 20.5 L38 30.5 L46 24.5 '
-  + 'L44.5 39.5 Z" fill="#fff" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/>'
-  + '<rect x="19.5" y="43" width="25" height="4.5" rx="2.25" fill="#fff"/>';
+const CROWN_POINTS = 'M16 41 L14 23 L24 30.5 L32 17 L40 30.5 L50 23 L48 41 Z';
+const CROWN_BAND = 'x="16" y="44.5" width="32" height="5.5" rx="2.75"';
 
-// The app's gold crown on a frosted disc, on a tile; also used as the Tampermonkey
-// @icon. The crown is a mask: the banded gold and the glint are painted through
-// it. The glint rests off the crown, so the icon is still wherever no stylesheet
-// animates it. The ids are prefixed because the SVG is inlined into the game's
-// page, where ids share one namespace.
+// The crown in white, for a mask. The same-colour stroke rounds the point tips.
+const CROWN_MASK = `<path d="${CROWN_POINTS}" fill="#fff" stroke="#fff" stroke-width="4" `
+  + `stroke-linejoin="round"/><rect ${CROWN_BAND} fill="#fff"/>`;
+
+// The app's gold crown on a rimmed tile; also used as the Tampermonkey @icon. The
+// colours written here are Ink's, which the @icon shows; in the panel the
+// stylesheet repaints the tile, rim and crown edge from the theme. The crown is a
+// mask: the banded gold and the glint are painted through it. The glint rests off
+// the crown, so the icon is still wherever no stylesheet animates it. The ids are
+// prefixed because the SVG is inlined into the game's page, where ids share one
+// namespace.
 export const APP_ICON_SVG = '<svg class="sov-app-icon" viewBox="0 0 64 64" '
   + 'xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sovereignty Site Scanner">'
-  + '<defs><linearGradient id="sov-app-icon-fill" x1="0" y1="0" x2="0" y2="1">'
-  + '<stop offset="0" stop-color="#3fbf6a"/><stop offset="1" stop-color="#11806a"/>'
-  + '</linearGradient>'
+  + '<defs><linearGradient id="sov-app-icon-tile" x1="0" y1="0" x2="0" y2="1">'
+  + '<stop class="sov-app-icon-tile-top" offset="0" stop-color="#2b72bd"/>'
+  + '<stop class="sov-app-icon-tile-bottom" offset="1" stop-color="#163f70"/></linearGradient>'
   + '<linearGradient id="sov-app-icon-gold" gradientUnits="userSpaceOnUse" '
-  + 'x1="18" y1="19" x2="46" y2="48">'
+  + 'x1="14" y1="16" x2="50" y2="51">'
   + '<stop offset="0" stop-color="#fff4c2"/><stop offset=".3" stop-color="#f4c94a"/>'
   + '<stop offset=".52" stop-color="#c98a14"/><stop offset=".7" stop-color="#f7d873"/>'
   + '<stop offset="1" stop-color="#b5770f"/></linearGradient>'
   + `<mask id="sov-app-icon-crown">${CROWN_MASK}</mask></defs>`
-  + '<rect width="64" height="64" rx="15" fill="url(#sov-app-icon-fill)"/>'
-  + '<circle cx="32" cy="32" r="26.5" fill="#fff" fill-opacity=".24" '
-  + 'stroke="#000" stroke-opacity=".22" stroke-width="3"/>'
+  + '<rect width="64" height="64" rx="15" fill="url(#sov-app-icon-tile)"/>'
+  + '<rect class="sov-app-icon-rim" x="4.2" y="4.2" width="55.6" height="55.6" rx="10.8" '
+  + 'fill="none" stroke="#d9b24e" stroke-width="2.4"/>'
+  // Strokes 2 units wider than the crown all round; drawn only where a theme gives it a colour.
+  + '<g class="sov-app-icon-edge" fill="none" stroke-linejoin="round">'
+  + `<path d="${CROWN_POINTS}" stroke-width="8"/>`
+  + `<rect ${CROWN_BAND} stroke-width="4"/></g>`
+  // The crown's shadow: its shape in black, dropped 1.5 units.
+  + '<g mask="url(#sov-app-icon-crown)" transform="translate(0 1.5)" opacity=".4">'
+  + '<rect width="64" height="64"/></g>'
   + '<g mask="url(#sov-app-icon-crown)">'
-  + '<rect x="10" y="15" width="44" height="38" fill="url(#sov-app-icon-gold)"/>'
+  + '<rect x="8" y="12" width="48" height="42" fill="url(#sov-app-icon-gold)"/>'
   + '<g transform="rotate(25 32 34)"><g class="sov-app-icon-glint" transform="translate(-46 0)">'
   + '<rect x="24" width="6" height="70" fill="#fff" fill-opacity=".6"/>'
   + '<rect x="33" width="2.5" height="70" fill="#fff" fill-opacity=".45"/>'

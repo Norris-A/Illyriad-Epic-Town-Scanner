@@ -42,10 +42,14 @@ and choose *Utilities → Check for userscript updates*.
   there.
 - **The changelog**, the page icon beside ⚙, lists what changed in each
   version.
-- **The ⚙ menu** has two switches: *Minimise when off the World Map*, and *Mark
+- **The ⚙ menu** picks the **Theme**, *Ink* (dark, the default) or *Parchment*
+  (light), and has two switches: *Minimise when off the World Map*, and *Mark
   sites on the World Map*, which turns off everything the panel draws on the
   game's map.
 - **The ⓘ** links to the licence and copyright notice.
+- **The keyboard works too.** Tab reaches the results and the claim grid, the
+  arrow keys move through them, Enter or Space opens a site or crosses out a
+  tile, and Escape closes a site.
 
 ## Site Search
 
@@ -71,10 +75,10 @@ Surrounding Tiles, to list sites on any terrain.
 |---|---|
 | Site | The rank and the tile's coordinates. The top ten are ringed, matching the numbers drawn on the World Map |
 | Max Tax | The highest whole-number tax the site can hold on its food claims alone. The small icon beside it shows what stops it going higher: food, research, a basic resource running out, or the game's tax cap |
-| Food icon | Food per hour left over at that tax |
-| Research icon | Research per hour the claims cost |
-| Gold icon | Gold per hour after paying for the claims |
-| Military icon | The military unit production bonus the site fits for free, if you chose a military structure. Small tags flag anything worth knowing — hover them for the details |
+| Food | Food per hour left over at that tax |
+| Research | Research per hour the claims cost |
+| Gold/hr | Gold per hour after paying for the claims |
+| Military | The unit production bonus the site fits for free, if you chose a military structure, or a dash when none fits: hover it for why. A *min at* tag shows the tax at which the site reaches your Minimum Military Bonus |
 
 The line above the table says where the scan looked and how many sites it found.
 If some sites were skipped because their claims would reach off screen, a note
@@ -96,11 +100,12 @@ Click a row to open its plan.
 - **Balance** — for food, research, gold and the four basic resources, a bar of
   how much is spent out of what the city makes, and what is left over each hour.
   At the site's highest tax, *limit* marks the one that sets it.
-- **Military** — the bonus, the buildings that give it, and their hourly upkeep.
+- **Military** — the bonus and the units it trains faster, the buildings that
+  give it, and their hourly upkeep.
 - **Claim grid** — the tiles around the site, showing what to claim and at what
   level: green for food claims, amber for military, ✕ for tiles you cannot have.
-  A tile's small text is its terrain bonus. Click a tile to cross it out and
-  re-plan without it; hover for its distance, research cost and upkeep.
+  Click a tile to cross it out and re-plan without it; hover for its terrain
+  bonus, distance, research cost and upkeep.
 - **Optimise x|y →** — takes the site to Optimal Sovereignty.
 
 An open row keeps the settings its scan ran with; change City Configuration and
@@ -173,9 +178,9 @@ whole configuration at a glance. Click a section to open it.
 | Settle Tile | How the settle tile's 25 plots will be split once terraformed. **Prefill from Selected Tile** copies the plots of the result row you last clicked |
 | City Food | Food eaten per hour, Nature's Bounty and Geomancer Retreats, how many cities you have, and whether this one is your capital |
 | Research | Allembine Research, Overflowing Insight, and an optional reading of your city's actual research output, which replaces the Library's estimated output |
-| Production | For each production: whether its booster building is built (the Flourmill, for food), whether prestige is boosting it, and how much per hour the plan must leave spare |
+| Production | For each production: whether its booster building is built (the Flourmill, for food), whether prestige is boosting it, how much per hour the plan must leave spare, and how much reaches the city each hour by trade or from your other towns |
 | City Buildings | How many you have of each building that uses wood, clay, iron or stone every hour. Their upkeep is set aside before any sovereignty is paid for, and Chanceries of Estates also make the first level of every claim cheaper. Hover a building's resource icons for what it uses |
-| Sovereignty | Claim radius, the most buildings to place, which military structure to build, and the smallest military bonus worth having |
+| Sovereignty | Claim radius, the most buildings to place, which units to train faster (Spear, Ranged, Infantry, Cavalry or Siege, each from its own military structure), and the smallest military bonus worth having |
 | Site Filters | The Minimum Tax a site needs to be listed, how far a site must be from other players, your own cities and alliance towns, whether tiles you already claim count as free ground, which terrain a site must stand on, and how many of the 8 tiles around it must be on which terrain |
 
 Your configuration is saved in this browser as you edit it. **Reset to Defaults**
@@ -203,7 +208,7 @@ each site. To trade tax for a bigger military bonus, drag the tax slider down.
 ## Terrain bonuses
 
 Most tiles give a small bonus — 1% to 3% of one product per level of a matching
-building — shown on the tile as, say, `+3% Bows`.
+building — shown when you hover the tile as, say, `+3% Bows`.
 
 A bonus for the **military structure you chose is scored**: each building on such
 a tile counts its terrain bonus on top of the usual 5% a level, so a Training
@@ -221,9 +226,9 @@ been recorded yet.
 
 ## Known limits
 
-- **Only the five military structures are offered** — Training Ground, Target
-  Range, Military Academy, Jousting Yard and Assembly Yard. Crafting structures
-  are not offered.
+- **Only the five military structures are offered** — Training Ground (spear),
+  Target Range (ranged), Military Academy (infantry), Jousting Yard (cavalry) and
+  Assembly Yard (siege). Crafting structures are not offered.
 - **Only military terrain bonuses are scored.**
 - **Buildings are assumed to be at level 20**, the level a finished city runs
   them at.

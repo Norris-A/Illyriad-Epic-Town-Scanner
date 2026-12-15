@@ -35,8 +35,9 @@ npm test
 Runs the scoring engine against the mechanics worked example, the optimiser, the
 payload reader and capture, the grid, the map markers' geometry, the plan's
 balance and notes, Site Search's results table, the settings validators, forms
-and store, the terrain descriptor table, and the changelog's entry for the
-package version.
+and store, the terrain descriptor table, the changelog's entry for the package
+version, and the themes: every colour and font a rule uses must come from a
+theme token, and no script may carry a colour of its own.
 
 ```bash
 npm run lint
@@ -50,7 +51,7 @@ npm run mockups
 ```
 
 Renders the README's pictures of the panel into `docs/images/`: the real panel,
-drawn over an invented map in headless Chrome or Edge. Run it after changing how
+in the default Ink theme, drawn over an invented map in headless Chrome or Edge. Run it after changing how
 the panel looks, and commit the pictures with the change. It needs Node 22+, for
 the built-in WebSocket. If neither browser is installed in its usual place, point
 `CHROME_PATH` at a Chromium-based one.
@@ -114,7 +115,8 @@ picks it up instead of silently running a stale copy.
 | `src/ui/plan-block.js` | A live plan: the read-out under a tax slider, re-planned as the slider moves or a tile is crossed out. Shared by a result row and the optimiser |
 | `src/ui/layout.js` | The panel's drag, and the position, fold and open sections it keeps in this browser |
 | `src/ui/tooltips.js` | The panel's own tooltip, in place of the browser's |
-| `src/ui/css.js` | The panel's stylesheet |
+| `src/ui/css.js` | The panel's stylesheet. `THEMES` declares every colour and font as a token, Ink on `:host` and Parchment over it, so switching theme restyles everything; rules and scripts read only those tokens. The map overlay draws on a canvas, so it reads them through the panel's `themeColour` |
+| `src/ui/fonts.js` | The themes' fonts, bundled from `src/ui/fonts/` as data URLs. Their `@font-face` rules go on the game's page, since inside a shadow root they have no effect. The fonts are under the SIL Open Font License, in `src/ui/fonts/OFL.txt` |
 | `src/ui/forms.js` | The forms as markup — City Configuration, the gear menu, Site Search's filters, the optimiser — plus the folded sections' summaries and the changelog. No DOM |
 | `src/ui/results.js` | Site Search's results table as markup. No DOM |
 | `src/ui/plan.js` | A plan's read-out as markup — the balance, the military and upkeep notes, the optimiser's headline. No DOM |
@@ -122,11 +124,11 @@ picks it up instead of silently running a stale copy.
 | `src/ui/format.js` | Small pieces of markup and text the renderers share, and the one number formatter |
 | `src/changelog.js` | The player-facing changes in each version, shown under the panel's changelog button |
 | `src/overlay.js` | What the panel draws on the game's World Map — Site Search's numbered top ten and selected row, and the optimiser's plans, each town in its colour — and the clicks on it that open a row or pick a tile to plan. The geometry is DOM-free and tested |
-| `src/app-icons.js` | The tool's own art as inline SVG: the app mark and the panel's line glyphs |
+| `src/app-icons.js` | The tool's own art as inline SVG: the app mark and the panel's line glyphs. The mark carries Ink's colours for Tampermonkey's `@icon`; in the panel the theme's tokens repaint it |
 | `src/game-icons.js` | The game's icons from the Illyriad fansite kit, as data URIs, and which icon each resource, building group and structure shows |
 | `src/settings-store.js` | Saving and restoring the City Configuration; sanitizes anything it loads |
 | `src/main.js` | Userscript entry; wires capture, the panel, the overlay, the settings store and the worker together |
-| `build.mjs` | Two-pass esbuild: worker → string → main bundle, which gets JavaScript's built-ins passed in as locals, since Tampermonkey in Firefox makes looking them up as globals slow |
+| `build.mjs` | Two-pass esbuild: worker → string → main bundle, which gets JavaScript's built-ins passed in as locals, since Tampermonkey in Firefox makes looking them up as globals slow. The fonts are inlined, and their licence is appended to the bundle |
 | `scripts/mockups.mjs` | Renders the README's pictures: bundles the mockup page, opens it in a headless browser and captures each picture over the DevTools Protocol |
 | `scripts/mockup-page.js` | The page it captures — the real panel over a seeded, invented map, set up once per picture |
 

@@ -20,7 +20,7 @@ const resource = (wood, clay, iron, stone, food) => slots([
 // Shaped like dt[PlayerId].towns: coordinates as strings, and entries with no name.
 const DT = {
   101: {
-    name: 'Iryut',
+    name: 'Ullamco Vale',
     x: '363',
     y: '-3176',
     plots: {
@@ -30,7 +30,7 @@ const DT = {
     },
   },
   102: {
-    name: 'Eruyt',
+    name: 'Loremhold',
     x: '360',
     y: '-3178',
     plots: { resource: resource(5, 5, 5, 5, 5), internal: slots(['Wall', 'Carpentry'], 0) },
@@ -43,15 +43,15 @@ const fresh = () => ({ settings: { ...DEFAULT_SETTINGS }, towns: {}, active: nul
 test('each named town is read by name, its buildings counted whatever their level', () => {
   const towns = readGameTowns(DT);
   assert.deepEqual(towns.map((t) => [t.key, t.x, t.y, t.name]),
-    [['360|-3178', 360, -3178, 'Eruyt'], ['363|-3176', 363, -3176, 'Iryut']]);
-  const iryut = towns[1].settings;
-  assert.deepEqual(iryut.plots, { wood: 5, clay: 5, iron: 5, stone: 3, food: 7 });
-  assert.deepEqual(iryut.resourceBoosters, { wood: false, clay: true, iron: false, stone: false });
-  assert.equal(iryut.flourMill, true);
-  assert.equal(iryut.upkeepBuildings.archersField, 2);
-  assert.equal(iryut.upkeepBuildings.geomancersRetreat, 1);
-  assert.equal(iryut.upkeepBuildings.chanceryOfEstates, 1);
-  assert.equal(iryut.upkeepBuildings.tradeOffice, 0);
+    [['360|-3178', 360, -3178, 'Loremhold'], ['363|-3176', 363, -3176, 'Ullamco Vale']]);
+  const ullamcoVale = towns[1].settings;
+  assert.deepEqual(ullamcoVale.plots, { wood: 5, clay: 5, iron: 5, stone: 3, food: 7 });
+  assert.deepEqual(ullamcoVale.resourceBoosters, { wood: false, clay: true, iron: false, stone: false });
+  assert.equal(ullamcoVale.flourMill, true);
+  assert.equal(ullamcoVale.upkeepBuildings.archersField, 2);
+  assert.equal(ullamcoVale.upkeepBuildings.geomancersRetreat, 1);
+  assert.equal(ullamcoVale.upkeepBuildings.chanceryOfEstates, 1);
+  assert.equal(ullamcoVale.upkeepBuildings.tradeOffice, 0);
   assert.equal(towns[0].settings.flourMill, false);
   assert.deepEqual(readGameTowns(undefined), []);
 });
@@ -62,11 +62,11 @@ test('reading in replaces only the buildings, and leaves the rest of a profile a
     ...DEFAULT_SETTINGS, isCapital: true, cityConsumption: 41000, resourceBoosters: { wood: true },
   });
   const p = withGameTowns({ ...own, active: null }, towns, new Set(['363|-3176', '360|-3178']));
-  const iryut = profileSettings(p, '363|-3176');
-  assert.equal(iryut.isCapital, true);
-  assert.equal(iryut.cityConsumption, 41000, 'Food Consumed per Hour is never read in');
-  assert.deepEqual(iryut.resourceBoosters, towns[1].settings.resourceBoosters);
-  assert.equal(p.towns['363|-3176'].name, 'Iryut');
+  const ullamcoVale = profileSettings(p, '363|-3176');
+  assert.equal(ullamcoVale.isCapital, true);
+  assert.equal(ullamcoVale.cityConsumption, 41000, 'Food Consumed per Hour is never read in');
+  assert.deepEqual(ullamcoVale.resourceBoosters, towns[1].settings.resourceBoosters);
+  assert.equal(p.towns['363|-3176'].name, 'Ullamco Vale');
   assert.deepEqual(profileSettings(p, '360|-3178').plots, { wood: 5, clay: 5, iron: 5, stone: 5, food: 5 },
     'a town without a profile gets one');
   assert.equal(profileSettings(p, '360|-3178').cityConsumption, DEFAULT_SETTINGS.cityConsumption);
@@ -76,7 +76,7 @@ test('reading in replaces only the buildings, and leaves the rest of a profile a
 
 test('a town left out keeps its profile, and stays left out until it is ticked again', () => {
   const towns = readGameTowns(DT);
-  const own = withEdit(withTown(fresh(), { x: 363, y: -3176, name: 'Iryut' }), {
+  const own = withEdit(withTown(fresh(), { x: 363, y: -3176, name: 'Ullamco Vale' }), {
     ...DEFAULT_SETTINGS, upkeepBuildings: { ...DEFAULT_SETTINGS.upkeepBuildings, tradeOffice: 3 },
   });
   const out = withGameTowns(own, towns, new Set(['360|-3178']));
@@ -89,7 +89,7 @@ test('a town left out keeps its profile, and stays left out until it is ticked a
 
 test('the list says what reading each town in would change', () => {
   const towns = readGameTowns(DT);
-  const p = withTown(fresh(), { x: 363, y: -3176, name: 'Iryut' });
+  const p = withTown(fresh(), { x: 363, y: -3176, name: 'Ullamco Vale' });
   const changes = importChanges(p, towns[1]);
   assert.ok(!changes.some((c) => c.startsWith('plots')), 'matching plots are not listed');
   assert.ok(changes.includes('Kiln 0 → 1'));
@@ -105,10 +105,10 @@ test('the list says what reading each town in would change', () => {
 
 test('the import list carries every hook createPanel reads back out of it', () => {
   const html = importListHtml([
-    { key: '363|-3176', label: 'Iryut <b> (363|-3176)', ticked: false, changes: ['Kiln 0 → 1'] },
-    { key: '360|-3178', label: 'Eruyt (360|-3178)', ticked: true, changes: null },
+    { key: '363|-3176', label: 'Ullamco Vale <b> (363|-3176)', ticked: false, changes: ['Kiln 0 → 1'] },
+    { key: '360|-3178', label: 'Loremhold (360|-3178)', ticked: true, changes: null },
   ]);
-  for (const hook of ['data-import="363|-3176"', 'sov-import-go', 'sov-import-cancel', 'Iryut &lt;b&gt;',
+  for (const hook of ['data-import="363|-3176"', 'sov-import-go', 'sov-import-cancel', 'Ullamco Vale &lt;b&gt;',
     'new profile']) {
     assert.ok(html.includes(hook), `markup is missing ${hook}`);
   }

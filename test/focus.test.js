@@ -88,19 +88,19 @@ test('the markup carries every hook the optimiser reads back out of it', () => {
 
 test("Several Towns' list carries every hook the pane reads back out of it", () => {
   const html = togetherTownsHtml([
-    { key: '1|2', label: 'Eruyt <b>', colour: '#6bf', ticked: true, goal: 'tax', floor: 25 },
+    { key: '1|2', label: 'Loremhold <b>', colour: '#6bf', ticked: true, goal: 'tax', floor: 25 },
     { key: '3|4', label: '3|4', colour: '#eb8', ticked: false, goal: 'military', floor: null, added: true },
-    { key: '5|6', label: 'Fyth', colour: '#e47ba0', ticked: false, goal: 'tax', floor: null },
+    { key: '5|6', label: 'Tempor Fen', colour: '#e47ba0', ticked: false, goal: 'tax', floor: null },
   ], { tax: 20, military: null });
   for (const hook of ['data-town="1|2"', 'data-together="ticked"', 'data-together="goal"',
     'data-together="floor"', 'data-together-default="tax"', 'data-together-default="military"',
-    'Eruyt &lt;b&gt;', 'value="25"', 'value="20"']) {
+    'Loremhold &lt;b&gt;', 'value="25"', 'value="20"']) {
     assert.ok(html.includes(hook), `markup is missing ${hook}`);
   }
   assert.equal((html.match(/<button[^>]*sov-together-drop/g) ?? []).length, 1, 'only an added tile can be taken off');
-  assert.match(html, /aria-label="Least troop production bonus for Eruyt[^>]*>\s*<span[^>]*>% troop production</);
+  assert.match(html, /aria-label="Least troop production bonus for Loremhold[^>]*>\s*<span[^>]*>% troop production</);
   assert.match(html, /aria-label="Least tax for 3\|4">\s*<span[^>]*>% tax</);
-  assert.match(html, /placeholder="20"[^>]*aria-label="Least troop production bonus for Fyth"/,
+  assert.match(html, /placeholder="20"[^>]*aria-label="Least troop production bonus for Tempor Fen"/,
     "a blank box shows its goal's figure for blank boxes");
   assert.match(html, /placeholder="—"[^>]*aria-label="Least tax for 3\|4"/);
   assert.equal((html.match(/ checked/g) ?? []).length, 1);
@@ -173,9 +173,9 @@ test('ratings that are not a 25-plot allocation fall back rather than mislead', 
 // Sovereignty is a town's, not a player's, so every fixture here has to say
 // which town: one on the centre tile, and its player and name on each claim it
 // holds.
-const HOME = 'Rivermeet';
-const NEXT_DOOR = 'Ashford';
-const PLAYER = 'Firebolty';
+const HOME = 'Labore Keep';
+const NEXT_DOOR = 'Dolore Mill';
+const PLAYER = 'Lord Placeholder';
 
 /** The centre tile as a town of yours, in the record shape the live game sends. */
 function withTown(payload, name = HOME, id = '1') {
@@ -410,26 +410,26 @@ test('claims in the live payload shape are matched to the town that holds them',
   payload.t = {
     '-3178|360': {
       t: {
-        TownName: 'Eruyt', TownId: 602050, X: '360', Y: '-3178', Player: 'Firebolty', Cap: 1,
+        TownName: 'Loremhold', TownId: 1001, X: '360', Y: '-3178', Player: 'Lord Placeholder', Cap: 1,
       },
       r: 100,
       rd: 'Yours',
       v: 17,
-      p: 444185,
+      p: 2001,
     },
   };
   const claim = (t, sl, ss, b) => ({
-    r: 100, rd: 'Yours', sl, ss, pn: 'Firebolty', t, a: 'YARR!', b, v: 4.5, p: 444185,
+    r: 100, rd: 'Yours', sl, ss, pn: 'Lord Placeholder', t, a: 'LOREM', b, v: 4.5, p: 2001,
   });
   payload.s = {
-    '-3179|359': claim('Eruyt', 3, 3, 'Fishery'),
-    '-3177|360': claim('Eruyt', 5, 4, 'Fishery'),
-    '-3180|361': claim('Yascaret', 5, 4, 'Fishery'),
-    '-3178|361': claim('Eruyt', 4, 3, 'Farmstead'),
+    '-3179|359': claim('Loremhold', 3, 3, 'Fishery'),
+    '-3177|360': claim('Loremhold', 5, 4, 'Fishery'),
+    '-3180|361': claim('Dolorbridge', 5, 4, 'Fishery'),
+    '-3178|361': claim('Loremhold', 4, 3, 'Farmstead'),
   };
 
   const held = run({ x: 360, y: -3178, preserveSovereignty: true }, settings, payload);
-  assert.equal(held.preserveTown, 'Eruyt');
+  assert.equal(held.preserveTown, 'Loremhold');
   assert.equal(held.kept.claims.length, 3);
   assert.equal(held.kept.unknownLevel, 0);
   assert.equal(held.kept.otherTown, 1);
@@ -437,7 +437,7 @@ test('claims in the live payload shape are matched to the town that holds them',
   assert.equal(held.neighbours.find((t) => t.dx === 0 && t.dy === 1).held, 5);
   const split = held.neighbours.find((t) => t.dx === 1 && t.dy === 0);
   assert.deepEqual([split.held, split.heldBuilding, split.heldStructure], [4, 3, 'farmstead']);
-  assert.ok(!held.neighbours.some((t) => t.dx === 1 && t.dy === -2), "Yascaret's claim is not Eruyt's");
+  assert.ok(!held.neighbours.some((t) => t.dx === 1 && t.dy === -2), "Dolorbridge's claim is not Loremhold's");
 
   const rework = run({ x: 360, y: -3178, preserveSovereignty: false }, settings, payload);
   assert.equal(rework.released, 3);
@@ -494,20 +494,20 @@ test("only the town's own player's claims are its own, whatever the relation", (
   const payload = payloadAround({ cx: 445, cy: -3241 });
   payload.t = {
     '-3241|445': {
-      t: { TownName: 'Yew', TownId: 320471, X: '445', Y: '-3241', Player: 'Wartow' },
+      t: { TownName: 'Amet Hollow', TownId: 1003, X: '445', Y: '-3241', Player: 'Baron Elit' },
     },
   };
-  const claim = (pn, sl) => ({ sl, ss: 0, pn, t: 'Yew', a: 'SkB', b: 'Unknown' });
+  const claim = (pn, sl) => ({ sl, ss: 0, pn, t: 'Amet Hollow', a: 'IPSM', b: 'Unknown' });
   payload.s = {
-    '-3242|444': claim('Wartow', 5),
-    '-3240|445': claim('Wartow', 4),
-    '-3241|446': claim('Froed', 5),
+    '-3242|444': claim('Baron Elit', 5),
+    '-3240|445': claim('Baron Elit', 4),
+    '-3241|446': claim('Old Incididunt', 5),
   };
 
   const held = run({ x: 445, y: -3241, preserveSovereignty: true }, settings, payload);
-  assert.equal(held.preserveTown, 'Yew');
+  assert.equal(held.preserveTown, 'Amet Hollow');
   assert.equal(held.kept.claims.length, 2);
-  assert.ok(!held.neighbours.some((t) => t.dx === 1 && t.dy === 0), "Froed's Yew is not Wartow's");
+  assert.ok(!held.neighbours.some((t) => t.dx === 1 && t.dy === 0), "Old Incididunt's Amet Hollow is not Baron Elit's");
 });
 
 // The live shape of an alliance member's town, ringed by its own claims and one
@@ -517,28 +517,28 @@ test("another player's town keeps its own claims, and only those", () => {
   payload.t = {
     '-2678|632': {
       t: {
-        TownName: '01. Tree Fort', TownId: 602006, X: '632', Y: '-2678', Player: 'Grob Gob Glob Grod',
+        TownName: '01. Magna Keep', TownId: 1002, X: '632', Y: '-2678', Player: 'Lady Sitamet',
       },
       r: 100,
       rd: 'Alliance',
     },
   };
   const claim = (t, sl) => ({
-    r: 100, rd: 'Alliance', sl, ss: 0, pn: 'Grob Gob Glob Grod', t, a: 'YARR!', b: 'Unknown',
+    r: 100, rd: 'Alliance', sl, ss: 0, pn: 'Lady Sitamet', t, a: 'LOREM', b: 'Unknown',
   });
   payload.s = {
-    '-2679|631': claim('01. Tree Fort', 4),
-    '-2678|631': claim('01. Tree Fort', 3),
-    '-2677|630': claim('03. Fire Kingdom', 1),
+    '-2679|631': claim('01. Magna Keep', 4),
+    '-2678|631': claim('01. Magna Keep', 3),
+    '-2677|630': claim('03. Aliqua Spire', 1),
   };
 
   const held = run({ x: 632, y: -2678, preserveSovereignty: true }, settings, payload);
-  assert.equal(held.preserveTown, '01. Tree Fort');
+  assert.equal(held.preserveTown, '01. Magna Keep');
   assert.equal(held.kept.claims.length, 2);
   assert.equal(held.kept.otherTown, 0, 'none of them are yours');
   assert.equal(held.neighbours.find((t) => t.dx === -1 && t.dy === -1).held, 4);
   assert.equal(held.neighbours.find((t) => t.dx === -1 && t.dy === 0).held, 3);
-  assert.ok(!held.neighbours.some((t) => t.dx === -2 && t.dy === 1), "Fire Kingdom's claim is not Tree Fort's");
+  assert.ok(!held.neighbours.some((t) => t.dx === -2 && t.dy === 1), "Aliqua Spire's claim is not Magna Keep's");
 
   const rework = run({ x: 632, y: -2678, preserveSovereignty: false }, settings, payload);
   assert.equal(rework.released, 2);
@@ -574,22 +574,22 @@ test('the picker lists your own towns, named, and no one else’s', () => {
     data: tiles([-3178, 360], [-3000, 100], [-3100, 200], [-3200, 400]),
     s: {},
     t: {
-      [tileKey(-3178, 360)]: townAt('Rivermeet', 360, -3178, 'Yours'),
-      [tileKey(-3000, 100)]: townAt('Ashford', 100, -3000, 'Yours'),
+      [tileKey(-3178, 360)]: townAt('Labore Keep', 360, -3178, 'Yours'),
+      [tileKey(-3000, 100)]: townAt('Dolore Mill', 100, -3000, 'Yours'),
       [tileKey(-3100, 200)]: townAt('Fort Grey', 200, -3100, 'Alliance'),
       [tileKey(-3200, 400)]: townAt('Redhold', 400, -3200),
     },
   };
   assert.deepEqual(ownTowns(payload), [
-    { x: 100, y: -3000, name: 'Ashford', label: 'Ashford (100|-3000)' },
-    { x: 360, y: -3178, name: 'Rivermeet', label: 'Rivermeet (360|-3178)' },
+    { x: 100, y: -3000, name: 'Dolore Mill', label: 'Dolore Mill (100|-3000)' },
+    { x: 360, y: -3178, name: 'Labore Keep', label: 'Labore Keep (360|-3178)' },
   ], 'sorted by name, and only the ones that are yours');
 });
 
 // The `t` block is keyed off claiming towns rather than the viewport, so the
 // same town can arrive under more than one key.
 test('a town listed twice is offered once', () => {
-  const town = townAt('Rivermeet', 360, -3178, 'Yours');
+  const town = townAt('Labore Keep', 360, -3178, 'Yours');
   const payload = {
     data: tiles([-3178, 360]), s: {}, t: { 'a|b': town, [tileKey(-3178, 360)]: town },
   };
@@ -607,7 +607,7 @@ test('a town with no record is offered by position', () => {
 // ground is off screen. Offering one leads straight to the optimiser refusing
 // the centre it was just handed.
 test('a town the payload has no tile for is not offered', () => {
-  const t = { [tileKey(-3178, 360)]: townAt('Rivermeet', 360, -3178, 'Yours') };
+  const t = { [tileKey(-3178, 360)]: townAt('Labore Keep', 360, -3178, 'Yours') };
   assert.deepEqual(ownTowns({ data: {}, s: {}, t }), []);
   assert.equal(ownTowns({ data: tiles([-3178, 360]), s: {}, t }).length, 1);
 });
@@ -620,19 +620,19 @@ test('no payload and no towns are both an empty list, not a throw', () => {
 // Which property carries the record is undocumented, so it is found by its keys.
 test('a town record is read for its name and position, whatever carries it', () => {
   const rec = {
-    TownName: 'Eruyt', TownId: 602050, X: '360', Y: '-3178', Population: '6720', Cap: 1,
+    TownName: 'Loremhold', TownId: 1001, X: '360', Y: '-3178', Population: '6720', Cap: 1,
   };
   const payload = {
     data: tiles([-3178, 360]), s: {}, t: { [tileKey(-3178, 360)]: { t: rec, rd: 'Yours', v: 9 } },
   };
   assert.deepEqual(ownTowns(payload), [
-    { x: 360, y: -3178, name: 'Eruyt', label: 'Eruyt (360|-3178)' },
+    { x: 360, y: -3178, name: 'Loremhold', label: 'Loremhold (360|-3178)' },
   ]);
 
   assert.equal(townRecord({ t: rec }), rec, 'a nested record was not found');
   assert.equal(townRecord(rec), rec, 'a bare record was not found');
   assert.equal(townRecord({ rd: 'Yours', v: 9 }), null);
-  assert.equal(townRecord({ t: { TownName: 'Eruyt', X: '', Y: '' } }), null,
+  assert.equal(townRecord({ t: { TownName: 'Loremhold', X: '', Y: '' } }), null,
     'a record without a position is not a position');
 });
 

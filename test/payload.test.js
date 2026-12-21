@@ -21,7 +21,7 @@ const EMPTY = indexPayload({ data: {}, t: {}, s: {} });
 
 /** One town of the given relation, at absolute x|y, as extractTowns reports it. */
 const townsAt = (rd, x, y) => extractTowns({
-  t: { [tileKey(y, x)]: { t: { TownName: 'Rivermeet', X: String(x), Y: String(y) }, rd } },
+  t: { [tileKey(y, x)]: { t: { TownName: 'Labore Keep', X: String(x), Y: String(y) }, rd } },
 });
 
 // --- claimability -----------------------------------------------------------

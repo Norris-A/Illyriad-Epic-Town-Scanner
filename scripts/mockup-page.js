@@ -78,13 +78,13 @@ function town(name, player, x, y, rd, claimed = []) {
   }
 }
 
-town('Highmoor', 'Firebolty', CX - 5, CY - 4, 'Yours',
+town('Loremhold', 'Lord Placeholder', CX - 5, CY - 4, 'Yours',
   [[1, 0, 3], [-1, 0, 3], [0, 1, 2], [1, 1, 2], [0, -1, 3], [-1, -1, 1]]);
-town('Ravensgate', 'Firebolty', CX + 8, CY + 3, 'Yours', [[0, 1, 2], [1, 0, 2], [-1, 0, 1]]);
-town('Emberhold', 'Kestrel', CX + 2, CY + 9, 'Alliance', [[1, 0, 2], [0, -1, 1]]);
+town('Ipsum Vale', 'Lord Placeholder', CX + 8, CY + 3, 'Yours', [[0, 1, 2], [1, 0, 2], [-1, 0, 1]]);
+town('Dolorbridge', 'Lady Sitamet', CX + 2, CY + 9, 'Alliance', [[1, 0, 2], [0, -1, 1]]);
 // Just off screen, so they rule out sites without filling the picture.
-town('Thornwick', 'Aldric', CX - 14, CY + 12, undefined);
-town('Saltmarsh', 'Brannoc', CX + 15, CY - 11, undefined);
+town('Amet Hollow', 'Baron Elit', CX - 14, CY + 12, undefined);
+town('Tempor Fen', 'Old Incididunt', CX + 15, CY - 11, undefined);
 
 const payload = { x: CX, y: CY, zoom: ZOOM, data, s: claims, t: towns };
 const settings = { ...DEFAULT_SETTINGS, milsovStructure: 'trainingGround' };
@@ -136,7 +136,7 @@ window.mockups = {
     const picker = $('.sov-town-pick');
     // The picker fills itself as it is reached for.
     picker.dispatchEvent(new Event('focus'));
-    picker.value = [...picker.options].find((o) => o.textContent.startsWith('Highmoor')).value;
+    picker.value = [...picker.options].find((o) => o.textContent.startsWith('Loremhold')).value;
     picker.dispatchEvent(new Event('change', { bubbles: true }));
     const preserve = $('[data-focus="preserveSovereignty"]');
     if (!preserve.checked) preserve.click();

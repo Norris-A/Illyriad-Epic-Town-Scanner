@@ -229,10 +229,10 @@ test('a town that brings food in needs less of the ground', () => {
 
 test('the result compares each town alone, on the nearest split and together', () => {
   const r = together(payloadOf(aPoor));
-  const html = togetherResultHtml(r, [{ label: 'Eruyt <b>', colour: '#6bf' }, { label: 'Iryut', colour: '#eb8' }]);
+  const html = togetherResultHtml(r, [{ label: 'Loremhold <b>', colour: '#6bf' }, { label: 'Ullamco Vale', colour: '#eb8' }]);
   assert.match(html, /2 towns/);
   assert.match(html, new RegExp(`${r.contested.length} shared tiles`));
-  assert.ok(html.includes('Eruyt &lt;b&gt;'));
+  assert.ok(html.includes('Loremhold &lt;b&gt;'));
   assert.equal((html.match(/<tr><td>/g) ?? []).length, 2, 'a row per town');
   assert.ok(html.includes('data-i="0"') && html.includes('data-i="1"'), 'a fold per town');
   assert.match(html, new RegExp(`<td class="sov-ok"><span[^>]*>${r.towns[0].score.tax}%</span>`),
@@ -247,7 +247,7 @@ test('a town is coloured only when the figure it shows changes', () => {
       town(s(65, { taxExact: 65.1, milsovBonus: 5 }), s(65, { taxExact: 65.6, milsovBonus: 10 })),
       town(s(55), s(47)),
     ],
-  }, [{ label: 'Eruyt', colour: '#6bf' }, { label: 'Iryut', colour: '#eb8' }]);
+  }, [{ label: 'Loremhold', colour: '#6bf' }, { label: 'Ullamco Vale', colour: '#eb8' }]);
   assert.match(html, /<td><span[^>]*>65%<\/span><\/td><\/tr>/, 'the same 65% is not marked down');
   assert.match(html, /<td class="sov-ok"><span[^>]*>55%/);
 });

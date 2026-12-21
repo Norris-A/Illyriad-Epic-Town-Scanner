@@ -5,7 +5,7 @@
 export const CHANGELOG = [
   {
     version: '3.0.0',
-    date: null,
+    date: '2026-12-21',
     changes: [
       'Each of your towns can have its own City Configuration. Pick a town on screen from Configuring at the top of City Configuration, and Optimal Sovereignty plans that town on its own plots, buildings and bonuses. The settings you have now become Site Search’s, and the link under Scan opens them. Number of Cities and the Site Filters are shared.',
       'Read Towns from the Game, in City Configuration, fills every town’s profile from what the game already has loaded: settle plots, booster buildings, the Flourmill and City Buildings. Untick a town you’ve set up for later and it stays as it is, next time too. Nothing else in a profile changes, and Number of Cities is counted for you.',

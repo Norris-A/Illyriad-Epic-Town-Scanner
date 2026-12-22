@@ -54,6 +54,8 @@ const BANNER = `// ==UserScript==
 // @version      ${VERSION}
 // @description  ${PKG_DESCRIPTION}
 // @author       Norris A. (Firebolty)
+// @copyright    2026, Norris A. (https://github.com/Norris-A)
+// @license      PolyForm Strict 1.0.0; https://polyformproject.org/licenses/strict/1.0.0
 // @icon         ${ICON}
 ${UPDATE_LINES}// @supportURL   https://github.com/Norris-A/Illyriad-Epic-Town-Scanner/issues
 // @match        https://elgea.illyriad.co.uk/*

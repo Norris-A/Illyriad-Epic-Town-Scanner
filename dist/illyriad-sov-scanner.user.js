@@ -1,9 +1,11 @@
 // ==UserScript==
 // @name         Illyriad Sovereignty Site Scanner
 // @namespace    https://github.com/Norris-A
-// @version      3.0.0
+// @version      3.0.1
 // @description  Finds the best places on the World Map to build a sovereignty city, and plans which tiles to claim around them.
 // @author       Norris A. (Firebolty)
+// @copyright    2026, Norris A. (https://github.com/Norris-A)
+// @license      PolyForm Strict 1.0.0; https://polyformproject.org/licenses/strict/1.0.0
 // @icon         data:image/svg+xml;base64,PHN2ZyBjbGFzcz0ic292LWFwcC1pY29uIiB2aWV3Qm94PSIwIDAgNjQgNjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJTb3ZlcmVpZ250eSBTaXRlIFNjYW5uZXIiPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0ic292LWFwcC1pY29uLXRpbGUiIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj48c3RvcCBjbGFzcz0ic292LWFwcC1pY29uLXRpbGUtdG9wIiBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMyYjcyYmQiLz48c3RvcCBjbGFzcz0ic292LWFwcC1pY29uLXRpbGUtYm90dG9tIiBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMxNjNmNzAiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0ic292LWFwcC1pY29uLWdvbGQiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4MT0iMTQiIHkxPSIxNiIgeDI9IjUwIiB5Mj0iNTEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI2ZmZjRjMiIvPjxzdG9wIG9mZnNldD0iLjMiIHN0b3AtY29sb3I9IiNmNGM5NGEiLz48c3RvcCBvZmZzZXQ9Ii41MiIgc3RvcC1jb2xvcj0iI2M5OGExNCIvPjxzdG9wIG9mZnNldD0iLjciIHN0b3AtY29sb3I9IiNmN2Q4NzMiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNiNTc3MGYiLz48L2xpbmVhckdyYWRpZW50PjxtYXNrIGlkPSJzb3YtYXBwLWljb24tY3Jvd24iPjxwYXRoIGQ9Ik0xNiA0MSBMMTQgMjMgTDI0IDMwLjUgTDMyIDE3IEw0MCAzMC41IEw1MCAyMyBMNDggNDEgWiIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48cmVjdCB4PSIxNiIgeT0iNDQuNSIgd2lkdGg9IjMyIiBoZWlnaHQ9IjUuNSIgcng9IjIuNzUiIGZpbGw9IiNmZmYiLz48L21hc2s+PC9kZWZzPjxyZWN0IHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgcng9IjE1IiBmaWxsPSJ1cmwoI3Nvdi1hcHAtaWNvbi10aWxlKSIvPjxyZWN0IGNsYXNzPSJzb3YtYXBwLWljb24tcmltIiB4PSI0LjIiIHk9IjQuMiIgd2lkdGg9IjU1LjYiIGhlaWdodD0iNTUuNiIgcng9IjEwLjgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Q5YjI0ZSIgc3Ryb2tlLXdpZHRoPSIyLjQiLz48ZyBjbGFzcz0ic292LWFwcC1pY29uLWVkZ2UiIGZpbGw9Im5vbmUiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xNiA0MSBMMTQgMjMgTDI0IDMwLjUgTDMyIDE3IEw0MCAzMC41IEw1MCAyMyBMNDggNDEgWiIgc3Ryb2tlLXdpZHRoPSI4Ii8+PHJlY3QgeD0iMTYiIHk9IjQ0LjUiIHdpZHRoPSIzMiIgaGVpZ2h0PSI1LjUiIHJ4PSIyLjc1IiBzdHJva2Utd2lkdGg9IjQiLz48L2c+PGcgbWFzaz0idXJsKCNzb3YtYXBwLWljb24tY3Jvd24pIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwIDEuNSkiIG9wYWNpdHk9Ii40Ij48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiLz48L2c+PGcgbWFzaz0idXJsKCNzb3YtYXBwLWljb24tY3Jvd24pIj48cmVjdCB4PSI4IiB5PSIxMiIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQyIiBmaWxsPSJ1cmwoI3Nvdi1hcHAtaWNvbi1nb2xkKSIvPjxnIHRyYW5zZm9ybT0icm90YXRlKDI1IDMyIDM0KSI+PGcgY2xhc3M9InNvdi1hcHAtaWNvbi1nbGludCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTQ2IDApIj48cmVjdCB4PSIyNCIgd2lkdGg9IjYiIGhlaWdodD0iNzAiIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iLjYiLz48cmVjdCB4PSIzMyIgd2lkdGg9IjIuNSIgaGVpZ2h0PSI3MCIgZmlsbD0iI2ZmZiIgZmlsbC1vcGFjaXR5PSIuNDUiLz48L2c+PC9nPjwvZz48L3N2Zz4=
 // @downloadURL  https://raw.githubusercontent.com/Norris-A/Illyriad-Epic-Town-Scanner/main/dist/illyriad-sov-scanner.user.js
 // @updateURL    https://raw.githubusercontent.com/Norris-A/Illyriad-Epic-Town-Scanner/main/dist/illyriad-sov-scanner.user.js
@@ -814,6 +816,69 @@
     },
     { key: "tradeOffice", group: "Trade", name: "Trade Office", consumes: { wood: 2800, clay: 690, stone: 1580 } }
   ];
+  var BUILDING_POPULATION = Object.fromEntries([
+    [2e3, ["Trade Office"]],
+    [1796, ["Archers' Field", "Cavalry Parade Ground", "Infantry Quarters", "Spearmens' Billets"]],
+    [1510, ["Merchant's Guild"]],
+    [1497, [
+      "Carpentry",
+      "Foundry",
+      "Kiln",
+      "Stonemason",
+      "Blacksmith",
+      "Book Binder",
+      "Fletcher",
+      "Forge",
+      "Saddlemaker",
+      "Siege Workshop",
+      "Spearmaker",
+      "Tannery",
+      "Bowyer",
+      "Chain Armourer",
+      "Horse Trainer",
+      "Leather Armourer",
+      "Plate Armourer",
+      "Spearsmith",
+      "Swordsmith",
+      "Herbalist's Guild",
+      "Miner's Guild",
+      "Skinner's Guild",
+      "Common Ground",
+      "Consulate",
+      "Mage Tower",
+      "Paddock",
+      "Tavern"
+    ]],
+    [898, [
+      "Assassins' Abode",
+      "Foreign Office",
+      "Saboteurs' Sanctuary",
+      "Scouts' Lookout",
+      "Spies' Hideout",
+      "Thieves' Den",
+      "Geomancers' Retreat",
+      "Runemasters' Grounding"
+    ]],
+    [449, ["Chancery of Estates"]],
+    [370, ["Warehouse"]],
+    [328, ["Architects' Office"]],
+    [40, ["Brewery", "Arctic Warfare College", "Desert Warfare College", "Jungle Warfare College"]],
+    [37, [
+      "Barracks",
+      "Library",
+      "Marketplace",
+      "Storehouse",
+      "Vault",
+      "Lumberjack",
+      "Clay Pit",
+      "Iron Mine",
+      "Quarry",
+      "Farmyard"
+    ]],
+    [16, ["Flourmill"]],
+    [4, ["Cottage"]],
+    [0, ["Wall"]]
+  ].flatMap(([population, names]) => names.map((name) => [name, population])));
   var BASIC_YIELD_L20 = 2538;
   var PRESTIGE_PRODUCTION_BONUS = 20;
   var PRESTIGE_KEYS = [...BASIC_RESOURCES, "food", "research"];
@@ -1118,23 +1183,33 @@
   // src/changelog.js
   var CHANGELOG = [
     {
+      version: "3.0.1",
+      date: "2026-12-23",
+      changes: [
+        "Fixed towns being planned on Site Search\u2019s buildings instead of their own. Set a town up in 3.0.0? Press Reset to Game Values.",
+        "Food Consumed per Hour is worked out from a town\u2019s buildings. Expecting something different? Type your own.",
+        "City Configuration highlights the bonuses it can\u2019t read from the game, so you know which ones to check."
+      ]
+    },
+    {
       version: "3.0.0",
       date: "2026-12-21",
       changes: [
-        "Each of your towns can have its own City Configuration. Pick a town on screen from Configuring at the top of City Configuration, and Optimal Sovereignty plans that town on its own plots, buildings and bonuses. The settings you have now become Site Search\u2019s, and the link under Scan opens them. Number of Cities and the Site Filters are shared.",
-        "Read Towns from the Game, in City Configuration, fills every town\u2019s profile from what the game already has loaded: settle plots, booster buildings, the Flourmill and City Buildings. Untick a town you\u2019ve set up for later and it stays as it is, next time too. Nothing else in a profile changes, and Number of Cities is counted for you.",
-        "Towns close enough to share ground can be planned together. Switch Optimal Sovereignty to Several Towns, tick your towns and Plan Together: shared tiles go where they do the towns most good, first to any town short of its minimum and then to the weakest, and each town\u2019s plan is drawn on the map in its own colour. Each town goes for Most Tax or Most Military, and can keep a minimum of the other first: a troop production bonus for a tax town, a tax for a military one.",
-        "Production has a Brought in per hour column for what reaches a city by trade or from your other towns, and Keep per hour has a Gold row. Plans count both.",
+        "Each of your towns can have its own City Configuration. Pick one from Configuring, and Optimal Sovereignty plans it on its own plots, buildings and bonuses.",
+        "Don\u2019t fancy typing it all in? Read Towns from the Game fills in every town\u2019s plots and buildings for you. Untick any you\u2019d rather leave alone.",
+        "Got towns close together? Switch Optimal Sovereignty to Several Towns and plan them as a group: shared tiles go where they do the most good, and each town\u2019s plan gets its own colour on the map.",
+        "In Several Towns, each town goes for Most Tax or Most Military, and can keep a minimum of the other.",
+        "Bringing goods in from elsewhere? Production has a Brought in per hour column, and Keep per hour has a Gold row. Plans count both.",
         "Nature\u2019s Bounty cast from another of your towns? Pick it under Cast From, and the plan counts that town\u2019s Geomancers\u2019 Retreats.",
-        "Open the game\u2019s Taxation, Resources or Castle page and City Configuration notes the town\u2019s population now, under Food Consumed per Hour, when the two differ. The field stays as you set it: a plan is for the city once it has grown.",
-        "The tax slider runs the whole 0\u2013100% on every plan. Green is where your city pays its way; drag into the red and the plan says what runs short each hour, like the gold you\u2019d send in to keep a low tax going.",
-        "Optimal Sovereignty no longer asks for a Starting Tax. It opens at the tile\u2019s highest tax, like Site Search does, and you drag from there.",
-        "Site Search no longer offers tiles with no food, such as ice fields, bare desert and volcanic ground. The game won\u2019t let you settle there.",
+        "Open the game\u2019s Taxation, Resources or Castle page and City Configuration notes the town\u2019s population now, next to the figure you\u2019re planning for.",
+        "The tax slider runs the whole 0\u2013100%. Green is where your city pays its way; drag into the red to see what runs short each hour.",
+        "No more Starting Tax to fill in. Optimal Sovereignty opens at the tile\u2019s highest tax, and you drag from there.",
+        "Site Search no longer offers tiles with no food, like ice fields and volcanic ground. The game won\u2019t let you settle there.",
         "Plans open and re-plan far faster in Firefox.",
-        "A new look, and a choice of two: Ink, a blue-black panel with clearer contrast, or Parchment, cream and wood to match the game. Pick one under Theme in the gear menu.",
-        "The panel works from the keyboard: Tab reaches the results and the claim grid, the arrow keys move through them, Enter or Space opens a site or crosses out a tile, and Escape closes a site.",
+        "A new look, and a choice of two: Ink, dark with clearer contrast, or Parchment, cream and wood to match the game. Pick one under Theme in the gear menu.",
+        "Rather use the keyboard? Tab, the arrow keys, Enter and Escape get you around the results and the claim grid.",
         "Shorter, plainer wording throughout the panel, with the detail in the hover text.",
-        "Military Structure is chosen by the units it trains faster, with the building named beneath, and a plan\u2019s military bonus names them: a Training Ground gives spear unit production."
+        "Pick a Military Structure by the units it trains faster, with no need to remember which building does what."
       ]
     },
     {
@@ -2492,6 +2567,7 @@
     }
   ];
   var TOWN_KEYS = SETTINGS_FIELDS.filter((f) => !f.menu && !f.account && f.group !== "Site Filters").map((f) => f.key);
+  var TOWN_BONUSES = ["naturesBounty", "allembine", "overflowingInsight"];
   function scanSettingsDiffer(a, b) {
     return SETTINGS_FIELDS.some((f) => !f.menu && JSON.stringify(a[f.key]) !== JSON.stringify(b[f.key]));
   }
@@ -2503,6 +2579,9 @@
   function townPart(settings) {
     return Object.fromEntries(TOWN_KEYS.map((k) => [k, settings[k]]));
   }
+  function townAt(profiles, key) {
+    return profiles.towns?.[key] ?? (key && profiles.draft?.key === key ? profiles.draft.town : void 0);
+  }
   function casterRetreats(profiles, key) {
     const town = key ? profiles.towns?.[key] : null;
     if (!town) return null;
@@ -2512,34 +2591,36 @@
     );
   }
   function profileSettings(profiles, key = profiles.active) {
-    const town = key ? profiles.towns?.[key] : null;
+    const town = townAt(profiles, key);
     const s = town ? { ...profiles.settings, ...town.settings } : profiles.settings;
     const retreats = casterRetreats(profiles, s.natureFrom);
     return retreats === null ? s : { ...s, geomancerRetreats: retreats };
   }
+  function withSaved(profiles, key, town) {
+    return { ...profiles, towns: { ...profiles.towns, [key]: town }, draft: null };
+  }
   function withEdit(profiles, settings) {
     const key = profiles.active;
-    const town = key ? profiles.towns?.[key] : null;
+    const town = townAt(profiles, key);
     if (!town) return { ...profiles, settings };
     const shared = Object.fromEntries(
       Object.entries(settings).filter(([k]) => !TOWN_KEYS.includes(k))
     );
-    return {
-      ...profiles,
-      settings: { ...profiles.settings, ...shared },
-      towns: { ...profiles.towns, [key]: { ...town, settings: townPart(settings) } }
-    };
+    const next = { ...profiles, settings: { ...profiles.settings, ...shared } };
+    const changed = TOWN_KEYS.filter((k) => JSON.stringify(settings[k]) !== JSON.stringify(town.settings[k]));
+    if (!changed.length) return next;
+    if (changed.includes("isCapital") && settings.isCapital) {
+      next.towns = Object.fromEntries(Object.entries(profiles.towns ?? {}).map(([k, t]) => [k, { ...t, settings: { ...t.settings, isCapital: false } }]));
+    }
+    return withSaved(next, key, {
+      ...town,
+      settings: townPart(settings),
+      ...town.toCheck && { toCheck: town.toCheck.filter((k) => !changed.includes(k)) }
+    });
   }
-  function withTown(profiles, { x, y, name }) {
-    const key = profileKey(x, y);
-    return {
-      ...profiles,
-      towns: {
-        ...profiles.towns,
-        [key]: profiles.towns?.[key] ?? { name: name ?? "", settings: townPart(profiles.settings) }
-      },
-      active: key
-    };
+  function withChecked(profiles) {
+    const key = profiles.active;
+    return withSaved(profiles, key, { ...townAt(profiles, key), toCheck: [] });
   }
   function withoutTown(profiles, key) {
     const towns = { ...profiles.towns };
@@ -2547,7 +2628,7 @@
     return { ...profiles, towns, active: profiles.active === key ? null : profiles.active };
   }
   function profileLabel(profiles, key) {
-    const town = key ? profiles.towns?.[key] : null;
+    const town = townAt(profiles, key);
     if (!town) return "Site Search";
     return town.name ? `${town.name} (${key})` : key;
   }
@@ -2566,16 +2647,20 @@
     return Object.values(towns ?? {}).filter((t) => t?.name).map((t) => {
       const [x, y] = [Number(t.x), Number(t.y)];
       const plots = Object.fromEntries(PLOT_KEYS.map((p) => [p, 0]));
-      for (const name of buildingNames(t.plots?.resource)) {
+      const onPlots = buildingNames(t.plots?.resource);
+      for (const name of onPlots) {
         if (PLOT_BUILDINGS[name]) plots[PLOT_BUILDINGS[name]]++;
       }
       const built = buildingNames(t.plots?.internal);
       const copies = (name) => built.filter((n) => n === name).length;
+      const all = [...onPlots, ...built];
       return {
         key: profileKey(x, y),
         x,
         y,
         name: t.name,
+        population: all.reduce((sum, n) => sum + (BUILDING_POPULATION[n] ?? 0), 0),
+        uncounted: all.filter((n) => !(n in BUILDING_POPULATION)),
         settings: {
           plots,
           resourceBoosters: Object.fromEntries(
@@ -2627,6 +2712,13 @@
     const m = POPULATION.exec(text ?? "");
     return m ? Number(m[1].replaceAll(",", "")) : null;
   }
+  function newProfile(town) {
+    return {
+      name: town.name,
+      settings: { ...townPart(DEFAULT_SETTINGS), cityConsumption: town.population, ...town.settings },
+      toCheck: TOWN_BONUSES
+    };
+  }
   function withGameTowns(profiles, towns, picked) {
     const next = { ...profiles.towns };
     for (const t of towns) {
@@ -2635,10 +2727,14 @@
         if (had) next[t.key] = { ...had, skipImport: true };
         continue;
       }
-      const settings = had?.settings ?? townPart(profiles.settings);
-      next[t.key] = { name: t.name, settings: { ...settings, ...t.settings } };
+      next[t.key] = had ? { ...had, name: t.name, settings: { ...had.settings, ...t.settings }, skipImport: false } : newProfile(t);
     }
     return { ...profiles, settings: { ...profiles.settings, cityCount: towns.length }, towns: next };
+  }
+  function withProfileAt(profiles, towns, key) {
+    if (profiles.towns?.[key]) return { ...profiles, active: key };
+    const town = towns.find((t) => t.key === key);
+    return town ? { ...profiles, active: key, draft: { key, town: newProfile(town) } } : { ...profiles, active: null };
   }
 
   // src/map-view.js
@@ -2850,6 +2946,11 @@
 .sov-gated{opacity:.4}
 .sov-profile-bar{display:flex;align-items:center;gap:8px}
 .sov-profile-bar>.sov-f{flex:1}
+.sov-to-check{display:flex;align-items:center;gap:8px;margin:4px 0;padding:6px 9px;border-radius:6px;
+  background:var(--warn-soft);color:var(--warn-text);font-size:12px}
+.sov-to-check[hidden]{display:none}
+.sov-to-check>span{flex:1}
+.sov-unchecked{background:var(--warn-soft);box-shadow:-3px 0 0 var(--warn-text)}
 .sov-import-open{margin:2px 0 4px}
 .sov-import{margin:0 0 6px;padding:6px 9px;background:var(--card);border:1px solid var(--line);
   border-radius:6px}
@@ -3715,6 +3816,8 @@
       <button type="button" class="sov-profile-remove sec" hidden>Remove</button>
     </div>
     <p class="sov-hint sov-profile-hint"></p>
+    <div class="sov-to-check" hidden><span></span>
+      <button type="button" class="sov-checked sec">Looks Right</button></div>
     <button type="button" class="sov-import-open sec"
       title="Fill your towns\u2019 profiles from what the game has loaded: settle plots, booster buildings, the Flourmill and City Buildings. Nothing else changes.">Read Towns from the Game</button>
     <div class="sov-import" hidden></div>
@@ -3736,20 +3839,32 @@
     <div class="sov-toolbar"><button type="button" class="sov-import-go">Import Ticked Towns</button>
       <button type="button" class="sov-import-cancel sec">Cancel</button></div>`;
   }
-  function profileOptionsHtml(profiles, onScreen2 = []) {
+  function profileOptionsHtml(profiles, gameTowns2 = []) {
     const option = (value, label) => optionHtml(value, label, value === (profiles.active ?? ""));
     const saved = Object.keys(profiles.towns ?? {}).map((key) => [key, profileLabel(profiles, key)]).sort((a, b) => a[1].localeCompare(b[1]));
-    const unsaved2 = onScreen2.filter((t) => !profiles.towns?.[profileKey(t.x, t.y)]);
+    const unsaved2 = gameTowns2.filter((t) => !profiles.towns?.[t.key]);
     return [
       option("", profileLabel(profiles, null)),
       saved.length ? `<optgroup label="Your towns">${saved.map(([key, label]) => option(key, label)).join("")}</optgroup>` : "",
-      unsaved2.length ? `<optgroup label="Add a town on screen">${unsaved2.map((t) => option(`add:${profileKey(t.x, t.y)}`, t.label)).join("")}</optgroup>` : ""
+      unsaved2.length ? `<optgroup label="As the game has them">${unsaved2.map((t) => option(t.key, `${t.name} (${t.key})`)).join("")}</optgroup>` : ""
     ].join("");
   }
   function profileHintText(profiles) {
-    return profiles.towns?.[profiles.active] ? "This town\u2019s own settings. Number of Cities and the Site Filters are shared." : "Used by Site Search, and by Optimal Sovereignty for any tile without a profile of its own. Pick a town above to give it one.";
+    if (profiles.towns?.[profiles.active]) {
+      return "This town\u2019s own settings. Number of Cities and the Site Filters are shared.";
+    }
+    return townAt(profiles, profiles.active) ? "Read from the game as the town is now. Nothing is saved for it until you change something here." : "Used by Site Search, and by Optimal Sovereignty for any tile that is not one of your towns. Pick a town above to configure it.";
   }
-  var POPULATION_NOTE = '<p class="sov-hint sov-pop-note" hidden title="The population now, from the game\u2019s Taxation, Resources or Castle page. Plans are for the grown city, so Food Consumed per Hour stays as you set it."></p>';
+  function toCheckText(town) {
+    const names = (town?.toCheck ?? []).map((key) => SETTINGS_FIELDS.find((f) => f.key === key).label.replace(/ \(.*/, ""));
+    return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join("");
+  }
+  function calculatedFoodText(town, consumption) {
+    if (!town) return "";
+    const left = [...new Set(town.uncounted)].map((name) => `${town.uncounted.filter((n) => n === name).length} ${name}`);
+    return `Calculated population with current buildings at level 20${town.population === consumption ? "" : `: ${count(town.population)}`}.${left.length ? ` Slots not counted: ${left.join(", ")}.` : ""}`;
+  }
+  var POPULATION_NOTE = '<p class="sov-hint sov-calc-note"></p><p class="sov-hint sov-pop-note" hidden title="The population now, from the game\u2019s Taxation, Resources or Castle page. Plans are for the grown city, so Food Consumed per Hour stays as you set it."></p>';
   function settingsFormHtml(settings) {
     const groups = [];
     for (const f of SETTINGS_FIELDS) {
@@ -4757,7 +4872,7 @@
         }
         return;
       }
-      status.textContent = `Planned on the ${read.label} profile.`;
+      status.textContent = `Planned on the ${read.label} profile.${read.toCheck ? ` Check its ${read.toCheck} in City Configuration.` : ""}`;
       out.innerHTML = focusResultHtml(result);
       mountResult(
         out.querySelector(".sov-plan-block"),
@@ -4826,6 +4941,7 @@
         return;
       }
       const towns = [];
+      const toCheck = [];
       for (const r of rows) {
         const read = townSettings(r.x, r.y);
         if (read.errors.length) {
@@ -4837,6 +4953,7 @@
           fail2(`${r.label} needs a troop production bonus, but the ${read.label} profile places no military structure. Choose one under Sovereignty in City Configuration.`);
           return;
         }
+        if (read.toCheck) toCheck.push(r.label);
         towns.push({ x: r.x, y: r.y, goal: r.goal, floor, settings: read.settings });
       }
       fail2("Planning the towns together\u2026");
@@ -4846,7 +4963,7 @@
           fail2(result.message);
           return;
         }
-        status.textContent = "Each town is planned on its own profile.";
+        status.textContent = `Each town is planned on its own profile.${toCheck.length ? ` Bonuses to check in City Configuration: ${toCheck.join(", ")}.` : ""}`;
         out.innerHTML = togetherResultHtml(result, rows);
         const drawn = result.towns.map((t, i) => ({
           plan: t.plan,
@@ -5026,7 +5143,7 @@
       <section data-pane="focus" hidden>${focusFormHtml(DEFAULT_FOCUS, opening)}</section>
       <section data-pane="config" hidden>${profileBarHtml()}${settingsFormHtml(opening)}</section>
     </div>`;
-    root.querySelector(".sov-build").textContent = false ? "dev" : "3.0.0";
+    root.querySelector(".sov-build").textContent = false ? "dev" : "3.0.1";
     shadow.appendChild(root);
     const openSections = new Set(loadOpenSections());
     for (const sec of root.querySelectorAll(".sov-sec")) sec.open = openSections.has(sec.dataset.sec);
@@ -5315,6 +5432,16 @@
       const popNote = $(".sov-pop-note");
       popNote.hidden = population === void 0 || population === s.cityConsumption;
       popNote.textContent = popNote.hidden ? "" : `Now ${count(population)} in the game.`;
+      const gameTown = profiles.active && getGameTowns?.().find((t) => t.key === profiles.active);
+      form.querySelector(".sov-calc-note").textContent = calculatedFoodText(gameTown, s.cityConsumption);
+      form.querySelector(".sov-reset").textContent = gameTown ? "Reset to Game Values" : "Reset to Defaults";
+      const town = townAt(profiles, profiles.active);
+      const toCheck = toCheckText(town);
+      $(".sov-to-check").hidden = !toCheck;
+      $(".sov-to-check>span").textContent = `Not in the game\u2019s data: ${toCheck}. Check what this town has under City Food and Research.`;
+      for (const key of TOWN_BONUSES) {
+        form.querySelector(`[data-key="${key}"]`).classList.toggle("sov-unchecked", !!town?.toCheck?.includes(key));
+      }
       for (const f of SETTINGS_FIELDS) {
         if (!f.enabledWhen) continue;
         const on = f.enabledWhen(s);
@@ -5397,8 +5524,7 @@
     const profilePick = $(".sov-profile");
     const profileRemove = $(".sov-profile-remove");
     function syncProfilePicker() {
-      const payload = getPayload?.();
-      profilePick.innerHTML = profileOptionsHtml(profiles, payload ? ownTowns(payload) : []);
+      profilePick.innerHTML = profileOptionsHtml(profiles, getGameTowns?.());
     }
     function showProfile(next, { save = true } = {}) {
       profiles = next;
@@ -5406,31 +5532,29 @@
       syncProfilePicker();
     }
     function settingsAt(x, y) {
-      const key = profileAt(x, y);
-      if (key !== profiles.active) showProfile({ ...profiles, active: key });
+      const next = profilesAt(x, y);
+      if (next.active !== profiles.active || next.draft !== profiles.draft) showProfile(next);
       return townSettings(x, y);
     }
-    function profileAt(x, y) {
-      return profiles.towns[profileKey(x, y)] ? profileKey(x, y) : null;
+    function profilesAt(x, y) {
+      return withProfileAt(profiles, getGameTowns?.() ?? [], profileKey(x, y));
     }
     function townSettings(x, y) {
-      const key = profileAt(x, y);
-      const settings = profileSettings(profiles, key);
-      return { settings, errors: plotErrors(settings.plots), label: profileLabel(profiles, key) };
+      const at = profilesAt(x, y);
+      const settings = profileSettings(at);
+      return {
+        settings,
+        errors: plotErrors(settings.plots),
+        label: profileLabel(at, at.active),
+        toCheck: toCheckText(townAt(at, at.active))
+      };
     }
     profilePick.addEventListener("pointerdown", syncProfilePicker);
     profilePick.addEventListener("focus", syncProfilePicker);
     profilePick.addEventListener("change", () => {
-      const { value } = profilePick;
-      if (!value.startsWith("add:")) {
-        showProfile({ ...profiles, active: value || null });
-        return;
-      }
-      const [x, y] = value.slice("add:".length).split("|").map(Number);
-      const payload = getPayload?.();
-      const town = payload ? ownTowns(payload).find((t) => t.x === x && t.y === y) : null;
-      showProfile(withTown(profiles, { x, y, name: town?.name }));
+      showProfile(withProfileAt(profiles, getGameTowns?.() ?? [], profilePick.value));
     });
+    $(".sov-checked").addEventListener("click", () => showProfile(withChecked(profiles)));
     $(".sov-scan-settings").addEventListener("click", () => {
       showProfile({ ...profiles, active: null });
       showTab("config");
@@ -5467,7 +5591,13 @@
     });
     form.addEventListener("click", (e) => {
       if (e.target.closest(".sov-reset")) {
-        writeSettings(profiles.towns[profiles.active] ? { ...profiles.settings, ...townPart(DEFAULT_SETTINGS) } : DEFAULT_SETTINGS);
+        const key = profiles.active;
+        const reread = withProfileAt(withoutTown(profiles, key), getGameTowns?.() ?? [], key);
+        if (reread.active) {
+          showProfile(reread);
+          return;
+        }
+        writeSettings(townAt(profiles, key) ? { ...profiles.settings, ...townPart(DEFAULT_SETTINGS) } : DEFAULT_SETTINGS);
       } else if (e.target.closest(".sov-prefill")) {
         prefill();
       }
@@ -5578,10 +5708,8 @@
        * editing while that still exists.
        */
       setProfiles(next, { save = true } = {}) {
-        showProfile({
-          ...next,
-          active: next.towns?.[profiles.active] ? profiles.active : null
-        }, { save });
+        const kept = { ...next, draft: profiles.draft };
+        showProfile({ ...kept, active: townAt(kept, profiles.active) ? profiles.active : null }, { save });
       },
       setStatus(html) {
         root.querySelector(".sov-status").innerHTML = html;
@@ -6182,9 +6310,11 @@
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
     for (const [key, town] of Object.entries(raw)) {
       if (!TOWN_KEY.test(key) || !town || typeof town !== "object") continue;
+      const toCheck = TOWN_BONUSES.filter((k) => Array.isArray(town.toCheck) && town.toCheck.includes(k));
       out[key] = {
         name: typeof town.name === "string" ? town.name : "",
         settings: townPart(sanitizeSettings(town.settings)),
+        ...toCheck.length && { toCheck },
         ...town.skipImport === true && { skipImport: true }
       };
     }
@@ -7065,6 +7195,69 @@
     },
     { key: "tradeOffice", group: "Trade", name: "Trade Office", consumes: { wood: 2800, clay: 690, stone: 1580 } }
   ];
+  var BUILDING_POPULATION = Object.fromEntries([
+    [2e3, ["Trade Office"]],
+    [1796, ["Archers' Field", "Cavalry Parade Ground", "Infantry Quarters", "Spearmens' Billets"]],
+    [1510, ["Merchant's Guild"]],
+    [1497, [
+      "Carpentry",
+      "Foundry",
+      "Kiln",
+      "Stonemason",
+      "Blacksmith",
+      "Book Binder",
+      "Fletcher",
+      "Forge",
+      "Saddlemaker",
+      "Siege Workshop",
+      "Spearmaker",
+      "Tannery",
+      "Bowyer",
+      "Chain Armourer",
+      "Horse Trainer",
+      "Leather Armourer",
+      "Plate Armourer",
+      "Spearsmith",
+      "Swordsmith",
+      "Herbalist's Guild",
+      "Miner's Guild",
+      "Skinner's Guild",
+      "Common Ground",
+      "Consulate",
+      "Mage Tower",
+      "Paddock",
+      "Tavern"
+    ]],
+    [898, [
+      "Assassins' Abode",
+      "Foreign Office",
+      "Saboteurs' Sanctuary",
+      "Scouts' Lookout",
+      "Spies' Hideout",
+      "Thieves' Den",
+      "Geomancers' Retreat",
+      "Runemasters' Grounding"
+    ]],
+    [449, ["Chancery of Estates"]],
+    [370, ["Warehouse"]],
+    [328, ["Architects' Office"]],
+    [40, ["Brewery", "Arctic Warfare College", "Desert Warfare College", "Jungle Warfare College"]],
+    [37, [
+      "Barracks",
+      "Library",
+      "Marketplace",
+      "Storehouse",
+      "Vault",
+      "Lumberjack",
+      "Clay Pit",
+      "Iron Mine",
+      "Quarry",
+      "Farmyard"
+    ]],
+    [16, ["Flourmill"]],
+    [4, ["Cottage"]],
+    [0, ["Wall"]]
+  ].flatMap(([population, names]) => names.map((name) => [name, population])));
   var BASIC_YIELD_L20 = 2538;
   var PRESTIGE_PRODUCTION_BONUS = 20;
   var PRESTIGE_KEYS = [...BASIC_RESOURCES, "food", "research"];

@@ -5,7 +5,7 @@
 export const CHANGELOG = [
   {
     version: '3.0.1',
-    date: null,
+    date: '2026-12-23',
     changes: [
       'Fixed towns being planned on Site Search’s buildings instead of their own. Set a town up in 3.0.0? Press Reset to Game Values.',
       'Food Consumed per Hour is worked out from a town’s buildings. Expecting something different? Type your own.',

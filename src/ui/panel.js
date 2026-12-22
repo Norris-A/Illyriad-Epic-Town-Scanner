@@ -18,13 +18,14 @@ import {
 import { APP_ICON_SVG, GLYPHS } from '../app-icons.js';
 import { CHANGELOG } from '../changelog.js';
 import { computeBOther } from '../scoring.js';
-import { DEFAULT_FOCUS, ownTowns } from '../focus.js';
+import { DEFAULT_FOCUS } from '../focus.js';
 import {
-  profileKey, profileLabel, profileSettings, townPart, withEdit, withTown, withoutTown,
+  profileKey, profileLabel, profileSettings, townAt, townPart, withChecked, withEdit, withoutTown,
 } from '../profiles.js';
-import { importChanges, importSummary, withGameTowns } from '../game-towns.js';
+import { importChanges, importSummary, withGameTowns, withProfileAt } from '../game-towns.js';
 import {
   SETTINGS_FIELDS,
+  TOWN_BONUSES,
   clampNumber,
   validatePlots,
   parseMilsovStructure,
@@ -46,6 +47,7 @@ import {
 } from './layout.js';
 import { innerTarget, installTooltips } from './tooltips.js';
 import {
+  calculatedFoodText,
   capitalDerivedHtml,
   casterOptionsHtml,
   changelogHtml,
@@ -60,6 +62,7 @@ import {
   sectionSummaryHtml,
   settingsFormHtml,
   settingsMenuHtml,
+  toCheckText,
 } from './forms.js';
 import { resultsHtml, scanSummaryText } from './results.js';
 import { count } from './format.js';
@@ -497,6 +500,19 @@ export function createPanel({
     const popNote = $('.sov-pop-note');
     popNote.hidden = population === undefined || population === s.cityConsumption;
     popNote.textContent = popNote.hidden ? '' : `Now ${count(population)} in the game.`;
+    const gameTown = profiles.active && getGameTowns?.().find((t) => t.key === profiles.active);
+    form.querySelector('.sov-calc-note').textContent = calculatedFoodText(gameTown, s.cityConsumption);
+    form.querySelector('.sov-reset').textContent = gameTown ? 'Reset to Game Values' : 'Reset to Defaults';
+
+    const town = townAt(profiles, profiles.active);
+    const toCheck = toCheckText(town);
+    $('.sov-to-check').hidden = !toCheck;
+    $('.sov-to-check>span').textContent = `Not in the game’s data: ${toCheck}. `
+      + 'Check what this town has under City Food and Research.';
+    for (const key of TOWN_BONUSES) {
+      form.querySelector(`[data-key="${key}"]`)
+        .classList.toggle('sov-unchecked', !!town?.toCheck?.includes(key));
+    }
 
     // Disable controls whose precondition is off. Disabled inputs still read
     // back, so nothing is lost.
@@ -609,10 +625,9 @@ export function createPanel({
   const profilePick = $('.sov-profile');
   const profileRemove = $('.sov-profile-remove');
 
-  /** Rebuild the profile picker, whose towns to add are the ones on screen. */
+  /** Rebuild the profile picker, whose towns to add are the ones the game has loaded. */
   function syncProfilePicker() {
-    const payload = getPayload?.();
-    profilePick.innerHTML = profileOptionsHtml(profiles, payload ? ownTowns(payload) : []);
+    profilePick.innerHTML = profileOptionsHtml(profiles, getGameTowns?.());
   }
 
   /** Switch to `next`'s active profile, showing it in the form. */
@@ -624,40 +639,38 @@ export function createPanel({
 
   /**
    * The settings Optimal Sovereignty plans x|y on: the town's profile where it
-   * has one, else Site Search's. The form switches to that profile, so the
-   * settings the optimiser mirrors are the ones it plans with.
+   * is one of yours, else Site Search's. The form switches to that profile, so
+   * the settings the optimiser mirrors are the ones it plans with.
    */
   function settingsAt(x, y) {
-    const key = profileAt(x, y);
-    if (key !== profiles.active) showProfile({ ...profiles, active: key });
+    const next = profilesAt(x, y);
+    if (next.active !== profiles.active || next.draft !== profiles.draft) showProfile(next);
     return townSettings(x, y);
   }
 
-  /** The key of x|y's profile, or null when it plans on Site Search's. */
-  function profileAt(x, y) {
-    return profiles.towns[profileKey(x, y)] ? profileKey(x, y) : null;
+  /** The profiles with x|y's active. */
+  function profilesAt(x, y) {
+    return withProfileAt(profiles, getGameTowns?.() ?? [], profileKey(x, y));
   }
 
-  /** The settings Optimal Sovereignty plans x|y on, leaving the form as it is. */
+  /** The settings Optimal Sovereignty plans x|y on, leaving the form and the saved profiles alone. */
   function townSettings(x, y) {
-    const key = profileAt(x, y);
-    const settings = profileSettings(profiles, key);
-    return { settings, errors: plotErrors(settings.plots), label: profileLabel(profiles, key) };
+    const at = profilesAt(x, y);
+    const settings = profileSettings(at);
+    return {
+      settings,
+      errors: plotErrors(settings.plots),
+      label: profileLabel(at, at.active),
+      toCheck: toCheckText(townAt(at, at.active)),
+    };
   }
 
   profilePick.addEventListener('pointerdown', syncProfilePicker);
   profilePick.addEventListener('focus', syncProfilePicker);
   profilePick.addEventListener('change', () => {
-    const { value } = profilePick;
-    if (!value.startsWith('add:')) {
-      showProfile({ ...profiles, active: value || null });
-      return;
-    }
-    const [x, y] = value.slice('add:'.length).split('|').map(Number);
-    const payload = getPayload?.();
-    const town = payload ? ownTowns(payload).find((t) => t.x === x && t.y === y) : null;
-    showProfile(withTown(profiles, { x, y, name: town?.name }));
+    showProfile(withProfileAt(profiles, getGameTowns?.() ?? [], profilePick.value));
   });
+  $('.sov-checked').addEventListener('click', () => showProfile(withChecked(profiles)));
   $('.sov-scan-settings').addEventListener('click', () => {
     showProfile({ ...profiles, active: null });
     showTab('config');
@@ -701,8 +714,15 @@ export function createPanel({
 
   form.addEventListener('click', (e) => {
     if (e.target.closest('.sov-reset')) {
-      // A town's reset leaves what every profile shares alone.
-      writeSettings(profiles.towns[profiles.active]
+      const key = profiles.active;
+      const reread = withProfileAt(withoutTown(profiles, key), getGameTowns?.() ?? [], key);
+      if (reread.active) {
+        showProfile(reread);
+        return;
+      }
+      // A town the game no longer lists keeps its profile, and what every profile
+      // shares is left alone.
+      writeSettings(townAt(profiles, key)
         ? { ...profiles.settings, ...townPart(DEFAULT_SETTINGS) }
         : DEFAULT_SETTINGS);
     } else if (e.target.closest('.sov-prefill')) {
@@ -845,10 +865,8 @@ export function createPanel({
      * editing while that still exists.
      */
     setProfiles(next, { save = true } = {}) {
-      showProfile({
-        ...next,
-        active: next.towns?.[profiles.active] ? profiles.active : null,
-      }, { save });
+      const kept = { ...next, draft: profiles.draft };
+      showProfile({ ...kept, active: townAt(kept, profiles.active) ? profiles.active : null }, { save });
     },
     setStatus(html) {
       root.querySelector('.sov-status').innerHTML = html;

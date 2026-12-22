@@ -325,6 +325,9 @@ export const TOWN_KEYS = SETTINGS_FIELDS
   .filter((f) => !f.menu && !f.account && f.group !== 'Site Filters')
   .map((f) => f.key);
 
+/** The bonuses a town may or may not have that the game's town data does not give. */
+export const TOWN_BONUSES = ['naturesBounty', 'allembine', 'overflowingInsight'];
+
 /** Whether two sets of settings differ in anything a scan reads; the gear menu's do not count. */
 export function scanSettingsDiffer(a, b) {
   return SETTINGS_FIELDS.some((f) => !f.menu && JSON.stringify(a[f.key]) !== JSON.stringify(b[f.key]));

@@ -192,6 +192,11 @@ export const CSS = THEMES + `
 .sov-gated{opacity:.4}
 .sov-profile-bar{display:flex;align-items:center;gap:8px}
 .sov-profile-bar>.sov-f{flex:1}
+.sov-to-check{display:flex;align-items:center;gap:8px;margin:4px 0;padding:6px 9px;border-radius:6px;
+  background:var(--warn-soft);color:var(--warn-text);font-size:12px}
+.sov-to-check[hidden]{display:none}
+.sov-to-check>span{flex:1}
+.sov-unchecked{background:var(--warn-soft);box-shadow:-3px 0 0 var(--warn-text)}
 .sov-import-open{margin:2px 0 4px}
 .sov-import{margin:0 0 6px;padding:6px 9px;background:var(--card);border:1px solid var(--line);
   border-radius:6px}

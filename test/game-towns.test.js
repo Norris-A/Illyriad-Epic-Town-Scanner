@@ -4,12 +4,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { DEFAULT_SETTINGS } from '../src/constants.js';
+import { BUILDING_POPULATION, DEFAULT_SETTINGS, UPKEEP_BUILDINGS } from '../src/constants.js';
 import {
   importChanges, importSummary, isPopulationPage, readGameTowns, readPopulation, withGameTowns,
+  withProfileAt,
 } from '../src/game-towns.js';
-import { profileSettings, withEdit, withTown } from '../src/profiles.js';
-import { importListHtml } from '../src/ui/forms.js';
+import { decodeSettings, encodeSettings, sanitizeSettings } from '../src/settings-store.js';
+import { profileSettings, townPart, withChecked, withEdit } from '../src/profiles.js';
+import { calculatedFoodText, importListHtml, toCheckText } from '../src/ui/forms.js';
 
 const slots = (names, from = 1) => Object.fromEntries(names.map((n, i) => [i + from, [n, i % 3]]));
 const resource = (wood, clay, iron, stone, food) => slots([
@@ -39,6 +41,12 @@ const DT = {
 };
 
 const fresh = () => ({ settings: { ...DEFAULT_SETTINGS }, towns: {}, active: null });
+/** Profiles with one for Ullamco Vale, on the default settings, and active. */
+const withUllamcoVale = (name = 'Ullamco Vale') => ({
+  ...fresh(),
+  towns: { '363|-3176': { name, settings: townPart(DEFAULT_SETTINGS) } },
+  active: '363|-3176',
+});
 
 test('each named town is read by name, its buildings counted whatever their level', () => {
   const towns = readGameTowns(DT);
@@ -58,7 +66,7 @@ test('each named town is read by name, its buildings counted whatever their leve
 
 test('reading in replaces only the buildings, and leaves the rest of a profile as it was', () => {
   const towns = readGameTowns(DT);
-  const own = withEdit(withTown(fresh(), { x: 363, y: -3176, name: 'Old name' }), {
+  const own = withEdit(withUllamcoVale('Old name'), {
     ...DEFAULT_SETTINGS, isCapital: true, cityConsumption: 41000, resourceBoosters: { wood: true },
   });
   const p = withGameTowns({ ...own, active: null }, towns, new Set(['363|-3176', '360|-3178']));
@@ -69,14 +77,87 @@ test('reading in replaces only the buildings, and leaves the rest of a profile a
   assert.equal(p.towns['363|-3176'].name, 'Ullamco Vale');
   assert.deepEqual(profileSettings(p, '360|-3178').plots, { wood: 5, clay: 5, iron: 5, stone: 5, food: 5 },
     'a town without a profile gets one');
-  assert.equal(profileSettings(p, '360|-3178').cityConsumption, DEFAULT_SETTINGS.cityConsumption);
+  assert.equal(profileSettings(p, '360|-3178').cityConsumption, 25 * 37 + 1497, 'a new profile has it calculated');
   assert.equal(p.settings.cityCount, 2, 'Number of Cities counts the named towns');
   assert.deepEqual(p.settings.plots, DEFAULT_SETTINGS.plots, 'Site Search keeps its own');
 });
 
+test("a town's population is its buildings' at level 20, and says what it leaves out", () => {
+  const herbalists = Array(4).fill("Herbalist's Guild");
+  const archers = Array(3).fill("Archers' Field");
+  const [grown] = readGameTowns({
+    1: {
+      name: 'Loremhold',
+      x: '1',
+      y: '1',
+      plots: {
+        resource: resource(5, 5, 5, 3, 7),
+        internal: slots(['Wall', 'Consulate', 'Brewery', 'Mage Tower', 'Book Binder', 'Barracks', 'Fletcher',
+          'Library', ...herbalists, 'Paddock', 'Warehouse', 'Common Ground', "Runemasters' Grounding",
+          'Marketplace', ...archers, 'Storehouse', 'Foundry', 'Stonemason', 'Tannery', 'Carpentry', 'Flourmill']),
+      },
+    },
+  });
+  // The game shows 27,570 for this town with its Book Binder at 15 and Storehouse at 18: 333 and 28.
+  assert.equal(grown.population, 27570 + (1497 - 333) + (37 - 28));
+  assert.deepEqual(grown.uncounted, []);
+  assert.equal(calculatedFoodText(grown, grown.population),
+    'Calculated population with current buildings at level 20.');
+  assert.equal(calculatedFoodText({ ...grown, uncounted: ['Empty', 'Pigsty', 'Empty'] }, 30000),
+    'Calculated population with current buildings at level 20: 28,743. Slots not counted: 2 Empty, 1 Pigsty.');
+  assert.equal(calculatedFoodText(undefined, 30000), '');
+  const [cottages] = readGameTowns({
+    1: { name: 'Loremhold', x: '1', y: '1', plots: { internal: slots(['Cottage', 'Cottage', 'Empty']) } },
+  });
+  assert.equal(cottages.population, 8);
+  assert.deepEqual(cottages.uncounted, ['Empty']);
+  for (const b of UPKEEP_BUILDINGS) assert.ok(b.name in BUILDING_POPULATION, b.name);
+});
+
+test('a town without a profile takes only the shared settings from Site Search', () => {
+  const towns = readGameTowns(DT);
+  const p = fresh();
+  p.settings = {
+    ...p.settings, isCapital: true, tMin: 12, upkeepBuildings: { ...p.settings.upkeepBuildings, archersField: 3 },
+  };
+  const at = withProfileAt(p, towns, '360|-3178');
+  assert.equal(at.active, '360|-3178');
+  assert.deepEqual(profileSettings(at), {
+    ...DEFAULT_SETTINGS, ...towns[0].settings, tMin: 12, cityConsumption: towns[0].population,
+  });
+  assert.deepEqual(at.towns, {}, 'nothing is saved');
+  assert.deepEqual(sanitizeSettings(profileSettings(at)), profileSettings(at),
+    'the form reads back what it is shown, so showing it is not an edit');
+});
+
+test("a town is saved by the first change to its own settings, or by confirming its bonuses", () => {
+  const key = '360|-3178';
+  const at = withProfileAt(fresh(), readGameTowns(DT), key);
+  const shown = profileSettings(at);
+  assert.deepEqual(withEdit(at, shown), at, 'showing it changes nothing');
+  assert.deepEqual(withEdit(at, { ...shown, tMin: 9 }).towns, {}, 'nor does a shared setting');
+
+  const edited = withEdit(at, { ...shown, allembine: false });
+  assert.equal(profileSettings(edited, key).allembine, false);
+  assert.equal(toCheckText(edited.towns[key]), "Nature's Bounty and Overflowing Insight");
+  assert.deepEqual(decodeSettings(encodeSettings(edited.settings, edited)).towns[key], edited.towns[key]);
+
+  const checked = withChecked(at);
+  assert.equal(toCheckText(checked.towns[key]), '');
+  assert.deepEqual(checked.towns[key].settings, at.draft.town.settings);
+});
+
+test('a profile is used as it is, and a tile that is not your town plans on Site Search', () => {
+  const towns = readGameTowns(DT);
+  const p = withUllamcoVale();
+  assert.deepEqual(withProfileAt({ ...p, active: null }, towns, '363|-3176'), p);
+  assert.deepEqual(withProfileAt(p, towns, '1|1'), { ...p, active: null });
+  assert.deepEqual(withProfileAt(p, [], '360|-3178'), { ...p, active: null });
+});
+
 test('a town left out keeps its profile, and stays left out until it is ticked again', () => {
   const towns = readGameTowns(DT);
-  const own = withEdit(withTown(fresh(), { x: 363, y: -3176, name: 'Ullamco Vale' }), {
+  const own = withEdit(withUllamcoVale(), {
     ...DEFAULT_SETTINGS, upkeepBuildings: { ...DEFAULT_SETTINGS.upkeepBuildings, tradeOffice: 3 },
   });
   const out = withGameTowns(own, towns, new Set(['360|-3178']));
@@ -84,12 +165,12 @@ test('a town left out keeps its profile, and stays left out until it is ticked a
   assert.equal(out.towns['363|-3176'].settings.upkeepBuildings.tradeOffice, 3);
   assert.equal(out.settings.cityCount, 2, 'it is still one of your towns');
   const back = withGameTowns(out, towns, new Set(['363|-3176']));
-  assert.equal(back.towns['363|-3176'].skipImport, undefined);
+  assert.equal(back.towns['363|-3176'].skipImport, false);
 });
 
 test('the list says what reading each town in would change', () => {
   const towns = readGameTowns(DT);
-  const p = withTown(fresh(), { x: 363, y: -3176, name: 'Ullamco Vale' });
+  const p = withUllamcoVale();
   const changes = importChanges(p, towns[1]);
   assert.ok(!changes.some((c) => c.startsWith('plots')), 'matching plots are not listed');
   assert.ok(changes.includes('Kiln 0 → 1'));

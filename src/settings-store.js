@@ -17,6 +17,7 @@ import {
   parsePrestige,
   parseTerrains,
   parseCaster,
+  TOWN_BONUSES,
   TOWN_KEY,
 } from './settings.js';
 
@@ -135,17 +136,20 @@ function driftNote(stored) {
 
 /**
  * Coerce anything into town profiles: each keyed "x|y", named, holding a
- * complete set of TOWN_KEYS, and `skipImport` where it is left out of reading
- * towns from the game. Anything else is dropped.
+ * complete set of TOWN_KEYS, `toCheck` where it has bonuses to confirm, and
+ * `skipImport` where it is left out of reading towns from the game. Anything else
+ * is dropped.
  */
 export function sanitizeTowns(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [key, town] of Object.entries(raw)) {
     if (!TOWN_KEY.test(key) || !town || typeof town !== 'object') continue;
+    const toCheck = TOWN_BONUSES.filter((k) => Array.isArray(town.toCheck) && town.toCheck.includes(k));
     out[key] = {
       name: typeof town.name === 'string' ? town.name : '',
       settings: townPart(sanitizeSettings(town.settings)),
+      ...(toCheck.length && { toCheck }),
       ...(town.skipImport === true && { skipImport: true }),
     };
   }

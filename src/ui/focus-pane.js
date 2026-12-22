@@ -19,9 +19,10 @@ const TOWN_COLOURS = Array.from({ length: 8 }, (_, i) => `--town-${i + 1}`);
  * @param {Element} o.pane the tab's section, already holding focusFormHtml
  * @param {() => {settings: object, errors: string[]}} o.readSettings the
  *   profile being edited
- * @param {(x: number, y: number) => {settings: object, errors: string[], label: string}}
- *   o.settingsAt the profile to plan x|y on, and its name. The form switches to it.
- * @param {(x: number, y: number) => {settings: object, errors: string[], label: string}}
+ * @param {(x: number, y: number) => {settings: object, errors: string[], label: string, toCheck: string}}
+ *   o.settingsAt the profile to plan x|y on, its name, and the bonuses in it still
+ *   to confirm, in words. The form switches to it.
+ * @param {(x: number, y: number) => {settings: object, errors: string[], label: string, toCheck: string}}
  *   o.townSettings the same, leaving the form as it is
  * @param {() => object|null} [o.getPayload]
  * @param {Function} [o.whenViewLoaded]
@@ -157,7 +158,8 @@ export function createFocusPane({
       }
       return;
     }
-    status.textContent = `Planned on the ${read.label} profile.`;
+    status.textContent = `Planned on the ${read.label} profile.${
+      read.toCheck ? ` Check its ${read.toCheck} in City Configuration.` : ''}`;
     out.innerHTML = focusResultHtml(result);
     mountResult(out.querySelector('.sov-plan-block'), result,
       (plan, geom) => onFocusPlan?.([{ plan, geom, colour: TOWN_COLOURS[0] }]));
@@ -238,6 +240,7 @@ export function createFocusPane({
       return;
     }
     const towns = [];
+    const toCheck = [];
     for (const r of rows) {
       const read = townSettings(r.x, r.y);
       if (read.errors.length) {
@@ -250,6 +253,7 @@ export function createFocusPane({
           + 'military structure. Choose one under Sovereignty in City Configuration.');
         return;
       }
+      if (read.toCheck) toCheck.push(r.label);
       towns.push({ x: r.x, y: r.y, goal: r.goal, floor, settings: read.settings });
     }
     fail('Planning the towns together…');
@@ -260,7 +264,8 @@ export function createFocusPane({
         fail(result.message);
         return;
       }
-      status.textContent = 'Each town is planned on its own profile.';
+      status.textContent = `Each town is planned on its own profile.${toCheck.length
+        ? ` Bonuses to check in City Configuration: ${toCheck.join(', ')}.` : ''}`;
       out.innerHTML = togetherResultHtml(result, rows);
       const drawn = result.towns.map((t, i) => ({
         plan: t.plan, geom: geomOf(t), colour: rows[i].colour,

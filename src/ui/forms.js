@@ -25,7 +25,7 @@ import { ICONS, PRODUCTION_ICONS, UPKEEP_GROUP_ICONS } from '../game-icons.js';
 import { computeBOther, computeResearch, prestigeBonus, researchAt } from '../scoring.js';
 import { DEFAULT_FOCUS } from '../focus.js';
 import { SETTINGS_FIELDS, validatePlots } from '../settings.js';
-import { casterRetreats, profileKey, profileLabel } from '../profiles.js';
+import { casterRetreats, profileLabel, townAt } from '../profiles.js';
 import {
   attr, count, escapeHtml, plural, productionLabel,
 } from './format.js';
@@ -402,6 +402,8 @@ export function profileBarHtml() {
       <button type="button" class="sov-profile-remove sec" hidden>Remove</button>
     </div>
     <p class="sov-hint sov-profile-hint"></p>
+    <div class="sov-to-check" hidden><span></span>
+      <button type="button" class="sov-checked sec">Looks Right</button></div>
     <button type="button" class="sov-import-open sec"
       title="Fill your towns’ profiles from what the game has loaded: settle plots, booster buildings, the Flourmill and City Buildings. Nothing else changes.">Read Towns from the Game</button>
     <div class="sov-import" hidden></div>
@@ -431,36 +433,57 @@ export function importListHtml(rows) {
 }
 
 /**
- * The profile picker's options: Site Search, the towns with a profile, then your
- * towns in `onScreen`, ownTowns', that have none yet, valued "add:x|y".
+ * The profile picker's options: Site Search, the towns with a profile, then the
+ * towns in `gameTowns`, readGameTowns', that have none.
  */
-export function profileOptionsHtml(profiles, onScreen = []) {
+export function profileOptionsHtml(profiles, gameTowns = []) {
   const option = (value, label) => optionHtml(value, label, value === (profiles.active ?? ''));
   const saved = Object.keys(profiles.towns ?? {})
     .map((key) => [key, profileLabel(profiles, key)])
     .sort((a, b) => a[1].localeCompare(b[1]));
-  const unsaved = onScreen.filter((t) => !profiles.towns?.[profileKey(t.x, t.y)]);
+  const unsaved = gameTowns.filter((t) => !profiles.towns?.[t.key]);
   return [
     option('', profileLabel(profiles, null)),
     saved.length
       ? `<optgroup label="Your towns">${saved.map(([key, label]) => option(key, label)).join('')}</optgroup>`
       : '',
     unsaved.length
-      ? `<optgroup label="Add a town on screen">${
-        unsaved.map((t) => option(`add:${profileKey(t.x, t.y)}`, t.label)).join('')}</optgroup>`
+      ? `<optgroup label="As the game has them">${
+        unsaved.map((t) => option(t.key, `${t.name} (${t.key})`)).join('')}</optgroup>`
       : '',
   ].join('');
 }
 
 /** What the profile being edited is used for. */
 export function profileHintText(profiles) {
-  return profiles.towns?.[profiles.active]
-    ? 'This town’s own settings. Number of Cities and the Site Filters are shared.'
-    : 'Used by Site Search, and by Optimal Sovereignty for any tile without a profile of its '
-      + 'own. Pick a town above to give it one.';
+  if (profiles.towns?.[profiles.active]) {
+    return 'This town’s own settings. Number of Cities and the Site Filters are shared.';
+  }
+  return townAt(profiles, profiles.active)
+    ? 'Read from the game as the town is now. Nothing is saved for it until you change something here.'
+    : 'Used by Site Search, and by Optimal Sovereignty for any tile that is not one '
+      + 'of your towns. Pick a town above to configure it.';
 }
 
-const POPULATION_NOTE = '<p class="sov-hint sov-pop-note" hidden title="The population now, from '
+/** The bonuses `town` has yet to have confirmed, as a list in words; '' for none. */
+export function toCheckText(town) {
+  const names = (town?.toCheck ?? [])
+    .map((key) => SETTINGS_FIELDS.find((f) => f.key === key).label.replace(/ \(.*/, ''));
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
+}
+
+/** Where Food Consumed per Hour stands against what `town`, one of readGameTowns', comes to. */
+export function calculatedFoodText(town, consumption) {
+  if (!town) return '';
+  const left = [...new Set(town.uncounted)]
+    .map((name) => `${town.uncounted.filter((n) => n === name).length} ${name}`);
+  return `Calculated population with current buildings at level 20${
+    town.population === consumption ? '' : `: ${count(town.population)}`}.${
+    left.length ? ` Slots not counted: ${left.join(', ')}.` : ''}`;
+}
+
+const POPULATION_NOTE = '<p class="sov-hint sov-calc-note"></p>'
+  + '<p class="sov-hint sov-pop-note" hidden title="The population now, from '
   + 'the game’s Taxation, Resources or Castle page. Plans are for the grown city, so Food '
   + 'Consumed per Hour stays as you set it."></p>';
 

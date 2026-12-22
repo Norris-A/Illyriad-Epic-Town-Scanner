@@ -7,13 +7,17 @@ import assert from 'node:assert/strict';
 import { DEFAULT_SETTINGS } from '../src/constants.js';
 import { SETTINGS_FIELDS, TOWN_KEYS } from '../src/settings.js';
 import {
-  casterRetreats, profileKey, profileLabel, profileSettings, townPart, withEdit, withTown, withoutTown,
+  casterRetreats, profileKey, profileLabel, profileSettings, townPart, withEdit, withoutTown,
 } from '../src/profiles.js';
 import { decodeSettings, encodeSettings, sanitizeTowns } from '../src/settings-store.js';
 import { casterOptionsHtml, profileBarHtml, profileOptionsHtml } from '../src/ui/forms.js';
 
 const fresh = () => ({ settings: { ...DEFAULT_SETTINGS }, towns: {}, active: null });
-const loremhold = { x: 360, y: -3178, name: 'Loremhold' };
+const loremhold = { key: '360|-3178', name: 'Loremhold' };
+/** `p` with a profile for a town, begun from Site Search's settings, and active. */
+const withTown = (p, { key, name }) => ({
+  ...p, towns: { ...p.towns, [key]: { name, settings: townPart(p.settings) } }, active: key,
+});
 
 test('a town keeps its own of everything but the account, the Site Filters and the gear menu', () => {
   assert.ok(!TOWN_KEYS.includes('cityCount'));
@@ -26,20 +30,11 @@ test('a town keeps its own of everything but the account, the Site Filters and t
   }
 });
 
-test('a new town profile begins as a copy of Site Search, and becomes the one edited', () => {
+test('a profile is labelled by its name and coordinates', () => {
   const p = withTown(fresh(), loremhold);
   const key = profileKey(360, -3178);
-  assert.equal(p.active, key);
-  assert.equal(p.towns[key].name, 'Loremhold');
-  assert.deepEqual(profileSettings(p), fresh().settings);
   assert.equal(profileLabel(p, key), 'Loremhold (360|-3178)');
   assert.equal(profileLabel(p, null), 'Site Search');
-});
-
-test('adding a town that has a profile keeps it', () => {
-  const p = withEdit(withTown(fresh(), loremhold), { ...DEFAULT_SETTINGS, isCapital: true });
-  const again = withTown({ ...p, active: null }, loremhold);
-  assert.equal(profileSettings(again).isCapital, true);
 });
 
 test("editing a town changes its own settings there, and the shared ones everywhere", () => {
@@ -53,6 +48,14 @@ test("editing a town changes its own settings there, and the shared ones everywh
   assert.equal(sites.tMin, 40, 'the Site Filters are shared');
   assert.equal(sites.mapOverlay, false, 'the gear menu is shared');
   assert.deepEqual(Object.keys(p.towns[p.active].settings).sort(), [...TOWN_KEYS].sort());
+});
+
+test('only one town is the capital', () => {
+  const first = withEdit(withTown(fresh(), loremhold), { ...DEFAULT_SETTINGS, isCapital: true });
+  const both = withTown(first, { key: '363|-3176', name: 'Ullamco Vale' });
+  const moved = withEdit(both, { ...profileSettings(both), isCapital: true });
+  assert.equal(profileSettings(moved, '363|-3176').isCapital, true);
+  assert.equal(profileSettings(moved, '360|-3178').isCapital, false);
 });
 
 test('editing Site Search leaves every town its own settings', () => {
@@ -97,15 +100,15 @@ test('settings saved before profiles load with none, on Site Search', () => {
     'an active profile that does not exist is not opened');
 });
 
-test('the picker offers Site Search, the profiles, and your towns on screen without one', () => {
+test('the picker offers Site Search, the profiles, and your towns without one', () => {
   const p = withTown(fresh(), loremhold);
   const html = profileOptionsHtml(p, [
-    { x: 360, y: -3178, name: 'Loremhold', label: 'Loremhold (360|-3178)' },
-    { x: 363, y: -3176, name: 'Ullamco Vale <b>', label: 'Ullamco Vale <b> (363|-3176)' },
+    loremhold,
+    { key: '363|-3176', name: 'Ullamco Vale <b>' },
   ]);
   assert.match(html, /<option value="">Site Search<\/option>/);
   assert.match(html, /<optgroup label="Your towns"><option value="360\|-3178" selected>Loremhold \(360\|-3178\)/);
-  assert.match(html, /<optgroup label="Add a town on screen"><option value="add:363\|-3176">Ullamco Vale &lt;b&gt;/);
+  assert.match(html, /<optgroup label="As the game has them"><option value="363\|-3176">Ullamco Vale &lt;b&gt;/);
   assert.equal((html.match(/360\|-3178/g) ?? []).length, 2, 'a town with a profile is not offered again');
   assert.doesNotMatch(profileOptionsHtml(fresh()), /optgroup/);
 });
@@ -123,7 +126,7 @@ const withRetreats = (p, n) => withEdit(p, {
 
 test("Nature's Bounty cast from a town counts that town's retreats", () => {
   const caster = withRetreats(withTown(fresh(), loremhold), 3);
-  const ullamcoVale = withEdit(withTown(caster, { x: 363, y: -3176, name: 'Ullamco Vale' }), {
+  const ullamcoVale = withEdit(withTown(caster, { key: '363|-3176', name: 'Ullamco Vale' }), {
     ...DEFAULT_SETTINGS, geomancerRetreats: 0, natureFrom: '360|-3178',
   });
   assert.equal(profileSettings(ullamcoVale).geomancerRetreats, 3);
@@ -138,7 +141,7 @@ test("Nature's Bounty cast from a town counts that town's retreats", () => {
 
 test('the caster list offers the towns with a retreat, and the one chosen', () => {
   const caster = withRetreats(withTown(fresh(), loremhold), 1);
-  const p = withTown(caster, { x: 363, y: -3176, name: 'Ullamco Vale' });
+  const p = withTown(caster, { key: '363|-3176', name: 'Ullamco Vale' });
   const html = casterOptionsHtml(p, null);
   assert.match(html, /<option value="" selected>Set by hand<\/option>/);
   assert.match(html, /<option value="360\|-3178">Loremhold \(360\|-3178\): 1 retreat<\/option>/);

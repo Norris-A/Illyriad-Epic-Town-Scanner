@@ -2,12 +2,13 @@
 // what reading them in does to the town profiles. Each town lists its
 // buildings by name in `plots.resource` and `plots.internal`, as
 // `[name, level]`. Levels are ignored: a sovereignty plan is for the city once
-// developed, when every building is at level 20. Population is not in `dt`; it
-// is read from the text of the game's own town pages. No DOM.
+// developed, when every building is at level 20. The population a town has now is
+// not in `dt`; it is read from the text of the game's own town pages. No DOM.
 
 import {
-  BASIC_RESOURCES, PLOT_KEYS, RESOURCE_BOOSTERS, UPKEEP_BUILDINGS,
+  BASIC_RESOURCES, BUILDING_POPULATION, DEFAULT_SETTINGS, PLOT_KEYS, RESOURCE_BOOSTERS, UPKEEP_BUILDINGS,
 } from './constants.js';
+import { TOWN_BONUSES } from './settings.js';
 import { profileKey, profileSettings, townPart } from './profiles.js';
 
 const PLOT_BUILDINGS = {
@@ -18,9 +19,11 @@ const FLOUR_MILL = 'Flourmill';
 const buildingNames = (slots) => Object.values(slots ?? {}).map((slot) => slot?.[0]);
 
 /**
- * The named towns in `towns`, by name, each as `{ key, x, y, name, settings }`
- * with `settings` holding what the import fills: plots, resourceBoosters,
- * flourMill and upkeepBuildings.
+ * The named towns in `towns`, by name, each as `{ key, x, y, name, settings,
+ * population, uncounted }`. `settings` holds what the import fills: plots,
+ * resourceBoosters, flourMill and upkeepBuildings. `population` is what the
+ * buildings come to at level 20, and `uncounted` names each slot it leaves out:
+ * 'Empty', or a building with no known figure.
  */
 export function readGameTowns(towns) {
   return Object.values(towns ?? {})
@@ -28,16 +31,20 @@ export function readGameTowns(towns) {
     .map((t) => {
       const [x, y] = [Number(t.x), Number(t.y)];
       const plots = Object.fromEntries(PLOT_KEYS.map((p) => [p, 0]));
-      for (const name of buildingNames(t.plots?.resource)) {
+      const onPlots = buildingNames(t.plots?.resource);
+      for (const name of onPlots) {
         if (PLOT_BUILDINGS[name]) plots[PLOT_BUILDINGS[name]]++;
       }
       const built = buildingNames(t.plots?.internal);
       const copies = (name) => built.filter((n) => n === name).length;
+      const all = [...onPlots, ...built];
       return {
         key: profileKey(x, y),
         x,
         y,
         name: t.name,
+        population: all.reduce((sum, n) => sum + (BUILDING_POPULATION[n] ?? 0), 0),
+        uncounted: all.filter((n) => !(n in BUILDING_POPULATION)),
         settings: {
           plots,
           resourceBoosters: Object.fromEntries(
@@ -104,11 +111,20 @@ export function readPopulation(text) {
   return m ? Number(m[1].replaceAll(',', '')) : null;
 }
 
+/** A first profile for `town`, one of readGameTowns'. What the game does not give is at its default. */
+function newProfile(town) {
+  return {
+    name: town.name,
+    settings: { ...townPart(DEFAULT_SETTINGS), cityConsumption: town.population, ...town.settings },
+    toCheck: TOWN_BONUSES,
+  };
+}
+
 /**
- * `profiles` with the towns whose keys are in `picked` read in. A town without
- * a profile gets one, begun from Site Search's settings. Only what readGameTowns fills is
- * replaced, and a town left out is marked `skipImport`, so it starts unticked
- * next time. Number of Cities becomes the number of towns.
+ * `profiles` with the towns whose keys are in `picked` read in. A town without a
+ * profile gets a new one; in one that exists, only what readGameTowns fills is
+ * replaced. A town left out is marked `skipImport`, so it starts unticked next
+ * time. Number of Cities becomes the number of towns.
  */
 export function withGameTowns(profiles, towns, picked) {
   const next = { ...profiles.towns };
@@ -118,8 +134,21 @@ export function withGameTowns(profiles, towns, picked) {
       if (had) next[t.key] = { ...had, skipImport: true };
       continue;
     }
-    const settings = had?.settings ?? townPart(profiles.settings);
-    next[t.key] = { name: t.name, settings: { ...settings, ...t.settings } };
+    next[t.key] = had
+      ? { ...had, name: t.name, settings: { ...had.settings, ...t.settings }, skipImport: false }
+      : newProfile(t);
   }
   return { ...profiles, settings: { ...profiles.settings, cityCount: towns.length }, towns: next };
+}
+
+/**
+ * `profiles` with town `key`'s active: its own, or a draft read afresh from
+ * `towns`. Site Search's is active where `key` is not one of your towns.
+ */
+export function withProfileAt(profiles, towns, key) {
+  if (profiles.towns?.[key]) return { ...profiles, active: key };
+  const town = towns.find((t) => t.key === key);
+  return town
+    ? { ...profiles, active: key, draft: { key, town: newProfile(town) } }
+    : { ...profiles, active: null };
 }

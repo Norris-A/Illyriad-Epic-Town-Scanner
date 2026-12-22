@@ -1,9 +1,11 @@
 // Town profiles: a City Configuration for each of your towns, laid over the one
-// Site Search scans with. `profiles` is `{ settings, towns, active }`: `settings`
+// Site Search scans with. `profiles` is `{ settings, towns, active, draft? }`: `settings`
 // the Site Search configuration, which also holds what every profile shares; `towns`
-// each town's own, keyed by profileKey, as `{ name, settings, skipImport? }`,
-// settings holding only TOWN_KEYS; `active` the key of the profile being edited,
-// null for Site Search. No DOM.
+// each town's own, keyed by profileKey, as `{ name, settings, toCheck?, skipImport? }`,
+// settings holding only TOWN_KEYS and toCheck the TOWN_BONUSES the user has yet to
+// confirm; `active` the key of the profile being edited, null for Site Search.
+// `draft` is `{ key, town }`, a town read from the game that has no profile. It is
+// never stored: the first edit makes it a profile. No DOM.
 
 import { NATURES_BOUNTY_BY_RETREATS } from './constants.js';
 import { TOWN_KEYS } from './settings.js';
@@ -16,6 +18,11 @@ export function profileKey(x, y) {
 /** The TOWN_KEYS of a settings object. */
 export function townPart(settings) {
   return Object.fromEntries(TOWN_KEYS.map((k) => [k, settings[k]]));
+}
+
+/** Town `key`'s profile, or the draft standing in for one; undefined when it has neither. */
+export function townAt(profiles, key) {
+  return profiles.towns?.[key] ?? (key && profiles.draft?.key === key ? profiles.draft.town : undefined);
 }
 
 /**
@@ -36,38 +43,47 @@ export function casterRetreats(profiles, key) {
  * town's retreats stand in for the ones set by hand.
  */
 export function profileSettings(profiles, key = profiles.active) {
-  const town = key ? profiles.towns?.[key] : null;
+  const town = townAt(profiles, key);
   const s = town ? { ...profiles.settings, ...town.settings } : profiles.settings;
   const retreats = casterRetreats(profiles, s.natureFrom);
   return retreats === null ? s : { ...s, geomancerRetreats: retreats };
 }
 
-/** `profiles` after the active profile's settings became `settings`. */
+/** `profiles` with `town` as `key`'s profile, no longer a draft. */
+function withSaved(profiles, key, town) {
+  return { ...profiles, towns: { ...profiles.towns, [key]: town }, draft: null };
+}
+
+/**
+ * `profiles` after the active profile's settings became `settings`. A draft stays
+ * one until something of the town's own changes. A town made the capital takes
+ * that from any other.
+ */
 export function withEdit(profiles, settings) {
   const key = profiles.active;
-  const town = key ? profiles.towns?.[key] : null;
+  const town = townAt(profiles, key);
   if (!town) return { ...profiles, settings };
   const shared = Object.fromEntries(
     Object.entries(settings).filter(([k]) => !TOWN_KEYS.includes(k)),
   );
-  return {
-    ...profiles,
-    settings: { ...profiles.settings, ...shared },
-    towns: { ...profiles.towns, [key]: { ...town, settings: townPart(settings) } },
-  };
+  const next = { ...profiles, settings: { ...profiles.settings, ...shared } };
+  const changed = TOWN_KEYS.filter((k) => JSON.stringify(settings[k]) !== JSON.stringify(town.settings[k]));
+  if (!changed.length) return next;
+  if (changed.includes('isCapital') && settings.isCapital) {
+    next.towns = Object.fromEntries(Object.entries(profiles.towns ?? {})
+      .map(([k, t]) => [k, { ...t, settings: { ...t.settings, isCapital: false } }]));
+  }
+  return withSaved(next, key, {
+    ...town,
+    settings: townPart(settings),
+    ...(town.toCheck && { toCheck: town.toCheck.filter((k) => !changed.includes(k)) }),
+  });
 }
 
-/** `profiles` with a profile for the town at x|y, begun from Site Search's settings, and active. */
-export function withTown(profiles, { x, y, name }) {
-  const key = profileKey(x, y);
-  return {
-    ...profiles,
-    towns: {
-      ...profiles.towns,
-      [key]: profiles.towns?.[key] ?? { name: name ?? '', settings: townPart(profiles.settings) },
-    },
-    active: key,
-  };
+/** `profiles` with the active town's bonuses confirmed as they stand. */
+export function withChecked(profiles) {
+  const key = profiles.active;
+  return withSaved(profiles, key, { ...townAt(profiles, key), toCheck: [] });
 }
 
 /** `profiles` without town `key`'s profile; Site Search becomes active if it was. */
@@ -79,7 +95,7 @@ export function withoutTown(profiles, key) {
 
 /** A profile's name as the panel shows it. */
 export function profileLabel(profiles, key) {
-  const town = key ? profiles.towns?.[key] : null;
+  const town = townAt(profiles, key);
   if (!town) return 'Site Search';
   return town.name ? `${town.name} (${key})` : key;
 }

@@ -669,6 +669,30 @@ export const UPKEEP_BUILDINGS = [
   { key: 'tradeOffice', group: 'Trade', name: 'Trade Office', consumes: { wood: 2800, clay: 690, stone: 1580 } },
 ];
 
+// Each building's population at level 20, which is also the food it eats an
+// hour, by the name the game gives it. A Cottage has only the one level.
+export const BUILDING_POPULATION = Object.fromEntries([
+  [2000, ['Trade Office']],
+  [1796, ["Archers' Field", 'Cavalry Parade Ground', 'Infantry Quarters', "Spearmens' Billets"]],
+  [1510, ["Merchant's Guild"]],
+  [1497, ['Carpentry', 'Foundry', 'Kiln', 'Stonemason', 'Blacksmith', 'Book Binder', 'Fletcher',
+    'Forge', 'Saddlemaker', 'Siege Workshop', 'Spearmaker', 'Tannery', 'Bowyer', 'Chain Armourer',
+    'Horse Trainer', 'Leather Armourer', 'Plate Armourer', 'Spearsmith', 'Swordsmith',
+    "Herbalist's Guild", "Miner's Guild", "Skinner's Guild", 'Common Ground', 'Consulate',
+    'Mage Tower', 'Paddock', 'Tavern']],
+  [898, ["Assassins' Abode", 'Foreign Office', "Saboteurs' Sanctuary", "Scouts' Lookout",
+    "Spies' Hideout", "Thieves' Den", "Geomancers' Retreat", "Runemasters' Grounding"]],
+  [449, ['Chancery of Estates']],
+  [370, ['Warehouse']],
+  [328, ["Architects' Office"]],
+  [40, ['Brewery', 'Arctic Warfare College', 'Desert Warfare College', 'Jungle Warfare College']],
+  [37, ['Barracks', 'Library', 'Marketplace', 'Storehouse', 'Vault',
+    'Lumberjack', 'Clay Pit', 'Iron Mine', 'Quarry', 'Farmyard']],
+  [16, ['Flourmill']],
+  [4, ['Cottage']],
+  [0, ['Wall']],
+].flatMap(([population, names]) => names.map((name) => [name, population])));
+
 // Per-plot yield at level 20, the same for all four basic resources.
 export const BASIC_YIELD_L20 = 2538;
 

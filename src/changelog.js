@@ -4,6 +4,13 @@
 
 export const CHANGELOG = [
   {
+    version: '3.0.2',
+    date: null,
+    changes: [
+      'The scanner stays off the login page and appears once you’re in the game.',
+    ],
+  },
+  {
     version: '3.0.1',
     date: '2026-12-23',
     changes: [

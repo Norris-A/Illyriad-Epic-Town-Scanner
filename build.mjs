@@ -59,7 +59,7 @@ const BANNER = `// ==UserScript==
 // @icon         ${ICON}
 ${UPDATE_LINES}// @supportURL   https://github.com/Norris-A/Illyriad-Epic-Town-Scanner/issues
 // @match        https://elgea.illyriad.co.uk/*
-// @match        https://illyriad.co.uk/*
+// @exclude      https://elgea.illyriad.co.uk/Account/*
 // @run-at       document-idle
 // @grant        none
 // @noframes

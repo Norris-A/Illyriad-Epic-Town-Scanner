@@ -2,7 +2,7 @@
 // (through terrainId), never by the `t` sprite name.
 
 import {
-  descriptorFor, IMPASSABLE_TERRAIN, SOV_STRUCTURES, TERRAIN_NAMES,
+  descriptorFor, IMPASSABLE_TERRAIN, PLOT_KEYS, SOV_STRUCTURES, TERRAIN_NAMES,
   WORLD_MIN_X, WORLD_MAX_X, WORLD_MIN_Y, WORLD_MAX_Y,
 } from './constants.js';
 
@@ -45,6 +45,11 @@ function foodOf(tile) {
   return rs ? rs.food : 0;
 }
 
+/** The plots an `rs` has besides food. */
+function basicPlots(rs) {
+  return rs.wood + rs.clay + rs.iron + rs.stone;
+}
+
 const FRESH_WATER = 59;
 const BANKSIDE = 172;
 
@@ -68,7 +73,7 @@ const WATER_BIOME = 20;
 export function isWaterTile(tile) {
   if (Number.isFinite(tile?.b)) return tile.b === WATER_BIOME;
   const rs = parseRs(tile);
-  return !!rs && rs.wood + rs.clay + rs.iron + rs.stone === 0;
+  return !!rs && basicPlots(rs) === 0;
 }
 
 /**
@@ -165,16 +170,25 @@ function heldClaim(key, idx, settings) {
 /**
  * Can a city sit on this tile? `set` decides where present; the live payload
  * omits it, so otherwise the tile must not be impassable, dead water, an NPC
- * lair or water, and must have some food: the game refuses a foodless tile
- * whatever its flags. `hos` is also set on water and lairs, so it cannot
- * decide alone.
+ * lair or water, and must have both food and some other plot: the game refuses
+ * a tile without either, whatever its flags. `hos` is also set on water and
+ * lairs, so it cannot decide alone.
  */
 export function isSettleable(tile) {
   if (!tile) return false;
   if (tile.set !== undefined) return tile.set === 1;
   if (tile.imp || tile.brg || tile.npc || IMPASSABLE_TERRAIN.has(tile.i)) return false;
-  if (isWaterTile(tile) || foodOf(tile) === 0) return false;
+  const rs = parseRs(tile);
+  if (isWaterTile(tile) || !rs?.food || !basicPlots(rs)) return false;
   return tile.sov === 1 && tile.hos === 1;
+}
+
+/** Whether a tile's own plots match the allocation as far as `plotMatch` asks. */
+function matchesPlots(tile, { plotMatch, plots }) {
+  if (plotMatch === 'none') return true;
+  const rs = parseRs(tile);
+  const keys = plotMatch === 'food' ? ['food'] : PLOT_KEYS;
+  return !!rs && keys.every((p) => rs[p] === plots[p]);
 }
 
 export function isCandidateSite(tile, key, idx, settings, towns) {
@@ -183,6 +197,7 @@ export function isCandidateSite(tile, key, idx, settings, towns) {
   if (terrains.length && !terrains.includes(TERRAIN_NAMES[terrainId(tile)]?.[1])) {
     return { ok: false, reason: 'terrain' };
   }
+  if (!matchesPlots(tile, settings)) return { ok: false, reason: 'plots' };
   if (idx.claims.has(key)) return { ok: false, reason: 'already-claimed' };
   if (idx.towns.has(key)) return { ok: false, reason: 'town-tile' };
 

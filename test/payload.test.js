@@ -118,6 +118,17 @@ test('a site must stand on a ticked terrain, and none ticked allows any', () => 
   assert.equal(isCandidateSite(hill, SITE, EMPTY, on('Large Hill'), []).reason, 'terrain');
 });
 
+test('a site must have the plots it is asked to match', () => {
+  const site = (rs, plotMatch) =>
+    isCandidateSite({ ...LAND, rs }, SITE, EMPTY, { ...DEFAULT_SETTINGS, plotMatch }, []);
+  // The default allocation is 5|5|5|3|7.
+  assert.deepEqual(site('5|5|5|5|5', 'none'), { ok: true });
+  assert.deepEqual(site('5|5|5|3|7', 'all'), { ok: true });
+  assert.equal(site('5|5|3|5|7', 'all').reason, 'plots');
+  assert.deepEqual(site('5|5|3|5|7', 'food'), { ok: true });
+  assert.equal(site('5|5|5|2|8', 'food').reason, 'plots', 'more food is not a match');
+});
+
 // As the live payload sends them: claimable and unflagged, though the server's
 // data marks both impassable.
 test('a lake or loch is no site', () => {
@@ -136,6 +147,14 @@ test('a tile with no food is no site, whatever else it has', () => {
     assert.equal(isCandidateSite(t, SITE, EMPTY, DEFAULT_SETTINGS, []).reason, 'not-settleable', `i:${t.i}`);
   }
   assert.deepEqual(isCandidateSite(tile(71, '0|1|3|7|1'), SITE, EMPTY, DEFAULT_SETTINGS, []), { ok: true });
+});
+
+// Tarn and Ice Holes, flagged as the live payload flags a lake.
+test('a tile with nothing but food is no site', () => {
+  for (const i of [76, 82]) {
+    const t = { b: 5, l: 1, i, rs: '0|0|0|0|7', sov: 1, hos: 1 };
+    assert.equal(isCandidateSite(t, SITE, EMPTY, DEFAULT_SETTINGS, []).reason, 'not-settleable', `i:${i}`);
+  }
 });
 
 const RIVER_BANK = { b: 20, l: 0, rs: '0|0|0|0|8', i: 59, sov: 1, hos: 1 };

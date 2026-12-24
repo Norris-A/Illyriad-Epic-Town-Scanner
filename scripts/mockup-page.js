@@ -107,7 +107,7 @@ function scan() {
       panel.renderResults(msg.results, {
         x: CX, y: CY, zoom: ZOOM, scanned: msg.scanned, settings,
       });
-      panel.renderIncomplete(msg.incomplete);
+      panel.renderSkipped(msg);
       resolve(msg.results);
     };
     worker.postMessage({ payload, settings });

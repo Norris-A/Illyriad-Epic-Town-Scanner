@@ -7,6 +7,7 @@ import {
   prepareSite, planSiteAt, scoreSiteFrom, taxesThatRun,
 } from '../scoring.js';
 import { cellKey } from '../map-view.js';
+import { sitePlanSettings } from '../settings.js';
 import { detailBodyHtml, planBlockHtml } from './plan.js';
 import { planGridHtml } from './grid.js';
 
@@ -136,7 +137,7 @@ export function mountPlanBlock(scope, state) {
   draw();
 }
 
-export function toggleDetail(row, result, settings, onOptimise) {
+export function toggleDetail(row, result, scanSettings, onOptimise) {
   const next = row.nextElementSibling;
   if (next && next.classList.contains('sov-detail')) {
     next.remove();
@@ -144,6 +145,7 @@ export function toggleDetail(row, result, settings, onOptimise) {
   }
   const tr = document.createElement('tr');
   tr.className = 'sov-detail';
+  const settings = sitePlanSettings(scanSettings, result.rs);
 
   // Prepared once and reused for every tax the slider visits; preparing per
   // drag is far too slow.

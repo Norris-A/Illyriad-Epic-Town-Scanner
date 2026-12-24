@@ -2,6 +2,7 @@
 // Blob URL.
 
 import { scoreSite } from './scoring.js';
+import { sitePlanSettings } from './settings.js';
 import {
   indexPayload,
   extractTowns,
@@ -19,7 +20,8 @@ self.onmessage = (e) => {
 
   const keys = Object.keys(payload.data ?? {});
   const results = [];
-  const incomplete = [];
+  let incomplete = 0;    // sites whose claims run off screen
+  let milsovShort = 0;   // sites only the minimum military bonus keeps off the list
 
   let done = 0;
   for (const key of keys) {
@@ -27,16 +29,20 @@ self.onmessage = (e) => {
     if (isCandidateSite(tile, key, idx, settings, towns).ok) {
       const neighbours = neighbourhood(payload, key, settings.rClaim, idx, settings);
       if (neighbours === null) {
-        incomplete.push({ key, ...parseKey(key) });
+        incomplete += 1;
       } else if (meetsSurroundings(payload, key, settings)) {
         // The claim ring is complete here, so a tile the payload lacks cannot
         // pass for a mismatch.
-        const plan = scoreSite({ neighbours, settings });
+        const rs = parseRs(tile);
+        const plan = scoreSite({ neighbours, settings: sitePlanSettings(settings, rs) });
+        const taxed = plan.tMax >= settings.tMin;
         // milsovShortfall: no tax down to tMin reaches the minimum military bonus.
-        if (!plan.milsovShortfall && plan.tMax >= settings.tMin) {
-          // `rs` feeds the panel's Prefill button; `neighbours` lets it re-plan
-          // at another tax without a new scan.
-          results.push({ key, ...parseKey(key), rs: parseRs(tile), neighbours, ...plan });
+        if (taxed && plan.milsovShortfall) {
+          milsovShort += 1;
+        } else if (taxed) {
+          // `rs` feeds the panel's Prefill button; with `neighbours` it lets the
+          // panel re-plan at another tax without a new scan.
+          results.push({ key, ...parseKey(key), rs, neighbours, ...plan });
         }
       }
     }
@@ -52,6 +58,7 @@ self.onmessage = (e) => {
     type: 'done',
     results,
     incomplete,
+    milsovShort,
     scanned: keys.length,
   });
 };

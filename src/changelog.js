@@ -4,9 +4,12 @@
 
 export const CHANGELOG = [
   {
-    version: '3.0.2',
+    version: '3.1.0',
     date: null,
     changes: [
+      'Don’t want to terraform? Site Filters has a new Match Your Plot Allocation: list only sites whose plots already match yours, or just their food. Food Only plans each site on the plots it has.',
+      'Treat Your Own Claims as Available no longer affects Site Search, which leaves your towns’ claims alone. It’s now under Sovereignty in City Configuration, and still in Optimal Sovereignty.',
+      'Sites hidden by a Minimum Military Bonus you’d forgotten about? Site Search now says how many, and the folded Sovereignty section shows the minimum.',
       'The scanner stays off the login page and appears once you’re in the game.',
     ],
   },

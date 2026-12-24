@@ -3,7 +3,7 @@
 import { GLYPHS } from '../app-icons.js';
 import { ICONS } from '../game-icons.js';
 import {
-  attr, count, escapeHtml, limitHtml, MILSOV_BLOCKED_TEXT, unitProductionText,
+  attr, count, escapeHtml, limitHtml, MILSOV_BLOCKED_TEXT, plural, unitProductionText,
 } from './format.js';
 
 /** What the scan covered and how many sites it found. */
@@ -41,7 +41,7 @@ function militaryCellHtml(r) {
 export function resultsHtml(results, summary, structure) {
   const head = `<p class="sov-meta">${GLYPHS.target}${summary}</p>
     <p class="sov-warn sov-stale" hidden>Settings changed since this scan. Scan again to update.</p>`;
-  if (!results?.length) return `${head}<p class="sov-note">No available sites met the minimum tax.</p>`;
+  if (!results?.length) return `${head}<p class="sov-note">No available sites matched your settings.</p>`;
   const rows = results.slice(0, 200).map((r, n) => `
         <tr class="sov-row" data-n="${n}" tabindex="${n ? -1 : 0}">
           <td class="sov-at"><span class="sov-rank${n < 10 ? ' sov-rank-top' : ''}">${n + 1}</span>${
@@ -66,4 +66,18 @@ export function resultsHtml(results, summary, structure) {
             <th title="Bonus to ${unitProductionText(structure)}. It costs this site no tax.">Military</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>`;
+}
+
+/**
+ * The lines below the table, counting the `incomplete` sites, whose claims run
+ * off screen, and the `milsovShort` ones, which only the minimum military bonus
+ * hides. `settings` are the scan's.
+ */
+export function skippedHtml({ incomplete, milsovShort }, settings) {
+  return [
+    incomplete && `${plural(incomplete, 'site')} skipped: their claims run off screen. Zoom out
+      and scan again.`,
+    milsovShort && `${plural(milsovShort, 'site')} hidden: no tax down to ${settings.tMin}% reaches
+      your Minimum Military Bonus of ${settings.milsovMinBonus}%.`,
+  ].filter(Boolean).map((line) => `<p class="sov-hint">${line}</p>`).join('');
 }

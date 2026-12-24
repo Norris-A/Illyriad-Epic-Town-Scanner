@@ -64,7 +64,7 @@ import {
   settingsMenuHtml,
   toCheckText,
 } from './forms.js';
-import { resultsHtml, scanSummaryText } from './results.js';
+import { resultsHtml, scanSummaryText, skippedHtml } from './results.js';
 import { count } from './format.js';
 import { toggleDetail } from './plan-block.js';
 import { createFocusPane } from './focus-pane.js';
@@ -251,7 +251,6 @@ export function createPanel({
   let rendered = [];       // the results currently in the table
   let scanSettings = null; // the settings they were scanned with
   let selected = null;     // the row Prefill copies `rs` from
-  let incomplete = [];     // sites the last scan could not see all of
 
   // The ⓘ is the fansite kit's required copyright link; following it must not
   // also collapse the panel.
@@ -534,7 +533,9 @@ export function createPanel({
     }
     for (const bar of root.querySelectorAll('.sov-plotbar')) bar.innerHTML = plotBarHtml(plots.plots);
     for (const sum of root.querySelectorAll('.sov-sum')) {
-      sum.innerHTML = sectionSummaryHtml(sum.dataset.sum, s);
+      // The Site Filters match plots against Site Search's, whichever profile is edited.
+      sum.innerHTML = sectionSummaryHtml(sum.dataset.sum,
+        sum.dataset.sum === 'Site Filters' ? siteSettings() : s);
     }
     const building = form.querySelector('.sov-milsov-building');
     const structure = SOV_STRUCTURE_BY_KEY[s.milsovStructure];
@@ -573,9 +574,12 @@ export function createPanel({
     }
   }
 
-  /** The profile Site Search scans on, with its Nature's Bounty caster's retreats. */
+  /**
+   * The profile Site Search scans on, with its Nature's Bounty caster's retreats.
+   * Your own claims are never available to it: a new town leaves your others theirs.
+   */
   function siteSettings() {
-    return profileSettings(profiles, null);
+    return { ...profileSettings(profiles, null), ownClaimsAvailable: false };
   }
 
   /** Show the results' notice when the form no longer holds what they were scanned with. */
@@ -587,7 +591,7 @@ export function createPanel({
   /** The City Configuration control that a mirrored control on another tab stands for. */
   function mirrored(el) {
     const { mirrorKey, mirrorPlot, mirrorTerrain } = el.dataset;
-    if (mirrorKey) return form.querySelector(`input[data-key="${mirrorKey}"]`);
+    if (mirrorKey) return form.querySelector(`:is(input,select)[data-key="${mirrorKey}"]`);
     if (mirrorPlot) return form.querySelector(`input[data-plot="${mirrorPlot}"]`);
     if (!mirrorTerrain) return null;
     const { key } = el.closest('.sov-f-block').dataset;
@@ -810,15 +814,6 @@ export function createPanel({
     }
   }
 
-  /** Say how many sites were skipped because their claim radius runs off screen. */
-  function drawIncomplete() {
-    $('.sov-diagnostics').innerHTML = incomplete.length
-      ? `<p class="sov-hint">${incomplete.length} ${
-        incomplete.length === 1 ? 'site' : 'sites'} skipped: their claims run off screen. Zoom out
-        and scan again.</p>`
-      : '';
-  }
-
   // --- Optimal Sovereignty ---
 
   const focusPane = createFocusPane({
@@ -835,7 +830,9 @@ export function createPanel({
   /** Open a scanned site in the optimiser and plan it there. */
   function optimiseSite(result) {
     showTab('focus');
-    focusPane.planAt(result.x, result.y, { takeFocus: true });
+    focusPane.planAt(result.x, result.y, {
+      takeFocus: true, ownPlots: scanSettings.plotMatch === 'food',
+    });
     $('.sov-focus-status').scrollIntoView({ block: 'start' });
   }
 
@@ -923,9 +920,9 @@ export function createPanel({
     },
     pickAt: focusPane.pickAt,
     setPicking: focusPane.setPicking,
-    renderIncomplete(list) {
-      incomplete = list;
-      drawIncomplete();
+    /** Say how many sites the last scan left out, `counts` being skippedHtml's. */
+    renderSkipped(counts) {
+      $('.sov-diagnostics').innerHTML = skippedHtml(counts, scanSettings);
     },
   };
 }

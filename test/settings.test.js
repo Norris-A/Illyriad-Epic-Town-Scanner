@@ -14,6 +14,7 @@ import {
   parseUpkeepBuildings,
   parseTerrains,
   scanSettingsDiffer,
+  sitePlanSettings,
 } from '../src/settings.js';
 import { MILSOV_BLOCKED_TEXT, productionLabel } from '../src/ui/format.js';
 import { surplusRows } from '../src/ui/plan.js';
@@ -499,6 +500,28 @@ test('the Site Filters summary gives the surroundings only when they filter', ()
   assert.doesNotMatch(sum(['Plains'], 0), /around/);
   assert.match(sum(['Plains'], 8), / · 8\/8 around Plains$/);
   assert.match(sum(['Plains', 'Small Hill'], 6), / · 6\/8 around 2 terrains$/);
+});
+
+test('the Sovereignty summary gives the minimum military bonus only when it applies', () => {
+  const sum = (milsovStructure, milsovMinBonus) =>
+    sectionSummaryHtml('Sovereignty', { ...DEFAULT_SETTINGS, milsovStructure, milsovMinBonus });
+  assert.match(sum('targetRange', 300), / · Target Range · min 300%$/);
+  assert.doesNotMatch(sum('targetRange', 0), /min/);
+  assert.doesNotMatch(sum(null, 300), /min/);
+});
+
+test('the Site Filters summary gives the plots a site must have', () => {
+  const sum = (plotMatch) => sectionSummaryHtml('Site Filters', { ...DEFAULT_SETTINGS, plotMatch });
+  assert.doesNotMatch(sum('none'), /plot/);
+  assert.match(sum('all'), / · plots 5\|5\|5\|3\|7$/);
+  assert.match(sum('food'), / · 7 food plots$/);
+});
+
+test('a site matched on food alone is planned on its own plots', () => {
+  const rs = { wood: 3, clay: 5, iron: 5, stone: 5, food: 7 };
+  const plots = (plotMatch) => sitePlanSettings({ ...DEFAULT_SETTINGS, plotMatch }, rs).plots;
+  assert.deepEqual(plots('food'), rs);
+  assert.deepEqual(plots('none'), DEFAULT_SETTINGS.plots);
 });
 
 test('Site Search mirrors every Site Filters control', () => {

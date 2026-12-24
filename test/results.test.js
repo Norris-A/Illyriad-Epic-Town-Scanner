@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { resultsHtml, scanSummaryText } from '../src/ui/results.js';
+import { resultsHtml, scanSummaryText, skippedHtml } from '../src/ui/results.js';
 import { bindingLabel } from '../src/ui/format.js';
 
 // A region with no candidate site is where the summary matters most: it is
@@ -11,7 +11,7 @@ import { bindingLabel } from '../src/ui/format.js';
 test('the summary survives a scan that found no site', () => {
   const html = resultsHtml([], 'Centre -877|-2848, zoom 2, 25 tiles, 0 candidates.');
   assert.match(html, /Centre -877\|-2848/);
-  assert.match(html, /No available sites met the minimum tax/);
+  assert.match(html, /No available sites matched your settings/);
 });
 
 test('the summary is shown above the table when there are results', () => {
@@ -20,7 +20,7 @@ test('the summary is shown above the table when there are results', () => {
   }], 'Centre 1|2.');
   assert.match(html, /Centre 1\|2\./);
   assert.ok(html.indexOf('Centre 1|2.') < html.indexOf('<table>'));
-  assert.doesNotMatch(html, /No available sites met/);
+  assert.doesNotMatch(html, /No available sites/);
 });
 
 test('the Food column is the food left over each hour', () => {
@@ -78,4 +78,12 @@ test('the Max Tax cell names the ceiling rather than its code', () => {
   assert.match(row({ binding: 'res', resBinding: 'stone' }), /alt="Resources" title="Limited by stone"/);
   // The tax cap has no art, so it says so in a word.
   assert.match(row({ binding: 'cap' }), /title="Limited by tax cap">tax cap</);
+});
+
+test('sites left out are counted below the table, each kind only when there are some', () => {
+  const settings = { tMin: 5, milsovMinBonus: 300 };
+  assert.equal(skippedHtml({ incomplete: 0, milsovShort: 0 }, settings), '');
+  const html = skippedHtml({ incomplete: 2, milsovShort: 1 }, settings);
+  assert.match(html, /2 sites skipped/);
+  assert.match(html, /1 site hidden: no tax down to 5% reaches\s+your Minimum Military Bonus of 300%/);
 });

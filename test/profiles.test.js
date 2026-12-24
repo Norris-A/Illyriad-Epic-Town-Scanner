@@ -19,10 +19,10 @@ const withTown = (p, { key, name }) => ({
   ...p, towns: { ...p.towns, [key]: { name, settings: townPart(p.settings) } }, active: key,
 });
 
-test('a town keeps its own of everything but the account, the Site Filters and the gear menu', () => {
-  assert.ok(!TOWN_KEYS.includes('cityCount'));
+test('a town keeps its own of everything but the shared settings, the Site Filters and the gear menu', () => {
+  for (const key of ['cityCount', 'ownClaimsAvailable']) assert.ok(!TOWN_KEYS.includes(key), key);
   for (const f of SETTINGS_FIELDS) {
-    const shared = f.menu || f.account || f.group === 'Site Filters';
+    const shared = f.menu || f.shared || f.group === 'Site Filters';
     assert.equal(TOWN_KEYS.includes(f.key), !shared, f.key);
   }
   for (const key of ['plots', 'isCapital', 'allembine', 'overflowingInsight', 'prestige', 'maxBuildings']) {

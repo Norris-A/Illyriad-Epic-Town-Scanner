@@ -62,14 +62,27 @@ sustain.
 A tile is left out if it already has a town or is already claimed, if it is
 closer to another town than the distances you set, if it is not on a terrain you
 ticked, if too few of the 8 tiles around it are on the surrounding terrain you
-ticked, or if it cannot reach your Minimum Tax. If you chose a military
-structure and set a Minimum Military Bonus, sites that cannot reach it at any
-tax down to your Minimum Tax are left out too.
+ticked, if its plots do not match your plot allocation when you ask them to, or
+if it cannot reach your Minimum Tax. If you chose a military structure and set a
+Minimum Military Bonus, sites that cannot reach it at any tax down to your
+Minimum Tax are left out too.
 
-The folded **Site Filters** section above **Scan** holds these settings, along
-with Treat Your Own Claims as Available. They are City Configuration's own, so
-change them in either place. Leave every terrain unticked, under Site Tile or
-Surrounding Tiles, to list sites on any terrain.
+Ground your own towns already claim is never planned for a new site.
+
+The folded **Site Filters** section above **Scan** holds these settings. They are
+City Configuration's own, so change them in either place. Leave every terrain
+unticked, under Site Tile or Surrounding Tiles, to list sites on any terrain.
+
+**Match Your Plot Allocation** is for avoiding terraforming. It compares each
+tile's plots with the Settle Tile allocation of the Site Search profile:
+
+- **None** lists any site.
+- **All Plots** lists only sites whose 25 plots are already split that way.
+- **Food Only** lists only sites that already have that many food plots, and plans
+  each on its own wood, clay, iron and stone. A site whose own plots cannot reach
+  your Minimum Tax or Minimum Military Bonus is left out. **Optimise x|y →** then
+  unticks *Use the Plot Allocation from City Configuration*, so the site is
+  planned the same way there.
 
 | Column | Shows |
 |---|---|
@@ -82,7 +95,8 @@ Surrounding Tiles, to list sites on any terrain.
 
 The line above the table says where the scan looked and how many sites it found.
 If some sites were skipped because their claims would reach off screen, a note
-under the table says how many: zoom out or pan, then scan again.
+under the table says how many: zoom out or pan, then scan again. Another note
+counts the sites hidden only by your Minimum Military Bonus.
 
 The table lists the best 200, ordered by Max Tax and then by gold. Pressing
 **Scan** while a scan is still running starts it over.
@@ -180,8 +194,8 @@ whole configuration at a glance. Click a section to open it.
 | Research | Allembine Research, Overflowing Insight, and an optional reading of your city's actual research output, which replaces the Library's estimated output |
 | Production | For each production: whether its booster building is built (the Flourmill, for food), whether prestige is boosting it, how much per hour the plan must leave spare, and how much reaches the city each hour by trade or from your other towns |
 | City Buildings | How many you have of each building that uses wood, clay, iron or stone every hour. Their upkeep is set aside before any sovereignty is paid for, and Chanceries of Estates also make the first level of every claim cheaper. Hover a building's resource icons for what it uses |
-| Sovereignty | Claim radius, the most buildings to place, which units to train faster (Spear, Ranged, Infantry, Cavalry or Siege, each from its own military structure), and the smallest military bonus worth having |
-| Site Filters | The Minimum Tax a site needs to be listed, how far a site must be from other players, your own cities and alliance towns, whether tiles you already claim count as free ground, which terrain a site must stand on, and how many of the 8 tiles around it must be on which terrain |
+| Sovereignty | Claim radius, the most buildings to place, which units to train faster (Spear, Ranged, Infantry, Cavalry or Siege, each from its own military structure), the smallest military bonus worth having, and whether Optimal Sovereignty may count tiles you already claim as free ground |
+| Site Filters | The Minimum Tax a site needs to be listed, how far a site must be from other players, your own cities and alliance towns, whether its plots must already match your allocation, which terrain a site must stand on, and how many of the 8 tiles around it must be on which terrain |
 
 Your configuration is saved in this browser as you edit it. **Reset to Defaults**
 puts back the starting values; it does not move the panel. If you edit it in two

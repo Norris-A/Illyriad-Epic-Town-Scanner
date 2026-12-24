@@ -54,26 +54,35 @@ function checkboxRowHtml({ id, label, checked, hooks = '', row = '' }) {
   });
 }
 
+/** A number setting's input; `hook` is the attribute the panel finds it by. */
+function numberInputHtml(f, hook, id, value) {
+  return `<input type="number" ${hook}="${f.key}"${attr('min', f.min)}${attr('max', f.max)}
+      step="${f.integer ? 1 : 'any'}"${attr('value', value)} id="${id}">`;
+}
+
+/** A select setting's control, `hook` as numberInputHtml's. */
+function selectHtml(f, hook, id, value) {
+  const opts = f.options.map((o) => optionHtml(o.value, o.label, String(o.value) === String(value)));
+  return `<select ${hook}="${f.key}" id="${id}">${opts.join('')}</select>`;
+}
+
 function numberFieldHtml(f, value) {
   const id = `sov-in-${f.key}`;
   return fieldRowHtml({
     id,
     label: escapeHtml(f.label),
     row: ` data-key="${f.key}"${attr('title', f.hint)}`,
-    control: `<input type="number" data-key="${f.key}"${attr('min', f.min)}${attr('max', f.max)}
-      step="${f.integer ? 1 : 'any'}"${attr('value', value)} id="${id}">`,
+    control: numberInputHtml(f, 'data-key', id, value),
   });
 }
 
 function selectFieldHtml(f, value) {
   const id = `sov-in-${f.key}`;
-  const opts = f.options.map((o) =>
-    `<option value="${escapeHtml(o.value)}"${String(o.value) === String(value) ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('');
   return fieldRowHtml({
     id,
     label: escapeHtml(f.label),
-    row: ` data-key="${f.key}"`,
-    control: `<select data-key="${f.key}" id="${id}">${opts}</select>`,
+    row: ` data-key="${f.key}"${attr('title', f.hint)}`,
+    control: selectHtml(f, 'data-key', id, value),
   });
 }
 
@@ -291,15 +300,16 @@ function subsectionHtml(f) {
 }
 
 /**
- * Another tab's copy of a City Configuration number or checkbox. It has no
- * value of its own: the panel keeps it in step with the original.
+ * Another tab's copy of a City Configuration number, checkbox or select. It has
+ * no value of its own: the panel keeps it in step with the original.
  */
 function mirrorFieldHtml(f, tab) {
   const id = `${f.type === 'checkbox' ? 'sov-cb' : 'sov-in'}-${tab}-${f.key}`;
-  const control = f.type === 'checkbox'
-    ? `<input type="checkbox" data-mirror-key="${f.key}" id="${id}">`
-    : `<input type="number" data-mirror-key="${f.key}"${attr('min', f.min)}${attr('max', f.max)}
-      step="${f.integer ? 1 : 'any'}" id="${id}">`;
+  const hook = 'data-mirror-key';
+  let control;
+  if (f.type === 'checkbox') control = `<input type="checkbox" ${hook}="${f.key}" id="${id}">`;
+  else if (f.type === 'select') control = selectHtml(f, hook, id);
+  else control = numberInputHtml(f, hook, id);
   return fieldRowHtml({ id, label: escapeHtml(f.label), control, row: attr('title', f.hint) });
 }
 
@@ -374,7 +384,11 @@ export function sectionSummaryHtml(name, s) {
     }
     case 'Sovereignty': {
       const structure = MILSOV_STRUCTURES.find((m) => m.key === s.milsovStructure);
-      return `radius ${s.rClaim} · ${escapeHtml(structure?.name ?? 'food only')}`;
+      return [
+        `radius ${s.rClaim}`,
+        escapeHtml(structure?.name ?? 'food only'),
+        structure && s.milsovMinBonus > 0 && `min ${s.milsovMinBonus}%`,
+      ].filter(Boolean).join(' · ');
     }
     case 'Site Filters': {
       const terrains = (list) => (list.length > 1 ? `${list.length} terrains` : list[0]);
@@ -382,6 +396,8 @@ export function sectionSummaryHtml(name, s) {
       return [
         `tax ≥ ${s.tMin}%`,
         `apart ${s.dOther}/${s.dOwn}/${s.dAlliance}`,
+        s.plotMatch === 'all' && `plots ${PLOT_KEYS.map((p) => s.plots[p]).join('|')}`,
+        s.plotMatch === 'food' && plural(s.plots.food, 'food plot'),
         terrains(s.siteTerrains ?? []),
         around.length && s.surroundMin > 0 && `${s.surroundMin}/8 around ${terrains(around)}`,
       ].filter(Boolean).join(' · ');
@@ -457,7 +473,8 @@ export function profileOptionsHtml(profiles, gameTowns = []) {
 /** What the profile being edited is used for. */
 export function profileHintText(profiles) {
   if (profiles.towns?.[profiles.active]) {
-    return 'This town’s own settings. Number of Cities and the Site Filters are shared.';
+    return 'This town’s own settings. Number of Cities, Treat Your Own Claims as Available '
+      + 'and the Site Filters are shared.';
   }
   return townAt(profiles, profiles.active)
     ? 'Read from the game as the town is now. Nothing is saved for it until you change something here.'

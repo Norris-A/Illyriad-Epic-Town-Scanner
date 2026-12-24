@@ -778,6 +778,8 @@ export const DEFAULT_SETTINGS = {
   dOwn: 3,
   // Confederates are not allies here, and use dOther.
   dAlliance: 3,
+  // Which of a site's own plots must already match `plots`: 'none', 'all' or 'food'.
+  plotMatch: 'none',
   // SETTLE_TERRAINS a site must stand on; empty allows any.
   siteTerrains: [],
   // At least surroundMin of the eight tiles around a site must be on one of

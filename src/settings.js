@@ -128,7 +128,7 @@ export function parseTerrains(raw) {
  *
  * `enabledWhen` disables a control whose precondition is off. `menu: true` puts
  * a setting in the gear menu instead of the City Configuration form.
- * `account: true` marks a fact about the player's account rather than a town.
+ * `shared: true` marks a setting that is the same for every town.
  */
 export const SETTINGS_FIELDS = [
   { key: 'plots', group: 'Settle Tile', label: 'Settle Plot Allocation', type: 'plots' },
@@ -172,7 +172,7 @@ export const SETTINGS_FIELDS = [
     max: 999,
     integer: true,
     fallback: 1,
-    account: true,
+    shared: true,
   },
   { key: 'isCapital', group: 'City Food', label: 'This City is the Capital', type: 'checkbox' },
 
@@ -250,17 +250,32 @@ export const SETTINGS_FIELDS = [
     fallback: 0,
     enabledWhen: (s) => !!s.milsovStructure,
   },
+  {
+    key: 'ownClaimsAvailable',
+    group: 'Sovereignty',
+    label: 'Treat Your Own Claims as Available',
+    type: 'checkbox',
+    shared: true,
+    hint: 'On: tiles you claim count as free ground. Off: only the town that holds them can use them. '
+      + 'Site Search always leaves them alone.',
+  },
 
   { key: 'tMin', group: 'Site Filters', label: 'Minimum Tax (%)', type: 'number', min: 0, max: 100 },
   { key: 'dOther', group: 'Site Filters', label: 'Minimum Distance to Other Players', type: 'number', min: 0, max: 100 },
   { key: 'dOwn', group: 'Site Filters', label: 'Minimum Distance to Your Cities', type: 'number', min: 0, max: 100 },
   { key: 'dAlliance', group: 'Site Filters', label: 'Minimum Distance to Alliance Towns', type: 'number', min: 0, max: 100 },
   {
-    key: 'ownClaimsAvailable',
+    key: 'plotMatch',
     group: 'Site Filters',
-    label: 'Treat Your Own Claims as Available',
-    type: 'checkbox',
-    hint: 'On: tiles you claim count as free ground. Off: only the town that holds them can use them.',
+    label: 'Match Your Plot Allocation',
+    type: 'select',
+    options: [
+      { value: 'none', label: 'None' },
+      { value: 'all', label: 'All Plots' },
+      { value: 'food', label: 'Food Only' },
+    ],
+    hint: 'Lists only sites that already have the plots in Site Search’s Settle Tile: all five, '
+      + 'or just the food. Food Only plans each site on its own plots, not the allocation.',
   },
   {
     key: 'siteTerrains',
@@ -318,11 +333,11 @@ export const SETTINGS_FIELDS = [
 ];
 
 /**
- * The settings each town has its own of. The rest — the account's, the Site
- * Filters and the gear menu's — are the same whichever town is being planned.
+ * The settings each town has its own of. The rest — the `shared` ones, the
+ * Site Filters and the gear menu's — are the same whichever town is being planned.
  */
 export const TOWN_KEYS = SETTINGS_FIELDS
-  .filter((f) => !f.menu && !f.account && f.group !== 'Site Filters')
+  .filter((f) => !f.menu && !f.shared && f.group !== 'Site Filters')
   .map((f) => f.key);
 
 /** The bonuses a town may or may not have that the game's town data does not give. */
@@ -331,4 +346,12 @@ export const TOWN_BONUSES = ['naturesBounty', 'allembine', 'overflowingInsight']
 /** Whether two sets of settings differ in anything a scan reads; the gear menu's do not count. */
 export function scanSettingsDiffer(a, b) {
   return SETTINGS_FIELDS.some((f) => !f.menu && JSON.stringify(a[f.key]) !== JSON.stringify(b[f.key]));
+}
+
+/**
+ * The settings to plan a scanned site on, `rs` being its own plots: those stand in
+ * for the allocation when only the food was matched to it.
+ */
+export function sitePlanSettings(settings, rs) {
+  return settings.plotMatch === 'food' ? { ...settings, plots: rs } : settings;
 }

@@ -287,9 +287,13 @@ export function createFocusPane({
     });
   }
 
-  /** Plan x|y in One Town; `takeFocus` as runFocus. */
-  function planAt(x, y, { takeFocus = false } = {}) {
+  /**
+   * Plan x|y in One Town; `takeFocus` as runFocus. `ownPlots` unticks the plot
+   * allocation, so the tile is planned on its plots as they are.
+   */
+  function planAt(x, y, { takeFocus = false, ownPlots = false } = {}) {
     if (mode !== 'one') setMode('one');
+    if (ownPlots) focusForm.querySelector('[data-focus="useConfiguredPlots"]').checked = false;
     focusForm.querySelector('[data-focus="x"]').value = x;
     focusForm.querySelector('[data-focus="y"]').value = y;
     // Clear the town picker: this tile came from elsewhere.

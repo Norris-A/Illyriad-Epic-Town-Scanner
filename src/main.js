@@ -156,7 +156,7 @@ function runScan() {
     }
     panel.renderResults(msg.results, { ...view, scanned: msg.scanned, settings });
     overlay.showTop(msg.results);
-    panel.renderIncomplete(msg.incomplete);
+    panel.renderSkipped(msg);
     endScan('');
   };
   worker.onerror = () => endScan('The scan failed. The browser console has the error.');

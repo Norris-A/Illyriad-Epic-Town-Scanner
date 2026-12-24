@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Illyriad Sovereignty Site Scanner
 // @namespace    https://github.com/Norris-A
-// @version      3.0.1
+// @version      3.1.0
 // @description  Finds the best places on the World Map to build a sovereignty city, and plans which tiles to claim around them.
 // @author       Norris A. (Firebolty)
 // @copyright    2026, Norris A. (https://github.com/Norris-A)
@@ -11,7 +11,7 @@
 // @updateURL    https://raw.githubusercontent.com/Norris-A/Illyriad-Epic-Town-Scanner/main/dist/illyriad-sov-scanner.user.js
 // @supportURL   https://github.com/Norris-A/Illyriad-Epic-Town-Scanner/issues
 // @match        https://elgea.illyriad.co.uk/*
-// @match        https://illyriad.co.uk/*
+// @exclude      https://elgea.illyriad.co.uk/Account/*
 // @run-at       document-idle
 // @grant        none
 // @noframes
@@ -947,6 +947,8 @@
     dOwn: 3,
     // Confederates are not allies here, and use dOther.
     dAlliance: 3,
+    // Which of a site's own plots must already match `plots`: 'none', 'all' or 'food'.
+    plotMatch: "none",
     // SETTLE_TERRAINS a site must stand on; empty allows any.
     siteTerrains: [],
     // At least surroundMin of the eight tiles around a site must be on one of
@@ -991,6 +993,9 @@
     const rs = parseRs(tile);
     return rs ? rs.food : 0;
   }
+  function basicPlots(rs) {
+    return rs.wood + rs.clay + rs.iron + rs.stone;
+  }
   var FRESH_WATER = 59;
   var BANKSIDE = 172;
   function terrainId(tile) {
@@ -1000,7 +1005,7 @@
   function isWaterTile(tile) {
     if (Number.isFinite(tile?.b)) return tile.b === WATER_BIOME;
     const rs = parseRs(tile);
-    return !!rs && rs.wood + rs.clay + rs.iron + rs.stone === 0;
+    return !!rs && basicPlots(rs) === 0;
   }
   function indexPayload(payload) {
     const claims = /* @__PURE__ */ new Map();
@@ -1058,7 +1063,8 @@
     if (!tile) return false;
     if (tile.set !== void 0) return tile.set === 1;
     if (tile.imp || tile.brg || tile.npc || IMPASSABLE_TERRAIN.has(tile.i)) return false;
-    if (isWaterTile(tile) || foodOf(tile) === 0) return false;
+    const rs = parseRs(tile);
+    if (isWaterTile(tile) || !rs?.food || !basicPlots(rs)) return false;
     return tile.sov === 1 && tile.hos === 1;
   }
   function townRecord(town) {
@@ -1182,6 +1188,16 @@
 
   // src/changelog.js
   var CHANGELOG = [
+    {
+      version: "3.1.0",
+      date: "2026-12-25",
+      changes: [
+        "Don\u2019t want to terraform? Site Filters has a new Match Your Plot Allocation: list only sites whose plots already match yours, or just their food. Food Only plans each site on the plots it has.",
+        "Treat Your Own Claims as Available no longer affects Site Search, which leaves your towns\u2019 claims alone. It\u2019s now under Sovereignty in City Configuration, and still in Optimal Sovereignty.",
+        "Sites hidden by a Minimum Military Bonus you\u2019d forgotten about? Site Search now says how many, and the folded Sovereignty section shows the minimum.",
+        "The scanner stays off the login page and appears once you\u2019re in the game."
+      ]
+    },
     {
       version: "3.0.1",
       date: "2026-12-23",
@@ -2430,7 +2446,7 @@
       max: 999,
       integer: true,
       fallback: 1,
-      account: true
+      shared: true
     },
     { key: "isCapital", group: "City Food", label: "This City is the Capital", type: "checkbox" },
     // Both are flat additions the research reading contains, so it does not
@@ -2504,16 +2520,29 @@
       fallback: 0,
       enabledWhen: (s) => !!s.milsovStructure
     },
+    {
+      key: "ownClaimsAvailable",
+      group: "Sovereignty",
+      label: "Treat Your Own Claims as Available",
+      type: "checkbox",
+      shared: true,
+      hint: "On: tiles you claim count as free ground. Off: only the town that holds them can use them. Site Search always leaves them alone."
+    },
     { key: "tMin", group: "Site Filters", label: "Minimum Tax (%)", type: "number", min: 0, max: 100 },
     { key: "dOther", group: "Site Filters", label: "Minimum Distance to Other Players", type: "number", min: 0, max: 100 },
     { key: "dOwn", group: "Site Filters", label: "Minimum Distance to Your Cities", type: "number", min: 0, max: 100 },
     { key: "dAlliance", group: "Site Filters", label: "Minimum Distance to Alliance Towns", type: "number", min: 0, max: 100 },
     {
-      key: "ownClaimsAvailable",
+      key: "plotMatch",
       group: "Site Filters",
-      label: "Treat Your Own Claims as Available",
-      type: "checkbox",
-      hint: "On: tiles you claim count as free ground. Off: only the town that holds them can use them."
+      label: "Match Your Plot Allocation",
+      type: "select",
+      options: [
+        { value: "none", label: "None" },
+        { value: "all", label: "All Plots" },
+        { value: "food", label: "Food Only" }
+      ],
+      hint: "Lists only sites that already have the plots in Site Search\u2019s Settle Tile: all five, or just the food. Food Only plans each site on its own plots, not the allocation."
     },
     {
       key: "siteTerrains",
@@ -2566,10 +2595,13 @@
       hint: "Numbers the top ten after a Scan and draws the plan after Optimise, on the game\u2019s own map."
     }
   ];
-  var TOWN_KEYS = SETTINGS_FIELDS.filter((f) => !f.menu && !f.account && f.group !== "Site Filters").map((f) => f.key);
+  var TOWN_KEYS = SETTINGS_FIELDS.filter((f) => !f.menu && !f.shared && f.group !== "Site Filters").map((f) => f.key);
   var TOWN_BONUSES = ["naturesBounty", "allembine", "overflowingInsight"];
   function scanSettingsDiffer(a, b) {
     return SETTINGS_FIELDS.some((f) => !f.menu && JSON.stringify(a[f.key]) !== JSON.stringify(b[f.key]));
+  }
+  function sitePlanSettings(settings, rs) {
+    return settings.plotMatch === "food" ? { ...settings, plots: rs } : settings;
   }
 
   // src/profiles.js
@@ -3524,24 +3556,30 @@
       control: `<input type="checkbox"${hooks} id="${id}"${checked ? " checked" : ""}>`
     });
   }
+  function numberInputHtml(f, hook, id, value) {
+    return `<input type="number" ${hook}="${f.key}"${attr("min", f.min)}${attr("max", f.max)}
+      step="${f.integer ? 1 : "any"}"${attr("value", value)} id="${id}">`;
+  }
+  function selectHtml(f, hook, id, value) {
+    const opts = f.options.map((o) => optionHtml(o.value, o.label, String(o.value) === String(value)));
+    return `<select ${hook}="${f.key}" id="${id}">${opts.join("")}</select>`;
+  }
   function numberFieldHtml(f, value) {
     const id = `sov-in-${f.key}`;
     return fieldRowHtml({
       id,
       label: escapeHtml(f.label),
       row: ` data-key="${f.key}"${attr("title", f.hint)}`,
-      control: `<input type="number" data-key="${f.key}"${attr("min", f.min)}${attr("max", f.max)}
-      step="${f.integer ? 1 : "any"}"${attr("value", value)} id="${id}">`
+      control: numberInputHtml(f, "data-key", id, value)
     });
   }
   function selectFieldHtml(f, value) {
     const id = `sov-in-${f.key}`;
-    const opts = f.options.map((o) => `<option value="${escapeHtml(o.value)}"${String(o.value) === String(value) ? " selected" : ""}>${escapeHtml(o.label)}</option>`).join("");
     return fieldRowHtml({
       id,
       label: escapeHtml(f.label),
-      row: ` data-key="${f.key}"`,
-      control: `<select data-key="${f.key}" id="${id}">${opts}</select>`
+      row: ` data-key="${f.key}"${attr("title", f.hint)}`,
+      control: selectHtml(f, "data-key", id, value)
     });
   }
   function optionHtml(value, label, selected) {
@@ -3714,8 +3752,11 @@
   }
   function mirrorFieldHtml(f, tab) {
     const id = `${f.type === "checkbox" ? "sov-cb" : "sov-in"}-${tab}-${f.key}`;
-    const control = f.type === "checkbox" ? `<input type="checkbox" data-mirror-key="${f.key}" id="${id}">` : `<input type="number" data-mirror-key="${f.key}"${attr("min", f.min)}${attr("max", f.max)}
-      step="${f.integer ? 1 : "any"}" id="${id}">`;
+    const hook = "data-mirror-key";
+    let control;
+    if (f.type === "checkbox") control = `<input type="checkbox" ${hook}="${f.key}" id="${id}">`;
+    else if (f.type === "select") control = selectHtml(f, hook, id);
+    else control = numberInputHtml(f, hook, id);
     return fieldRowHtml({ id, label: escapeHtml(f.label), control, row: attr("title", f.hint) });
   }
   function fieldHtml(f, settings) {
@@ -3790,7 +3831,11 @@
       }
       case "Sovereignty": {
         const structure = MILSOV_STRUCTURES.find((m) => m.key === s.milsovStructure);
-        return `radius ${s.rClaim} \xB7 ${escapeHtml(structure?.name ?? "food only")}`;
+        return [
+          `radius ${s.rClaim}`,
+          escapeHtml(structure?.name ?? "food only"),
+          structure && s.milsovMinBonus > 0 && `min ${s.milsovMinBonus}%`
+        ].filter(Boolean).join(" \xB7 ");
       }
       case "Site Filters": {
         const terrains = (list) => list.length > 1 ? `${list.length} terrains` : list[0];
@@ -3798,6 +3843,8 @@
         return [
           `tax \u2265 ${s.tMin}%`,
           `apart ${s.dOther}/${s.dOwn}/${s.dAlliance}`,
+          s.plotMatch === "all" && `plots ${PLOT_KEYS.map((p) => s.plots[p]).join("|")}`,
+          s.plotMatch === "food" && plural(s.plots.food, "food plot"),
           terrains(s.siteTerrains ?? []),
           around.length && s.surroundMin > 0 && `${s.surroundMin}/8 around ${terrains(around)}`
         ].filter(Boolean).join(" \xB7 ");
@@ -3851,7 +3898,7 @@
   }
   function profileHintText(profiles) {
     if (profiles.towns?.[profiles.active]) {
-      return "This town\u2019s own settings. Number of Cities and the Site Filters are shared.";
+      return "This town\u2019s own settings. Number of Cities, Treat Your Own Claims as Available and the Site Filters are shared.";
     }
     return townAt(profiles, profiles.active) ? "Read from the game as the town is now. Nothing is saved for it until you change something here." : "Used by Site Search, and by Optimal Sovereignty for any tile that is not one of your towns. Pick a town above to configure it.";
   }
@@ -4059,7 +4106,7 @@
   function resultsHtml(results, summary, structure) {
     const head = `<p class="sov-meta">${GLYPHS.target}${summary}</p>
     <p class="sov-warn sov-stale" hidden>Settings changed since this scan. Scan again to update.</p>`;
-    if (!results?.length) return `${head}<p class="sov-note">No available sites met the minimum tax.</p>`;
+    if (!results?.length) return `${head}<p class="sov-note">No available sites matched your settings.</p>`;
     const rows = results.slice(0, 200).map((r, n) => `
         <tr class="sov-row" data-n="${n}" tabindex="${n ? -1 : 0}">
           <td class="sov-at"><span class="sov-rank${n < 10 ? " sov-rank-top" : ""}">${n + 1}</span>${r.x}|${r.y}</td>
@@ -4081,6 +4128,14 @@
             <th title="Bonus to ${unitProductionText(structure)}. It costs this site no tax.">Military</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>`;
+  }
+  function skippedHtml({ incomplete, milsovShort }, settings) {
+    return [
+      incomplete && `${plural(incomplete, "site")} skipped: their claims run off screen. Zoom out
+      and scan again.`,
+      milsovShort && `${plural(milsovShort, "site")} hidden: no tax down to ${settings.tMin}% reaches
+      your Minimum Military Bonus of ${settings.milsovMinBonus}%.`
+    ].filter(Boolean).map((line) => `<p class="sov-hint">${line}</p>`).join("");
   }
 
   // src/ui/grid.js
@@ -4544,7 +4599,7 @@
     });
     draw();
   }
-  function toggleDetail(row, result, settings, onOptimise) {
+  function toggleDetail(row, result, scanSettings, onOptimise) {
     const next = row.nextElementSibling;
     if (next && next.classList.contains("sov-detail")) {
       next.remove();
@@ -4552,6 +4607,7 @@
     }
     const tr = document.createElement("tr");
     tr.className = "sov-detail";
+    const settings = sitePlanSettings(scanSettings, result.rs);
     const ctx = result.neighbours ? prepareSite({ neighbours: result.neighbours, settings }) : null;
     const cell = document.createElement("td");
     cell.colSpan = 6;
@@ -4985,8 +5041,9 @@
         if (takeFocus) out.querySelector(".sov-together-plan summary")?.focus();
       });
     }
-    function planAt(x, y, { takeFocus = false } = {}) {
+    function planAt(x, y, { takeFocus = false, ownPlots = false } = {}) {
       if (mode !== "one") setMode("one");
+      if (ownPlots) focusForm.querySelector('[data-focus="useConfiguredPlots"]').checked = false;
       focusForm.querySelector('[data-focus="x"]').value = x;
       focusForm.querySelector('[data-focus="y"]').value = y;
       townPick.value = "";
@@ -5143,7 +5200,7 @@
       <section data-pane="focus" hidden>${focusFormHtml(DEFAULT_FOCUS, opening)}</section>
       <section data-pane="config" hidden>${profileBarHtml()}${settingsFormHtml(opening)}</section>
     </div>`;
-    root.querySelector(".sov-build").textContent = false ? "dev" : "3.0.1";
+    root.querySelector(".sov-build").textContent = false ? "dev" : "3.1.0";
     shadow.appendChild(root);
     const openSections = new Set(loadOpenSections());
     for (const sec of root.querySelectorAll(".sov-sec")) sec.open = openSections.has(sec.dataset.sec);
@@ -5212,7 +5269,6 @@
     let rendered = [];
     let scanSettings = null;
     let selected = null;
-    let incomplete = [];
     header.addEventListener("click", (e) => {
       if (e.target.closest(".sov-about") || takeDrag()) return;
       toggleCollapsed();
@@ -5459,7 +5515,10 @@
       }
       for (const bar of root.querySelectorAll(".sov-plotbar")) bar.innerHTML = plotBarHtml(plots.plots);
       for (const sum of root.querySelectorAll(".sov-sum")) {
-        sum.innerHTML = sectionSummaryHtml(sum.dataset.sum, s);
+        sum.innerHTML = sectionSummaryHtml(
+          sum.dataset.sum,
+          sum.dataset.sum === "Site Filters" ? siteSettings() : s
+        );
       }
       const building = form.querySelector(".sov-milsov-building");
       const structure = SOV_STRUCTURE_BY_KEY[s.milsovStructure];
@@ -5488,7 +5547,7 @@
       }
     }
     function siteSettings() {
-      return profileSettings(profiles, null);
+      return { ...profileSettings(profiles, null), ownClaimsAvailable: false };
     }
     function markStale(s) {
       const stale = $(".sov-stale");
@@ -5496,7 +5555,7 @@
     }
     function mirrored(el) {
       const { mirrorKey, mirrorPlot, mirrorTerrain } = el.dataset;
-      if (mirrorKey) return form.querySelector(`input[data-key="${mirrorKey}"]`);
+      if (mirrorKey) return form.querySelector(`:is(input,select)[data-key="${mirrorKey}"]`);
       if (mirrorPlot) return form.querySelector(`input[data-plot="${mirrorPlot}"]`);
       if (!mirrorTerrain) return null;
       const { key } = el.closest(".sov-f-block").dataset;
@@ -5664,10 +5723,6 @@
         onSelect?.(selected);
       }
     }
-    function drawIncomplete() {
-      $(".sov-diagnostics").innerHTML = incomplete.length ? `<p class="sov-hint">${incomplete.length} ${incomplete.length === 1 ? "site" : "sites"} skipped: their claims run off screen. Zoom out
-        and scan again.</p>` : "";
-    }
     const focusPane = createFocusPane({
       pane: $('[data-pane="focus"]'),
       readSettings,
@@ -5680,7 +5735,10 @@
     });
     function optimiseSite(result) {
       showTab("focus");
-      focusPane.planAt(result.x, result.y, { takeFocus: true });
+      focusPane.planAt(result.x, result.y, {
+        takeFocus: true,
+        ownPlots: scanSettings.plotMatch === "food"
+      });
       $(".sov-focus-status").scrollIntoView({ block: "start" });
     }
     refresh({ save: false });
@@ -5764,9 +5822,9 @@
       },
       pickAt: focusPane.pickAt,
       setPicking: focusPane.setPicking,
-      renderIncomplete(list) {
-        incomplete = list;
-        drawIncomplete();
+      /** Say how many sites the last scan left out, `counts` being skippedHtml's. */
+      renderSkipped(counts) {
+        $(".sov-diagnostics").innerHTML = skippedHtml(counts, scanSettings);
       }
     };
   }
@@ -7274,6 +7332,7 @@
   var ALLEMBINE_RP = ALLEMBINE_RP_PER_LIBRARY_LEVEL * LIBRARY_LEVEL;
   var OVERFLOWING_INSIGHT_FRACTION = 0.5;
   var OVERFLOWING_INSIGHT_RP = LIBRARY_BASE_RP_L20 * OVERFLOWING_INSIGHT_FRACTION;
+  var PLOT_KEYS = ["wood", "clay", "iron", "stone", "food"];
   var DEFAULT_SETTINGS = {
     tMin: 50,
     plots: { wood: 5, clay: 5, iron: 5, stone: 3, food: 7 },
@@ -7315,6 +7374,8 @@
     dOwn: 3,
     // Confederates are not allies here, and use dOther.
     dAlliance: 3,
+    // Which of a site's own plots must already match \`plots\`: 'none', 'all' or 'food'.
+    plotMatch: "none",
     // SETTLE_TERRAINS a site must stand on; empty allows any.
     siteTerrains: [],
     // At least surroundMin of the eight tiles around a site must be on one of
@@ -8119,6 +8180,200 @@
     return a.goldNet > b.goldNet;
   }
 
+  // src/settings.js
+  var SETTINGS_FIELDS = [
+    { key: "plots", group: "Settle Tile", label: "Settle Plot Allocation", type: "plots" },
+    {
+      key: "cityConsumption",
+      group: "City Food",
+      label: "Food Consumed per Hour",
+      type: "number",
+      min: 1,
+      max: 1e6,
+      integer: true,
+      fallback: DEFAULT_CITY_CONSUMPTION
+    },
+    { key: "naturesBounty", group: "City Food", label: "Nature's Bounty", type: "checkbox" },
+    {
+      key: "natureFrom",
+      group: "City Food",
+      label: "Cast From",
+      type: "caster",
+      hint: \`The town that casts Nature\\u2019s Bounty here; the Geomancers\\u2019 Retreats in its profile set the bonus. Lists towns with a profile and a retreat; at most \${NATURES_BOUNTY_BY_RETREATS.length - 1} retreats count.\`,
+      enabledWhen: (s) => !!s.naturesBounty
+    },
+    {
+      key: "geomancerRetreats",
+      group: "City Food",
+      label: "Geomancer Retreats",
+      type: "select",
+      parse: "number",
+      options: NATURES_BOUNTY_BY_RETREATS.map((bonus, n) => ({ value: n, label: \`\${n} (+\${bonus}%)\` })),
+      enabledWhen: (s) => !!s.naturesBounty && !s.natureFrom
+    },
+    {
+      key: "cityCount",
+      group: "City Food",
+      label: "Number of Cities",
+      type: "number",
+      min: 1,
+      max: 999,
+      integer: true,
+      fallback: 1,
+      shared: true
+    },
+    { key: "isCapital", group: "City Food", label: "This City is the Capital", type: "checkbox" },
+    // Both are flat additions the research reading contains, so it does not
+    // override them.
+    {
+      key: "allembine",
+      group: "Research",
+      label: \`Allembine Research (+\${ALLEMBINE_RP}/hr)\`,
+      type: "checkbox"
+    },
+    {
+      key: "overflowingInsight",
+      group: "Research",
+      label: \`Overflowing Insight (+\${OVERFLOWING_INSIGHT_RP}/hr)\`,
+      type: "checkbox"
+    },
+    {
+      key: "rpCalibration",
+      group: "Research",
+      label: "Measured Research Output",
+      type: "calibration"
+    },
+    // Drawn as one table, a row per production. The Flourmill is food's booster.
+    {
+      key: "resourceBoosters",
+      group: "Production",
+      label: "Booster Buildings at Level 20",
+      type: "boosters"
+    },
+    {
+      key: "flourMill",
+      group: "Production",
+      label: \`Flourmill at Level 20 (+\${FLOUR_MILL_L20}%)\`,
+      type: "checkbox"
+    },
+    {
+      key: "prestige",
+      group: "Production",
+      label: "Prestige Production Boost",
+      type: "prestige"
+    },
+    {
+      key: "resourceMinimums",
+      group: "Production",
+      label: "Minimum Surplus per Hour",
+      type: "minimums"
+    },
+    {
+      key: "resourceImports",
+      group: "Production",
+      label: "Brought In per Hour",
+      type: "imports"
+    },
+    {
+      key: "upkeepBuildings",
+      group: "City Buildings",
+      label: "How many of each at level 20",
+      type: "upkeepBuildings"
+    },
+    { key: "rClaim", group: "Sovereignty", label: "Claim Radius", type: "number", min: 1, max: 6, integer: true, fallback: 2 },
+    { key: "maxBuildings", group: "Sovereignty", label: "Maximum Buildings", type: "number", min: 0, max: 200, integer: true, fallback: 20 },
+    { key: "milsovStructure", group: "Sovereignty", label: "Military Structure", type: "milsov" },
+    {
+      key: "milsovMinBonus",
+      group: "Sovereignty",
+      label: "Minimum Military Bonus (%)",
+      type: "number",
+      min: 0,
+      max: 1e3,
+      integer: true,
+      fallback: 0,
+      enabledWhen: (s) => !!s.milsovStructure
+    },
+    {
+      key: "ownClaimsAvailable",
+      group: "Sovereignty",
+      label: "Treat Your Own Claims as Available",
+      type: "checkbox",
+      shared: true,
+      hint: "On: tiles you claim count as free ground. Off: only the town that holds them can use them. Site Search always leaves them alone."
+    },
+    { key: "tMin", group: "Site Filters", label: "Minimum Tax (%)", type: "number", min: 0, max: 100 },
+    { key: "dOther", group: "Site Filters", label: "Minimum Distance to Other Players", type: "number", min: 0, max: 100 },
+    { key: "dOwn", group: "Site Filters", label: "Minimum Distance to Your Cities", type: "number", min: 0, max: 100 },
+    { key: "dAlliance", group: "Site Filters", label: "Minimum Distance to Alliance Towns", type: "number", min: 0, max: 100 },
+    {
+      key: "plotMatch",
+      group: "Site Filters",
+      label: "Match Your Plot Allocation",
+      type: "select",
+      options: [
+        { value: "none", label: "None" },
+        { value: "all", label: "All Plots" },
+        { value: "food", label: "Food Only" }
+      ],
+      hint: "Lists only sites that already have the plots in Site Search\\u2019s Settle Tile: all five, or just the food. Food Only plans each site on its own plots, not the allocation."
+    },
+    {
+      key: "siteTerrains",
+      group: "Site Filters",
+      subsection: "Terrain",
+      label: "Site Tile",
+      type: "terrains",
+      hint: "Only sites on the ticked terrain. None ticked: any terrain."
+    },
+    {
+      key: "surroundTerrains",
+      group: "Site Filters",
+      label: "Surrounding Tiles",
+      type: "terrains",
+      hint: "Only sites with enough of the 8 tiles around them on the ticked terrain. River banks count as Plains. None ticked: any site."
+    },
+    {
+      key: "surroundMin",
+      group: "Site Filters",
+      label: "Minimum on Ticked Terrain (of 8)",
+      type: "number",
+      min: 0,
+      max: 8,
+      integer: true,
+      fallback: 8,
+      hint: "Tiles past the edge of the world don\\u2019t count."
+    },
+    {
+      key: "theme",
+      group: "Display",
+      label: "Theme",
+      type: "select",
+      menu: true,
+      options: [{ value: "ink", label: "Ink" }, { value: "parchment", label: "Parchment" }]
+    },
+    {
+      key: "autoMinimizeOffMap",
+      group: "Display",
+      label: "Minimise when off the World Map",
+      type: "checkbox",
+      menu: true,
+      hint: "Folds the panel to its icon off the World Map, the only page with map data."
+    },
+    {
+      key: "mapOverlay",
+      group: "Display",
+      label: "Mark sites on the World Map",
+      type: "checkbox",
+      menu: true,
+      hint: "Numbers the top ten after a Scan and draws the plan after Optimise, on the game\\u2019s own map."
+    }
+  ];
+  var TOWN_KEYS = SETTINGS_FIELDS.filter((f) => !f.menu && !f.shared && f.group !== "Site Filters").map((f) => f.key);
+  function sitePlanSettings(settings, rs) {
+    return settings.plotMatch === "food" ? { ...settings, plots: rs } : settings;
+  }
+
   // src/payload.js
   function tileKey(y, x) {
     return \`\${y}|\${x}\`;
@@ -8137,6 +8392,9 @@
     const rs = parseRs(tile);
     return rs ? rs.food : 0;
   }
+  function basicPlots(rs) {
+    return rs.wood + rs.clay + rs.iron + rs.stone;
+  }
   var FRESH_WATER = 59;
   var BANKSIDE = 172;
   function terrainId(tile) {
@@ -8146,7 +8404,7 @@
   function isWaterTile(tile) {
     if (Number.isFinite(tile?.b)) return tile.b === WATER_BIOME;
     const rs = parseRs(tile);
-    return !!rs && rs.wood + rs.clay + rs.iron + rs.stone === 0;
+    return !!rs && basicPlots(rs) === 0;
   }
   function indexPayload(payload) {
     const claims = /* @__PURE__ */ new Map();
@@ -8204,8 +8462,15 @@
     if (!tile) return false;
     if (tile.set !== void 0) return tile.set === 1;
     if (tile.imp || tile.brg || tile.npc || IMPASSABLE_TERRAIN.has(tile.i)) return false;
-    if (isWaterTile(tile) || foodOf(tile) === 0) return false;
+    const rs = parseRs(tile);
+    if (isWaterTile(tile) || !rs?.food || !basicPlots(rs)) return false;
     return tile.sov === 1 && tile.hos === 1;
+  }
+  function matchesPlots(tile, { plotMatch, plots }) {
+    if (plotMatch === "none") return true;
+    const rs = parseRs(tile);
+    const keys = plotMatch === "food" ? ["food"] : PLOT_KEYS;
+    return !!rs && keys.every((p) => rs[p] === plots[p]);
   }
   function isCandidateSite(tile, key, idx, settings, towns) {
     if (!isSettleable(tile)) return { ok: false, reason: "not-settleable" };
@@ -8213,6 +8478,7 @@
     if (terrains.length && !terrains.includes(TERRAIN_NAMES[terrainId(tile)]?.[1])) {
       return { ok: false, reason: "terrain" };
     }
+    if (!matchesPlots(tile, settings)) return { ok: false, reason: "plots" };
     if (idx.claims.has(key)) return { ok: false, reason: "already-claimed" };
     if (idx.towns.has(key)) return { ok: false, reason: "town-tile" };
     const { x, y } = parseKey(key);
@@ -8323,18 +8589,23 @@
     const towns = extractTowns(payload);
     const keys = Object.keys(payload.data ?? {});
     const results = [];
-    const incomplete = [];
+    let incomplete = 0;
+    let milsovShort = 0;
     let done = 0;
     for (const key of keys) {
       const tile = payload.data[key];
       if (isCandidateSite(tile, key, idx, settings, towns).ok) {
         const neighbours = neighbourhood(payload, key, settings.rClaim, idx, settings);
         if (neighbours === null) {
-          incomplete.push({ key, ...parseKey(key) });
+          incomplete += 1;
         } else if (meetsSurroundings(payload, key, settings)) {
-          const plan = scoreSite({ neighbours, settings });
-          if (!plan.milsovShortfall && plan.tMax >= settings.tMin) {
-            results.push({ key, ...parseKey(key), rs: parseRs(tile), neighbours, ...plan });
+          const rs = parseRs(tile);
+          const plan = scoreSite({ neighbours, settings: sitePlanSettings(settings, rs) });
+          const taxed = plan.tMax >= settings.tMin;
+          if (taxed && plan.milsovShortfall) {
+            milsovShort += 1;
+          } else if (taxed) {
+            results.push({ key, ...parseKey(key), rs, neighbours, ...plan });
           }
         }
       }
@@ -8347,6 +8618,7 @@
       type: "done",
       results,
       incomplete,
+      milsovShort,
       scanned: keys.length
     });
   };
@@ -8460,7 +8732,7 @@
       }
       panel.renderResults(msg.results, { ...view, scanned: msg.scanned, settings });
       overlay.showTop(msg.results);
-      panel.renderIncomplete(msg.incomplete);
+      panel.renderSkipped(msg);
       endScan("");
     };
     worker.onerror = () => endScan("The scan failed. The browser console has the error.");

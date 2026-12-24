@@ -5,7 +5,7 @@
 export const CHANGELOG = [
   {
     version: '3.1.0',
-    date: null,
+    date: '2026-12-25',
     changes: [
       'Don’t want to terraform? Site Filters has a new Match Your Plot Allocation: list only sites whose plots already match yours, or just their food. Food Only plans each site on the plots it has.',
       'Treat Your Own Claims as Available no longer affects Site Search, which leaves your towns’ claims alone. It’s now under Sovereignty in City Configuration, and still in Optimal Sovereignty.',

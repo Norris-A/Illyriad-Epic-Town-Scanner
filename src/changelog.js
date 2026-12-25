@@ -5,7 +5,7 @@
 export const CHANGELOG = [
   {
     version: '3.2.0',
-    date: null,
+    date: '2026-12-26',
     changes: [
       'Want a town to keep itself in Bows and Beer? City Configuration has a new Crafting section: tick what’s in constant production and it shows what that uses per hour.',
       'Set from Crafting fills in Keep per hour for you, so plans leave enough wood, food and the rest to keep crafting going. Add an extra amount or percentage on top for a surplus.',

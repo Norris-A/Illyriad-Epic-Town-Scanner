@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Illyriad Sovereignty Site Scanner
 // @namespace    https://github.com/Norris-A
-// @version      3.1.0
+// @version      3.2.0
 // @description  Finds the best places on the World Map to build a sovereignty city, and plans which tiles to claim around them.
 // @author       Norris A. (Firebolty)
 // @copyright    2026, Norris A. (https://github.com/Norris-A)
@@ -816,6 +816,28 @@
     },
     { key: "tradeOffice", group: "Trade", name: "Trade Office", consumes: { wood: 2800, clay: 690, stone: 1580 } }
   ];
+  var CRAFTED_ITEMS = [
+    { key: "horses", name: "Horses", building: "Paddock", seconds: 4800, uses: { wood: 20, iron: 5, food: 60, gold: 7 } },
+    { key: "livestock", name: "Livestock", building: "Common Ground", seconds: 4200, uses: { wood: 20, food: 40, gold: 5 } },
+    { key: "beer", name: "Beer", building: "Brewery", seconds: 2400, uses: { wood: 10, clay: 5, iron: 5, food: 25, gold: 1 } },
+    { key: "books", name: "Books", building: "Book Binder", seconds: 6e3, uses: { wood: 30, research: 25, gold: 5 } },
+    { key: "spears", name: "Spears", building: "Spearmaker", seconds: 2700, uses: { wood: 30, clay: 5, iron: 20, gold: 1 } },
+    { key: "swords", name: "Swords", building: "Blacksmith", seconds: 3600, uses: { wood: 30, clay: 15, iron: 40, stone: 5, gold: 2 } },
+    { key: "bows", name: "Bows", building: "Fletcher", seconds: 4200, uses: { wood: 50, clay: 5, iron: 15, gold: 2 } },
+    { key: "saddles", name: "Saddles", building: "Saddlemaker", seconds: 4800, uses: { wood: 10, clay: 5, iron: 10, gold: 5, livestock: 2 } },
+    { key: "leatherArmour", name: "Leather Armour", building: "Tannery", seconds: 3300, uses: { wood: 10, clay: 5, iron: 15, gold: 3, livestock: 1 } },
+    { key: "chainmail", name: "Chainmail", building: "Blacksmith", seconds: 4800, uses: { wood: 50, clay: 15, iron: 60, gold: 4 } },
+    { key: "plateArmour", name: "Plate Armour", building: "Forge", seconds: 5400, uses: { wood: 60, clay: 20, iron: 80, gold: 7 } },
+    {
+      key: "siegeBlocks",
+      name: "Siege Blocks",
+      building: "Siege Workshop",
+      seconds: 14400,
+      uses: { wood: 100, clay: 40, iron: 70, stone: 100, gold: 12, livestock: 2, books: 1 }
+    }
+  ];
+  var CRAFTING_SPEED_L20 = 10;
+  var GNOME_BREW_FOOD = 5;
   var BUILDING_POPULATION = Object.fromEntries([
     [2e3, ["Trade Office"]],
     [1796, ["Archers' Field", "Cavalry Parade Ground", "Infantry Quarters", "Spearmens' Billets"]],
@@ -931,6 +953,18 @@
     // Surplus per hour the plan must leave free. Food is counted after what the
     // city eats, research after what the claims cost.
     resourceMinimums: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 },
+    // Which CRAFTED_ITEMS are in constant production.
+    craftedItems: Object.fromEntries(CRAFTED_ITEMS.map((i) => [i.key, false])),
+    gnomeBrew: false,
+    // On, what crafting uses and craftingExtra stand in for resourceMinimums. Off
+    // by default, or a profile saved without it would lose the minimums typed in.
+    keepFromCrafting: false,
+    craftingExtraAs: "amount",
+    // Kept on top of what crafting uses: per hour, or as a percentage of it.
+    craftingExtra: {
+      amount: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 },
+      percent: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 }
+    },
     // Brought in per hour, by trade or from your other towns.
     resourceImports: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0 },
     prestige: {
@@ -1189,6 +1223,14 @@
   // src/changelog.js
   var CHANGELOG = [
     {
+      version: "3.2.0",
+      date: "2026-12-26",
+      changes: [
+        "Want a town to keep itself in Bows and Beer? City Configuration has a new Crafting section: tick what\u2019s in constant production and it shows what that uses per hour.",
+        "Set from Crafting fills in Keep per hour for you, so plans leave enough wood, food and the rest to keep crafting going. Add an extra amount or percentage on top for a surplus."
+      ]
+    },
+    {
       version: "3.1.0",
       date: "2026-12-25",
       changes: [
@@ -1374,7 +1416,26 @@
   function resourceBonus(s, resource) {
     return boosterBonus(s, resource) + prestigeBonus(s, resource);
   }
+  function itemsPerHour(item) {
+    return 3600 * CRAFTING_SPEED_L20 / item.seconds;
+  }
+  function itemUses(s, item) {
+    const each = { ...item.uses };
+    if (item.key === "beer" && s.gnomeBrew) each.food -= GNOME_BREW_FOOD;
+    return Object.fromEntries(Object.entries(each).map(([res, n]) => [res, n * itemsPerHour(item)]));
+  }
+  function craftingUse(s, resource) {
+    return CRAFTED_ITEMS.filter((i) => s.craftedItems?.[i.key]).reduce((sum, i) => sum + (itemUses(s, i)[resource] ?? 0), 0);
+  }
+  var roundUp = (n) => Math.max(0, Math.ceil(n - EPS));
+  function craftingKeep(s, resource) {
+    const use = roundUp(craftingUse(s, resource));
+    const typed = s.craftingExtra?.[s.craftingExtraAs]?.[resource] ?? 0;
+    const extra = s.craftingExtraAs === "percent" ? roundUp(use * typed / 100) : typed;
+    return { use, keep: use + extra };
+  }
   function resourceMinimum(s, resource) {
+    if (s.keepFromCrafting) return craftingKeep(s, resource).keep;
     const v = s.resourceMinimums?.[resource];
     return Number.isFinite(v) && v > 0 ? v : 0;
   }
@@ -2266,14 +2327,13 @@
       town: homeTown
     }) : null;
     if (preserveTown) {
+      const minimums = Object.fromEntries(MINIMUM_KEYS.map((k) => [k, resourceMinimum(effective, k)]));
       effective = {
         ...effective,
         preserveTown,
         keptClaimRp: kept.rp,
-        resourceMinimums: {
-          ...effective.resourceMinimums,
-          research: (effective.resourceMinimums?.research ?? 0) + kept.rp
-        }
+        keepFromCrafting: false,
+        resourceMinimums: { ...minimums, research: minimums.research + kept.rp }
       };
     }
     const { neighbours, missing, ring } = collectNeighbourhood(payload, key, radius, idx, effective);
@@ -2391,6 +2451,18 @@
     }
     return out;
   }
+  function parseCraftedItems(raw) {
+    const out = {};
+    const busy = /* @__PURE__ */ new Set();
+    for (const { key, building } of CRAFTED_ITEMS) {
+      out[key] = !!raw?.[key] && !busy.has(building);
+      if (out[key]) busy.add(building);
+    }
+    return out;
+  }
+  function parseCraftingExtra(raw) {
+    return { amount: parseResourceMinimums(raw?.amount), percent: parseResourceMinimums(raw?.percent) };
+  }
   function parseResourceImports(raw) {
     const out = {};
     for (const key of IMPORT_KEYS) {
@@ -2506,6 +2578,30 @@
       label: "How many of each at level 20",
       type: "upkeepBuildings"
     },
+    { key: "craftedItems", group: "Crafting", label: "In Constant Production", type: "craftedItems" },
+    {
+      key: "gnomeBrew",
+      group: "Crafting",
+      label: `Gnome Brew (\u2212${GNOME_BREW_FOOD} food per Beer)`,
+      type: "checkbox",
+      hint: "A discovery each city earns for itself."
+    },
+    {
+      key: "keepFromCrafting",
+      group: "Crafting",
+      label: "Set from Crafting",
+      type: "checkbox",
+      hint: "Fills in Production\u2019s Keep per hour from what you ticked above, plus any extra. Turn it off to type your own."
+    },
+    {
+      key: "craftingExtraAs",
+      group: "Crafting",
+      label: "Extra As",
+      type: "select",
+      options: [{ value: "amount", label: "Amount per hour" }, { value: "percent", label: "% of crafting use" }],
+      hint: "Amount per hour adds a fixed number. % of crafting use adds a share of what crafting uses."
+    },
+    { key: "craftingExtra", group: "Crafting", label: "Extra", type: "craftingExtra" },
     { key: "rClaim", group: "Sovereignty", label: "Claim Radius", type: "number", min: 1, max: 6, integer: true, fallback: 2 },
     { key: "maxBuildings", group: "Sovereignty", label: "Maximum Buildings", type: "number", min: 0, max: 200, integer: true, fallback: 20 },
     { key: "milsovStructure", group: "Sovereignty", label: "Military Structure", type: "milsov" },
@@ -2693,6 +2789,7 @@
         name: t.name,
         population: all.reduce((sum, n) => sum + (BUILDING_POPULATION[n] ?? 0), 0),
         uncounted: all.filter((n) => !(n in BUILDING_POPULATION)),
+        built,
         settings: {
           plots,
           resourceBoosters: Object.fromEntries(
@@ -3061,6 +3158,21 @@
 .sov-panel .sov-uses img{width:12px;height:12px;image-rendering:pixelated}
 .sov-panel [data-upkeep-row] input[type=number]{width:52px}
 .sov-panel .sov-has>label{color:var(--text-strong);font-weight:600}
+/* Their own display would beat the attribute. */
+.sov-f[hidden],.sov-panel .sov-auto-keep[hidden]{display:none}
+.sov-panel .sov-by{color:var(--muted);font-size:12px}
+.sov-craft-pick{display:flex;align-items:center;gap:6px}
+.sov-panel .sov-f>.sov-craft-pick{flex:none}
+.sov-craft-pick>label{cursor:pointer}
+.sov-panel [data-craft-row] select{padding:1px 3px}
+.sov-panel [data-craft-row]>.sov-uses{align-items:center;gap:2px;color:var(--text-2);font-size:12px;white-space:nowrap}
+.sov-panel [data-craft-row]>.sov-uses img:not(:first-child){margin-left:4px}
+.sov-f[data-key="gnomeBrew"]{padding-left:14px}
+.sov-panel .sov-craft-keep :is(th,td):not(:first-child){text-align:right}
+.sov-panel .sov-craft-keep td:last-child{color:var(--text-strong);font-weight:700}
+/* The size of the box it stands in for, dashed as it cannot be typed in. */
+.sov-panel .sov-auto-keep{display:inline-block;box-sizing:border-box;width:58px;padding:2px 5px;
+  border:1px dashed var(--line2);border-radius:4px;color:var(--accent-text);text-align:right;cursor:help}
 .sov-terrains{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
 /* Plains alone, then each Small beside its Large. */
 .sov-terrains>:nth-child(2){grid-column:1}
@@ -3712,7 +3824,8 @@
         value="${imports?.[key] ?? 0}" aria-label="${name} brought in per hour">` : none;
       return `<tr><td>${productionLabel(key)}</td><td>${booster}</td><td>${onPrestige}</td>
       <td><input type="number" data-minimum="${key}" min="0" step="1"
-        value="${minimums?.[key] ?? 0}" aria-label="Keep at least this much ${name} per hour"></td>
+        value="${minimums?.[key] ?? 0}" aria-label="Keep at least this much ${name} per hour"><span
+        class="sov-auto-keep" data-auto-keep="${key}" title="Set from Crafting" hidden></span></td>
       <td>${brought}</td></tr>`;
     }).join("");
     return `<table class="sov-matrix"><thead><tr><th></th>
@@ -3721,6 +3834,62 @@
       <th data-key="resourceMinimums" title="What must stay free once the plan is paid for: resources after upkeep, food after the town eats, research after the claims, gold after upkeep. Zero spends it all.">Keep per hour</th>
       <th data-key="resourceImports" title="What reaches this city each hour by trade or from your other towns. It counts as production.">Brought in per hour</th>
     </tr></thead><tbody>${rows}</tbody></table>`;
+  }
+  var rate = (n) => n.toLocaleString("en-GB", { maximumFractionDigits: 2 });
+  function itemUsesHtml(s, item) {
+    const uses = Object.entries(itemUses(s, item));
+    const exact = uses.map(([res, n]) => `${rate(n)} ${res}`).join(", ");
+    const icons = uses.filter(([res]) => PRODUCTION_ICONS[res]).map(([res, n]) => `<img src="${PRODUCTION_ICONS[res]}" alt="">${count(Math.round(n))}`).join("");
+    return `<span class="sov-uses" title="Makes ${rate(itemsPerHour(item))} an hour from ${exact}">${icons}</span>`;
+  }
+  function craftingShortText(s) {
+    return CRAFTED_ITEMS.map((item) => {
+      const used = craftingUse(s, item.key);
+      const made = s.craftedItems?.[item.key] ? itemsPerHour(item) : 0;
+      if (used <= made) return "";
+      return `Uses ${rate(used)} ${item.key} an hour${made ? ` and makes ${rate(made)}. Bring in the other ${rate(used - made)}.` : ". Bring them in."}`;
+    }).filter(Boolean).join(" ");
+  }
+  function craftedItemsHtml(settings) {
+    const buildings = [...new Set(CRAFTED_ITEMS.map((i) => i.building))];
+    const rows = buildings.map((building) => {
+      const items = CRAFTED_ITEMS.filter((i) => i.building === building);
+      const making = items.find((i) => settings.craftedItems?.[i.key]);
+      const item = making ?? items[0];
+      const id = `sov-cb-craft-${items[0].key}`;
+      const by = `<span class="sov-by">${building}</span>`;
+      const name = items.length > 1 ? `<span class="sov-craft-pick"><select data-craft-pick aria-label="What the ${building} makes">${items.map((i) => optionHtml(i.key, i.name, i === item)).join("")}</select>
+        <label for="${id}">${by}</label></span>` : `<label for="${id}">${item.name} ${by}</label>`;
+      return `<div class="sov-f" data-craft-row="${item.key}" data-building="${building}">${name}
+      ${itemUsesHtml(settings, item)}
+      <input type="checkbox" data-craft id="${id}"${making ? " checked" : ""}></div>${item.key === "beer" ? fieldHtml(fieldOf("gnomeBrew"), settings) : ""}`;
+    }).join("");
+    return `<div class="sov-f-block" data-key="craftedItems">${rows}</div>
+    <button type="button" class="sov-link sov-unbuilt" hidden></button>
+    <p class="sov-hint sov-craft-short"></p>`;
+  }
+  function craftingKeepHtml({ craftingExtra: extra }) {
+    const rows = MINIMUM_KEYS.map((key) => {
+      const inputs = ["amount", "percent"].map((as) => `<input type="number" data-extra-as="${as}"
+        data-extra="${key}" min="0" step="1" value="${extra?.[as]?.[key] ?? 0}"
+        aria-label="Extra ${PRODUCTION_LABEL[key]}, ${as}">`).join("");
+      return `<tr><td>${productionLabel(key)}</td><td data-craft-use="${key}"></td><td>${inputs}</td>
+      <td data-craft-keep="${key}"></td></tr>`;
+    }).join("");
+    return `<table class="sov-matrix sov-craft-keep"><thead><tr><th></th>
+      <th title="What the ticked resources use per hour, rounded up.">Crafting uses</th>
+      <th data-key="craftingExtra" title="Surplus to keep on top of what crafting uses.">Extra</th>
+      <th title="What a sov plan must leave free per hour. Crafting is paid out of this, so only the extra builds up.">Keep</th>
+    </tr></thead><tbody>${rows}</tbody></table>`;
+  }
+  function craftingHtml(settings) {
+    return `<p class="sov-hint">Tick the resources in constant production. Costs are per hour at level 20.</p>
+    ${craftedItemsHtml(settings)}
+    <p class="sov-heading">Keep per Hour</p>
+    ${fieldHtml(fieldOf("keepFromCrafting"), settings)}
+    <p class="sov-hint sov-craft-off">Off: plans use Production\u2019s Keep per hour as typed.</p>
+    <div class="sov-craft-on">${fieldHtml(fieldOf("craftingExtraAs"), settings)}
+      ${craftingKeepHtml(settings)}</div>`;
   }
   function milsovFieldHtml(f, structure) {
     const opts = MILSOV_STRUCTURES.map((s) => `<option value="${s.key}"${s.key === structure ? " selected" : ""}>${s.unit}</option>`).join("");
@@ -3759,6 +3928,7 @@
     else control = numberInputHtml(f, hook, id);
     return fieldRowHtml({ id, label: escapeHtml(f.label), control, row: attr("title", f.hint) });
   }
+  var fieldOf = (key) => SETTINGS_FIELDS.find((f) => f.key === key);
   function fieldHtml(f, settings) {
     const v = settings[f.key];
     switch (f.type) {
@@ -3788,6 +3958,7 @@
     Research: [ICONS.research],
     Production: BASIC_RESOURCES.map((res) => ICONS[res]),
     "City Buildings": [ICONS.troops, ICONS.mana],
+    Crafting: [ICONS.bows, ICONS.swords],
     Sovereignty: [ICONS.sovereignty],
     "Site Filters": [ICONS.diplomacy]
   };
@@ -3816,7 +3987,8 @@
         return `${count(Math.round(researchInUse(s)))}/hr${s.rpCalibration ? " \xB7 measured" : ""}`;
       case "Production": {
         const on = (o) => Object.values(o ?? {}).filter(Boolean).length;
-        const [prestige, minimums, imports] = [s.prestige, s.resourceMinimums, s.resourceImports].map(on);
+        const [prestige, imports] = [s.prestige, s.resourceImports].map(on);
+        const minimums = MINIMUM_KEYS.filter((k) => resourceMinimum(s, k)).length;
         const boosters = on(s.resourceBoosters) + (s.flourMill ? 1 : 0);
         return [
           boosters && plural(boosters, "booster"),
@@ -3828,6 +4000,10 @@
       case "City Buildings": {
         const n = Object.values(s.upkeepBuildings ?? {}).reduce((a, v) => a + v, 0);
         return n ? plural(n, "building") : "none";
+      }
+      case "Crafting": {
+        const names = CRAFTED_ITEMS.filter((i) => s.craftedItems?.[i.key]).map((i) => i.name);
+        return names.length > 3 ? `${names.length} resources` : names.join(", ") || "none";
       }
       case "Sovereignty": {
         const structure = MILSOV_STRUCTURES.find((m) => m.key === s.milsovStructure);
@@ -3903,7 +4079,7 @@
     return townAt(profiles, profiles.active) ? "Read from the game as the town is now. Nothing is saved for it until you change something here." : "Used by Site Search, and by Optimal Sovereignty for any tile that is not one of your towns. Pick a town above to configure it.";
   }
   function toCheckText(town) {
-    const names = (town?.toCheck ?? []).map((key) => SETTINGS_FIELDS.find((f) => f.key === key).label.replace(/ \(.*/, ""));
+    const names = (town?.toCheck ?? []).map((key) => fieldOf(key).label.replace(/ \(.*/, ""));
     return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join("");
   }
   function calculatedFoodText(town, consumption) {
@@ -3912,6 +4088,7 @@
     return `Calculated population with current buildings at level 20${town.population === consumption ? "" : `: ${count(town.population)}`}.${left.length ? ` Slots not counted: ${left.join(", ")}.` : ""}`;
   }
   var POPULATION_NOTE = '<p class="sov-hint sov-calc-note"></p><p class="sov-hint sov-pop-note" hidden title="The population now, from the game\u2019s Taxation, Resources or Castle page. Plans are for the grown city, so Food Consumed per Hour stays as you set it."></p>';
+  var GROUP_HTML = { Production: productionMatrixHtml, Crafting: craftingHtml };
   function settingsFormHtml(settings) {
     const groups = [];
     for (const f of SETTINGS_FIELDS) {
@@ -3920,7 +4097,7 @@
       groups.at(-1).fields.push(f);
     }
     const body = groups.map((g) => {
-      const fields = g.name === "Production" ? productionMatrixHtml(settings) : g.fields.map((f) => subsectionHtml(f) + fieldHtml(f, settings) + (f.key === "cityConsumption" ? POPULATION_NOTE : "")).join("");
+      const fields = GROUP_HTML[g.name]?.(settings) ?? g.fields.map((f) => subsectionHtml(f) + fieldHtml(f, settings) + (f.key === "cityConsumption" ? POPULATION_NOTE : "")).join("");
       const extra = g.fields.some((f) => f.key === "isCapital") ? '<div class="sov-derived"></div><p class="sov-derived-food"></p>' : "";
       return sectionHtml({
         name: g.name,
@@ -5200,7 +5377,7 @@
       <section data-pane="focus" hidden>${focusFormHtml(DEFAULT_FOCUS, opening)}</section>
       <section data-pane="config" hidden>${profileBarHtml()}${settingsFormHtml(opening)}</section>
     </div>`;
-    root.querySelector(".sov-build").textContent = false ? "dev" : "3.1.0";
+    root.querySelector(".sov-build").textContent = false ? "dev" : "3.2.0";
     shadow.appendChild(root);
     const openSections = new Set(loadOpenSections());
     for (const sec of root.querySelectorAll(".sov-sec")) sec.open = openSections.has(sec.dataset.sec);
@@ -5390,6 +5567,20 @@
             out.resourceMinimums = parseResourceMinimums(raw);
             break;
           }
+          case "craftedItems": {
+            const raw = {};
+            for (const row of craftRows()) raw[craftRowItem(row)] = row.querySelector("[data-craft]").checked;
+            out.craftedItems = parseCraftedItems(raw);
+            break;
+          }
+          case "craftingExtra": {
+            const raw = { amount: {}, percent: {} };
+            for (const el of form.querySelectorAll("[data-extra]")) {
+              raw[el.dataset.extraAs][el.dataset.extra] = el.value;
+            }
+            out.craftingExtra = parseCraftingExtra(raw);
+            break;
+          }
           case "imports": {
             const raw = {};
             for (const key of IMPORT_KEYS) {
@@ -5451,6 +5642,18 @@
               form.querySelector(`[data-minimum="${key}"]`).value = v?.[key] ?? 0;
             }
             break;
+          case "craftedItems":
+            for (const row of craftRows()) {
+              const pick = row.querySelector("[data-craft-pick]");
+              if (pick) ([...pick.options].find((o) => v?.[o.value]) ?? pick.options[0]).selected = true;
+              row.querySelector("[data-craft]").checked = !!v?.[craftRowItem(row)];
+            }
+            break;
+          case "craftingExtra":
+            for (const el of form.querySelectorAll("[data-extra]")) {
+              el.value = v?.[el.dataset.extraAs]?.[el.dataset.extra] ?? 0;
+            }
+            break;
           case "imports":
             for (const key of IMPORT_KEYS) {
               form.querySelector(`[data-import-of="${key}"]`).value = v?.[key] ?? 0;
@@ -5470,6 +5673,46 @@
     }
     function terrainInputs(key) {
       return form.querySelectorAll(`.sov-f-block[data-key="${key}"] [data-terrain]`);
+    }
+    const craftRows = () => form.querySelectorAll("[data-craft-row]");
+    function craftRowItem(row) {
+      return row.querySelector("[data-craft-pick]")?.value ?? row.dataset.craftRow;
+    }
+    let showUnbuilt = false;
+    function syncCraftedItems(s, built) {
+      let unbuilt = 0;
+      for (const row of craftRows()) {
+        const item = CRAFTED_ITEMS.find((i) => i.key === craftRowItem(row));
+        const making = s.craftedItems[item.key];
+        const missing = !!built && !making && !built.includes(row.dataset.building);
+        if (missing) unbuilt++;
+        row.hidden = missing && !showUnbuilt;
+        row.classList.toggle("sov-has", making);
+        row.querySelector(".sov-uses").outerHTML = itemUsesHtml(s, item);
+      }
+      form.querySelector('.sov-f[data-key="gnomeBrew"]').hidden = !s.craftedItems.beer;
+      const more = form.querySelector(".sov-unbuilt");
+      more.hidden = !unbuilt;
+      more.textContent = `${showUnbuilt ? "Hide" : "Show"} ${unbuilt} not built in this town`;
+      form.querySelector(".sov-craft-short").textContent = craftingShortText(s);
+    }
+    function syncCraftingKeep(s) {
+      const on = s.keepFromCrafting;
+      form.querySelector(".sov-craft-off").hidden = on;
+      form.querySelector(".sov-craft-on").hidden = !on;
+      form.querySelector('th[data-key="craftingExtra"]').textContent = s.craftingExtraAs === "percent" ? "Extra %" : "Extra";
+      for (const el of form.querySelectorAll("[data-extra]")) {
+        el.hidden = el.dataset.extraAs !== s.craftingExtraAs;
+      }
+      for (const key of MINIMUM_KEYS) {
+        const { use, keep } = craftingKeep(s, key);
+        form.querySelector(`[data-craft-use="${key}"]`).textContent = count(use);
+        form.querySelector(`[data-craft-keep="${key}"]`).textContent = count(keep);
+        form.querySelector(`[data-minimum="${key}"]`).hidden = on;
+        const shown = form.querySelector(`[data-auto-keep="${key}"]`);
+        shown.hidden = !on;
+        shown.textContent = count(keep);
+      }
     }
     function syncCaster(chosen) {
       form.querySelector('select[data-key="natureFrom"]').innerHTML = casterOptionsHtml(profiles, chosen);
@@ -5527,6 +5770,8 @@
       for (const el of form.querySelectorAll("[data-upkeep]")) {
         el.closest(".sov-f").classList.toggle("sov-has", Number(el.value) > 0);
       }
+      syncCraftedItems(s, gameTown?.built);
+      syncCraftingKeep(s);
       form.querySelector(".sov-derived").innerHTML = capitalDerivedHtml(s);
       const bOther = computeBOther(s);
       form.querySelector(".sov-derived-food").textContent = `Food production bonuses total ${bOther >= 0 ? "+" : ""}${bOther}%.`;
@@ -5659,6 +5904,9 @@
         writeSettings(townAt(profiles, key) ? { ...profiles.settings, ...townPart(DEFAULT_SETTINGS) } : DEFAULT_SETTINGS);
       } else if (e.target.closest(".sov-prefill")) {
         prefill();
+      } else if (e.target.closest(".sov-unbuilt")) {
+        showUnbuilt = !showUnbuilt;
+        refresh({ save: false });
       }
     });
     menu.addEventListener("change", () => {
@@ -6337,6 +6585,12 @@
           break;
         case "minimums":
           out.resourceMinimums = parseResourceMinimums(v);
+          break;
+        case "craftedItems":
+          out.craftedItems = parseCraftedItems(v);
+          break;
+        case "craftingExtra":
+          out.craftingExtra = parseCraftingExtra(v);
           break;
         case "imports":
           out.resourceImports = parseResourceImports(v);
@@ -7253,6 +7507,28 @@
     },
     { key: "tradeOffice", group: "Trade", name: "Trade Office", consumes: { wood: 2800, clay: 690, stone: 1580 } }
   ];
+  var CRAFTED_ITEMS = [
+    { key: "horses", name: "Horses", building: "Paddock", seconds: 4800, uses: { wood: 20, iron: 5, food: 60, gold: 7 } },
+    { key: "livestock", name: "Livestock", building: "Common Ground", seconds: 4200, uses: { wood: 20, food: 40, gold: 5 } },
+    { key: "beer", name: "Beer", building: "Brewery", seconds: 2400, uses: { wood: 10, clay: 5, iron: 5, food: 25, gold: 1 } },
+    { key: "books", name: "Books", building: "Book Binder", seconds: 6e3, uses: { wood: 30, research: 25, gold: 5 } },
+    { key: "spears", name: "Spears", building: "Spearmaker", seconds: 2700, uses: { wood: 30, clay: 5, iron: 20, gold: 1 } },
+    { key: "swords", name: "Swords", building: "Blacksmith", seconds: 3600, uses: { wood: 30, clay: 15, iron: 40, stone: 5, gold: 2 } },
+    { key: "bows", name: "Bows", building: "Fletcher", seconds: 4200, uses: { wood: 50, clay: 5, iron: 15, gold: 2 } },
+    { key: "saddles", name: "Saddles", building: "Saddlemaker", seconds: 4800, uses: { wood: 10, clay: 5, iron: 10, gold: 5, livestock: 2 } },
+    { key: "leatherArmour", name: "Leather Armour", building: "Tannery", seconds: 3300, uses: { wood: 10, clay: 5, iron: 15, gold: 3, livestock: 1 } },
+    { key: "chainmail", name: "Chainmail", building: "Blacksmith", seconds: 4800, uses: { wood: 50, clay: 15, iron: 60, gold: 4 } },
+    { key: "plateArmour", name: "Plate Armour", building: "Forge", seconds: 5400, uses: { wood: 60, clay: 20, iron: 80, gold: 7 } },
+    {
+      key: "siegeBlocks",
+      name: "Siege Blocks",
+      building: "Siege Workshop",
+      seconds: 14400,
+      uses: { wood: 100, clay: 40, iron: 70, stone: 100, gold: 12, livestock: 2, books: 1 }
+    }
+  ];
+  var CRAFTING_SPEED_L20 = 10;
+  var GNOME_BREW_FOOD = 5;
   var BUILDING_POPULATION = Object.fromEntries([
     [2e3, ["Trade Office"]],
     [1796, ["Archers' Field", "Cavalry Parade Ground", "Infantry Quarters", "Spearmens' Billets"]],
@@ -7358,6 +7634,18 @@
     // Surplus per hour the plan must leave free. Food is counted after what the
     // city eats, research after what the claims cost.
     resourceMinimums: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 },
+    // Which CRAFTED_ITEMS are in constant production.
+    craftedItems: Object.fromEntries(CRAFTED_ITEMS.map((i) => [i.key, false])),
+    gnomeBrew: false,
+    // On, what crafting uses and craftingExtra stand in for resourceMinimums. Off
+    // by default, or a profile saved without it would lose the minimums typed in.
+    keepFromCrafting: false,
+    craftingExtraAs: "amount",
+    // Kept on top of what crafting uses: per hour, or as a percentage of it.
+    craftingExtra: {
+      amount: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 },
+      percent: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 }
+    },
     // Brought in per hour, by trade or from your other towns.
     resourceImports: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0 },
     prestige: {
@@ -7434,7 +7722,26 @@
   function resourceBonus(s, resource) {
     return boosterBonus(s, resource) + prestigeBonus(s, resource);
   }
+  function itemsPerHour(item) {
+    return 3600 * CRAFTING_SPEED_L20 / item.seconds;
+  }
+  function itemUses(s, item) {
+    const each = { ...item.uses };
+    if (item.key === "beer" && s.gnomeBrew) each.food -= GNOME_BREW_FOOD;
+    return Object.fromEntries(Object.entries(each).map(([res, n]) => [res, n * itemsPerHour(item)]));
+  }
+  function craftingUse(s, resource) {
+    return CRAFTED_ITEMS.filter((i) => s.craftedItems?.[i.key]).reduce((sum, i) => sum + (itemUses(s, i)[resource] ?? 0), 0);
+  }
+  var roundUp = (n) => Math.max(0, Math.ceil(n - EPS));
+  function craftingKeep(s, resource) {
+    const use = roundUp(craftingUse(s, resource));
+    const typed = s.craftingExtra?.[s.craftingExtraAs]?.[resource] ?? 0;
+    const extra = s.craftingExtraAs === "percent" ? roundUp(use * typed / 100) : typed;
+    return { use, keep: use + extra };
+  }
   function resourceMinimum(s, resource) {
+    if (s.keepFromCrafting) return craftingKeep(s, resource).keep;
     const v = s.resourceMinimums?.[resource];
     return Number.isFinite(v) && v > 0 ? v : 0;
   }
@@ -8280,6 +8587,30 @@
       label: "How many of each at level 20",
       type: "upkeepBuildings"
     },
+    { key: "craftedItems", group: "Crafting", label: "In Constant Production", type: "craftedItems" },
+    {
+      key: "gnomeBrew",
+      group: "Crafting",
+      label: \`Gnome Brew (\\u2212\${GNOME_BREW_FOOD} food per Beer)\`,
+      type: "checkbox",
+      hint: "A discovery each city earns for itself."
+    },
+    {
+      key: "keepFromCrafting",
+      group: "Crafting",
+      label: "Set from Crafting",
+      type: "checkbox",
+      hint: "Fills in Production\\u2019s Keep per hour from what you ticked above, plus any extra. Turn it off to type your own."
+    },
+    {
+      key: "craftingExtraAs",
+      group: "Crafting",
+      label: "Extra As",
+      type: "select",
+      options: [{ value: "amount", label: "Amount per hour" }, { value: "percent", label: "% of crafting use" }],
+      hint: "Amount per hour adds a fixed number. % of crafting use adds a share of what crafting uses."
+    },
+    { key: "craftingExtra", group: "Crafting", label: "Extra", type: "craftingExtra" },
     { key: "rClaim", group: "Sovereignty", label: "Claim Radius", type: "number", min: 1, max: 6, integer: true, fallback: 2 },
     { key: "maxBuildings", group: "Sovereignty", label: "Maximum Buildings", type: "number", min: 0, max: 200, integer: true, fallback: 20 },
     { key: "milsovStructure", group: "Sovereignty", label: "Military Structure", type: "milsov" },

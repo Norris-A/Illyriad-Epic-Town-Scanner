@@ -12,6 +12,7 @@ import {
   parseRpCalibration,
   parseResourceBoosters,
   parseUpkeepBuildings,
+  parseCraftedItems,
   parseTerrains,
   scanSettingsDiffer,
   sitePlanSettings,
@@ -25,6 +26,8 @@ import {
   plotBarHtml,
   focusFormHtml,
   scanFormHtml,
+  craftingShortText,
+  itemUsesHtml,
 } from '../src/ui/forms.js';
 import { clampPanelPosition } from '../src/ui/layout.js';
 import { isWorldMapHash } from '../src/map-view.js';
@@ -33,10 +36,13 @@ import { PRODUCTION_ICONS, UPKEEP_GROUP_ICONS } from '../src/game-icons.js';
 import {
   DEFAULT_SETTINGS,
   BASIC_RESOURCES,
+  CRAFTED_ITEMS,
+  MINIMUM_KEYS,
   PLOT_KEYS,
   PLOT_TOTAL,
   PRESTIGE_KEYS,
   MILSOV_STRUCTURES,
+  BUILDING_POPULATION,
   UPKEEP_BUILDINGS,
   SETTLE_TERRAINS,
   TERRAIN_NAMES,
@@ -124,6 +130,10 @@ test('the markup carries every hook createPanel reads back out of it', () => {
     ...BASIC_RESOURCES.map((r) => `data-booster="${r}"`),
     ...BASIC_RESOURCES.map((r) => `data-minimum="${r}"`),
     ...UPKEEP_BUILDINGS.map((b) => `data-upkeep="${b.key}"`),
+    ...new Set(CRAFTED_ITEMS.map((i) => `data-building="${i.building}"`)),
+    ...MINIMUM_KEYS.flatMap((k) => [`data-extra="${k}"`, `data-craft-use="${k}"`,
+      `data-craft-keep="${k}"`, `data-auto-keep="${k}"`]),
+    'data-craft-pick', 'sov-unbuilt', 'sov-craft-short', 'sov-craft-off', 'sov-craft-on',
     ...PRESTIGE_KEYS.map((k) => `data-prestige="${k}"`),
     'select data-key="milsovStructure"',
     ...PLOT_KEYS.map((p) => `data-plot="${p}"`),
@@ -143,7 +153,7 @@ test('the markup carries every hook createPanel reads back out of it', () => {
     } else if (f.type === 'select' || f.type === 'caster') {
       assert.ok(where.includes(`<select data-key="${f.key}"`), `${f.key} is not a select`);
     } else if (!['plots', 'milsov', 'calibration', 'boosters', 'upkeepBuildings', 'prestige',
-      'minimums', 'imports', 'terrains'].includes(f.type)) {
+      'minimums', 'imports', 'terrains', 'craftedItems', 'craftingExtra'].includes(f.type)) {
       assert.ok(where.includes(`<input type="number" data-key="${f.key}"`), `${f.key} is not a number input`);
     }
   }
@@ -467,6 +477,49 @@ test('an upkeep building count reads back as a whole number, blank as none', () 
   assert.equal(parsed.spearmensBillets, 2);
   assert.equal(parsed.infantryQuarters, 0, 'a missing row is none built');
   assert.deepEqual(parseUpkeepBuildings(DEFAULT_SETTINGS.upkeepBuildings), DEFAULT_SETTINGS.upkeepBuildings);
+});
+
+// --- crafting ---
+
+test('a building makes one item at a time', () => {
+  const parsed = parseCraftedItems({ swords: true, chainmail: true, bows: 1, nonsense: true });
+  assert.deepEqual(Object.keys(parsed).filter((k) => parsed[k]), ['swords', 'bows']);
+  assert.equal(parseCraftedItems({ chainmail: true }).chainmail, true);
+});
+
+test('every crafted item names a building the game does and uses known resources', () => {
+  const known = new Set([...MINIMUM_KEYS, ...CRAFTED_ITEMS.map((i) => i.key)]);
+  for (const i of CRAFTED_ITEMS) {
+    assert.ok(i.building in BUILDING_POPULATION, i.building);
+    assert.deepEqual(Object.keys(i.uses).filter((res) => !known.has(res)), [], i.name);
+  }
+});
+
+test('the form opens on the item the Blacksmith is making', () => {
+  const html = settingsFormHtml({ ...DEFAULT_SETTINGS, craftedItems: { chainmail: true } });
+  assert.match(html, /<option value="chainmail" selected>/);
+  assert.match(html, /data-craft id="sov-cb-craft-swords" checked/);
+});
+
+test("a crafting row's tooltip gives the exact rate, livestock included", () => {
+  const leather = CRAFTED_ITEMS.find((i) => i.key === 'leatherArmour');
+  assert.match(itemUsesHtml(DEFAULT_SETTINGS, leather),
+    /title="Makes 10\.91 an hour from 109\.09 wood, .*10\.91 livestock"/);
+});
+
+test('what crafting is short of is only what the town does not make itself', () => {
+  const text = (...keys) => craftingShortText({ craftedItems: Object.fromEntries(keys.map((k) => [k, true])) });
+  assert.equal(text('bows', 'livestock'), '');
+  assert.equal(text('leatherArmour'), 'Uses 10.91 livestock an hour. Bring them in.');
+  assert.equal(text('leatherArmour', 'livestock'),
+    'Uses 10.91 livestock an hour and makes 8.57. Bring in the other 2.34.');
+  assert.equal(text('siegeBlocks', 'livestock', 'books'), '');
+});
+
+test('the summaries count what crafting sets', () => {
+  const s = { ...DEFAULT_SETTINGS, flourMill: false, craftedItems: { bows: true, beer: true }, keepFromCrafting: true };
+  assert.equal(sectionSummaryHtml('Crafting', s), 'Beer, Bows');
+  assert.equal(sectionSummaryHtml('Production', s), '5 minimums');
 });
 
 // --- the terrain filter ---

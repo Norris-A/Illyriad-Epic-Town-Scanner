@@ -12,6 +12,8 @@ import {
   parseRpCalibration,
   parseResourceBoosters,
   parseUpkeepBuildings,
+  parseCraftedItems,
+  parseCraftingExtra,
   parseResourceImports,
   parseResourceMinimums,
   parsePrestige,
@@ -103,6 +105,12 @@ export function sanitizeSettings(raw) {
         break;
       case 'minimums':
         out.resourceMinimums = parseResourceMinimums(v);
+        break;
+      case 'craftedItems':
+        out.craftedItems = parseCraftedItems(v);
+        break;
+      case 'craftingExtra':
+        out.craftingExtra = parseCraftingExtra(v);
         break;
       case 'imports':
         out.resourceImports = parseResourceImports(v);

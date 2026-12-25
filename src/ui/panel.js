@@ -7,6 +7,7 @@
 
 import {
   BASIC_RESOURCES,
+  CRAFTED_ITEMS,
   DEFAULT_SETTINGS,
   IMPORT_KEYS,
   MINIMUM_KEYS,
@@ -17,7 +18,7 @@ import {
 } from '../constants.js';
 import { APP_ICON_SVG, GLYPHS } from '../app-icons.js';
 import { CHANGELOG } from '../changelog.js';
-import { computeBOther } from '../scoring.js';
+import { computeBOther, craftingKeep } from '../scoring.js';
 import { DEFAULT_FOCUS } from '../focus.js';
 import {
   profileKey, profileLabel, profileSettings, townAt, townPart, withChecked, withEdit, withoutTown,
@@ -32,6 +33,8 @@ import {
   parseRpCalibration,
   parseResourceBoosters,
   parseUpkeepBuildings,
+  parseCraftedItems,
+  parseCraftingExtra,
   parseResourceImports,
   parseResourceMinimums,
   parsePrestige,
@@ -51,8 +54,10 @@ import {
   capitalDerivedHtml,
   casterOptionsHtml,
   changelogHtml,
+  craftingShortText,
   focusFormHtml,
   importListHtml,
+  itemUsesHtml,
   plotBarHtml,
   profileBarHtml,
   profileHintText,
@@ -385,6 +390,20 @@ export function createPanel({
           out.resourceMinimums = parseResourceMinimums(raw);
           break;
         }
+        case 'craftedItems': {
+          const raw = {};
+          for (const row of craftRows()) raw[craftRowItem(row)] = row.querySelector('[data-craft]').checked;
+          out.craftedItems = parseCraftedItems(raw);
+          break;
+        }
+        case 'craftingExtra': {
+          const raw = { amount: {}, percent: {} };
+          for (const el of form.querySelectorAll('[data-extra]')) {
+            raw[el.dataset.extraAs][el.dataset.extra] = el.value;
+          }
+          out.craftingExtra = parseCraftingExtra(raw);
+          break;
+        }
         case 'imports': {
           const raw = {};
           for (const key of IMPORT_KEYS) {
@@ -452,6 +471,18 @@ export function createPanel({
             form.querySelector(`[data-minimum="${key}"]`).value = v?.[key] ?? 0;
           }
           break;
+        case 'craftedItems':
+          for (const row of craftRows()) {
+            const pick = row.querySelector('[data-craft-pick]');
+            if (pick) ([...pick.options].find((o) => v?.[o.value]) ?? pick.options[0]).selected = true;
+            row.querySelector('[data-craft]').checked = !!v?.[craftRowItem(row)];
+          }
+          break;
+        case 'craftingExtra':
+          for (const el of form.querySelectorAll('[data-extra]')) {
+            el.value = v?.[el.dataset.extraAs]?.[el.dataset.extra] ?? 0;
+          }
+          break;
         case 'imports':
           for (const key of IMPORT_KEYS) {
             form.querySelector(`[data-import-of="${key}"]`).value = v?.[key] ?? 0;
@@ -472,6 +503,56 @@ export function createPanel({
 
   function terrainInputs(key) {
     return form.querySelectorAll(`.sov-f-block[data-key="${key}"] [data-terrain]`);
+  }
+
+  const craftRows = () => form.querySelectorAll('[data-craft-row]');
+
+  /** The key of the item a crafting row is set to make. */
+  function craftRowItem(row) {
+    return row.querySelector('[data-craft-pick]')?.value ?? row.dataset.craftRow;
+  }
+
+  // Whether the crafting buildings the town does not have are listed too.
+  let showUnbuilt = false;
+
+  /** Show what each crafting row uses, and only the rows in use or `built` unless asked for all. */
+  function syncCraftedItems(s, built) {
+    let unbuilt = 0;
+    for (const row of craftRows()) {
+      const item = CRAFTED_ITEMS.find((i) => i.key === craftRowItem(row));
+      const making = s.craftedItems[item.key];
+      const missing = !!built && !making && !built.includes(row.dataset.building);
+      if (missing) unbuilt++;
+      row.hidden = missing && !showUnbuilt;
+      row.classList.toggle('sov-has', making);
+      row.querySelector('.sov-uses').outerHTML = itemUsesHtml(s, item);
+    }
+    form.querySelector('.sov-f[data-key="gnomeBrew"]').hidden = !s.craftedItems.beer;
+    const more = form.querySelector('.sov-unbuilt');
+    more.hidden = !unbuilt;
+    more.textContent = `${showUnbuilt ? 'Hide' : 'Show'} ${unbuilt} not built in this town`;
+    form.querySelector('.sov-craft-short').textContent = craftingShortText(s);
+  }
+
+  /** Show what crafting keeps per hour, here and in Production when it is set from here. */
+  function syncCraftingKeep(s) {
+    const on = s.keepFromCrafting;
+    form.querySelector('.sov-craft-off').hidden = on;
+    form.querySelector('.sov-craft-on').hidden = !on;
+    form.querySelector('th[data-key="craftingExtra"]').textContent =
+      s.craftingExtraAs === 'percent' ? 'Extra %' : 'Extra';
+    for (const el of form.querySelectorAll('[data-extra]')) {
+      el.hidden = el.dataset.extraAs !== s.craftingExtraAs;
+    }
+    for (const key of MINIMUM_KEYS) {
+      const { use, keep } = craftingKeep(s, key);
+      form.querySelector(`[data-craft-use="${key}"]`).textContent = count(use);
+      form.querySelector(`[data-craft-keep="${key}"]`).textContent = count(keep);
+      form.querySelector(`[data-minimum="${key}"]`).hidden = on;
+      const shown = form.querySelector(`[data-auto-keep="${key}"]`);
+      shown.hidden = !on;
+      shown.textContent = count(keep);
+    }
   }
 
   /** Offer the towns Nature's Bounty can be cast from, with `chosen` picked. */
@@ -544,6 +625,9 @@ export function createPanel({
     for (const el of form.querySelectorAll('[data-upkeep]')) {
       el.closest('.sov-f').classList.toggle('sov-has', Number(el.value) > 0);
     }
+
+    syncCraftedItems(s, gameTown?.built);
+    syncCraftingKeep(s);
 
     form.querySelector('.sov-derived').innerHTML = capitalDerivedHtml(s);
     const bOther = computeBOther(s);
@@ -731,6 +815,9 @@ export function createPanel({
         : DEFAULT_SETTINGS);
     } else if (e.target.closest('.sov-prefill')) {
       prefill();
+    } else if (e.target.closest('.sov-unbuilt')) {
+      showUnbuilt = !showUnbuilt;
+      refresh({ save: false });
     }
   });
 

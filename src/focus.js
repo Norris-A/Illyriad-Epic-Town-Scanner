@@ -3,13 +3,14 @@
 // prepareSite. isCandidateSite is not called: a tile the scan would exclude can
 // still be planned here.
 
-import { PLOT_KEYS, PLOT_TOTAL } from './constants.js';
+import { MINIMUM_KEYS, PLOT_KEYS, PLOT_TOTAL } from './constants.js';
 import {
   indexPayload, tileKey, parseRs, collectNeighbourhood, isSettleable, claimLevel,
   townIdentity, isTownsClaim, extractTowns,
 } from './payload.js';
 import {
   prepareSite, planSiteAt, scoreSiteFrom, claimUpkeep, chanceryFactor, distance,
+  resourceMinimum,
 } from './scoring.js';
 
 export const DEFAULT_FOCUS = {
@@ -198,7 +199,8 @@ export function focusSite({ payload, focus, settings }) {
   if (homeTown) effective = { ...effective, homeTown };
 
   // Kept claims are charged as a research minimum, so the ceiling and the
-  // military budget read them from one field. `keptClaimRp` puts them on the
+  // military budget read them from one field. keepFromCrafting goes off, as
+  // the minimums then hold what it set. `keptClaimRp` puts the claims on the
   // balance, as research and as gold.
   const kept = preserveTown
     ? keptClaims({
@@ -212,14 +214,13 @@ export function focusSite({ payload, focus, settings }) {
     })
     : null;
   if (preserveTown) {
+    const minimums = Object.fromEntries(MINIMUM_KEYS.map((k) => [k, resourceMinimum(effective, k)]));
     effective = {
       ...effective,
       preserveTown,
       keptClaimRp: kept.rp,
-      resourceMinimums: {
-        ...effective.resourceMinimums,
-        research: (effective.resourceMinimums?.research ?? 0) + kept.rp,
-      },
+      keepFromCrafting: false,
+      resourceMinimums: { ...minimums, research: minimums.research + kept.rp },
     };
   }
 

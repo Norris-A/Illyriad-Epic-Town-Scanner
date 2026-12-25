@@ -20,10 +20,11 @@ const buildingNames = (slots) => Object.values(slots ?? {}).map((slot) => slot?.
 
 /**
  * The named towns in `towns`, by name, each as `{ key, x, y, name, settings,
- * population, uncounted }`. `settings` holds what the import fills: plots,
+ * population, uncounted, built }`. `settings` holds what the import fills: plots,
  * resourceBoosters, flourMill and upkeepBuildings. `population` is what the
  * buildings come to at level 20, and `uncounted` names each slot it leaves out:
- * 'Empty', or a building with no known figure.
+ * 'Empty', or a building with no known figure. `built` names what stands off the
+ * resource plots.
  */
 export function readGameTowns(towns) {
   return Object.values(towns ?? {})
@@ -45,6 +46,7 @@ export function readGameTowns(towns) {
         name: t.name,
         population: all.reduce((sum, n) => sum + (BUILDING_POPULATION[n] ?? 0), 0),
         uncounted: all.filter((n) => !(n in BUILDING_POPULATION)),
+        built,
         settings: {
           plots,
           resourceBoosters: Object.fromEntries(

@@ -5,8 +5,10 @@
 import {
   ALLEMBINE_RP,
   BASIC_RESOURCES,
+  CRAFTED_ITEMS,
   DEFAULT_CITY_CONSUMPTION,
   FLOUR_MILL_L20,
+  GNOME_BREW_FOOD,
   IMPORT_KEYS,
   MILSOV_STRUCTURES,
   MINIMUM_KEYS,
@@ -100,6 +102,22 @@ export function parseResourceMinimums(raw) {
     out[key] = clampNumber(raw?.[key], { min: 0, max: 1e7, integer: true, fallback: 0 });
   }
   return out;
+}
+
+/** Read which items are in constant production, no more than one from each building. */
+export function parseCraftedItems(raw) {
+  const out = {};
+  const busy = new Set();
+  for (const { key, building } of CRAFTED_ITEMS) {
+    out[key] = !!raw?.[key] && !busy.has(building);
+    if (out[key]) busy.add(building);
+  }
+  return out;
+}
+
+/** Read the extra kept on top of crafting, whose two readings are held side by side. */
+export function parseCraftingExtra(raw) {
+  return { amount: parseResourceMinimums(raw?.amount), percent: parseResourceMinimums(raw?.percent) };
 }
 
 export function parseResourceImports(raw) {
@@ -235,6 +253,32 @@ export const SETTINGS_FIELDS = [
     label: 'How many of each at level 20',
     type: 'upkeepBuildings',
   },
+
+  { key: 'craftedItems', group: 'Crafting', label: 'In Constant Production', type: 'craftedItems' },
+  {
+    key: 'gnomeBrew',
+    group: 'Crafting',
+    label: `Gnome Brew (−${GNOME_BREW_FOOD} food per Beer)`,
+    type: 'checkbox',
+    hint: 'A discovery each city earns for itself.',
+  },
+  {
+    key: 'keepFromCrafting',
+    group: 'Crafting',
+    label: 'Set from Crafting',
+    type: 'checkbox',
+    hint: 'Fills in Production’s Keep per hour from what you ticked above, plus any extra. '
+      + 'Turn it off to type your own.',
+  },
+  {
+    key: 'craftingExtraAs',
+    group: 'Crafting',
+    label: 'Extra As',
+    type: 'select',
+    options: [{ value: 'amount', label: 'Amount per hour' }, { value: 'percent', label: '% of crafting use' }],
+    hint: 'Amount per hour adds a fixed number. % of crafting use adds a share of what crafting uses.',
+  },
+  { key: 'craftingExtra', group: 'Crafting', label: 'Extra', type: 'craftingExtra' },
 
   { key: 'rClaim', group: 'Sovereignty', label: 'Claim Radius', type: 'number', min: 1, max: 6, integer: true, fallback: 2 },
   { key: 'maxBuildings', group: 'Sovereignty', label: 'Maximum Buildings', type: 'number', min: 0, max: 200, integer: true, fallback: 20 },

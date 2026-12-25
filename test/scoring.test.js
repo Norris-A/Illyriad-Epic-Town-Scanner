@@ -10,6 +10,7 @@ import {
   tFood, tRp, tMax, goldNet, claimUpkeep, distance, knapsack, recoverSet, scoreSite,
   milsovHeadroom, planMilsov, tRes, surplusAt, milsovUpkeep,
   prepareSite, planSiteAt, settableTax, buildingUpkeep, chanceryFactor, taxesThatRun,
+  craftingKeep, craftingUse, resourceMinimum,
 } from '../src/scoring.js';
 import {
   DEFAULT_SETTINGS, BASIC_YIELD_L20, FARM_YIELD_L20, BASIC_RESOURCES, PLOT_KEYS,
@@ -1532,4 +1533,37 @@ test('a basic resource short of its upkeep stops the city running', () => {
   assert.ok(plan, 'food and research hold');
   assert.ok(plan.surplus.wood < 0);
   assert.equal(plan.runs, false);
+});
+
+// --- crafting ---
+
+const crafting = (keys, extra = {}) => ({
+  ...worked, craftedItems: Object.fromEntries(keys.map((k) => [k, true])), ...extra,
+});
+
+test('crafting uses what the recipes come to at level 20', () => {
+  // The hourly totals a player's own planner gives for these six.
+  const s = crafting(['livestock', 'horses', 'beer', 'spears', 'bows', 'leatherArmour'], { gnomeBrew: true });
+  const totals = { wood: 1409, clay: 239, iron: 671, stone: 0, food: 1093, gold: 174, livestock: 11 };
+  for (const [res, n] of Object.entries(totals)) assert.equal(Math.round(craftingUse(s, res)), n, res);
+  close(craftingUse({ ...s, gnomeBrew: false }, 'food') - craftingUse(s, 'food'), 75);
+});
+
+test('the extra goes on top of crafting, as an amount or a share of it', () => {
+  const s = crafting(['bows', 'beer'], {
+    craftingExtraAs: 'amount',
+    craftingExtra: { amount: { wood: 1000, stone: 200 }, percent: { wood: 25, stone: 50 } },
+  });
+  assert.deepEqual(craftingKeep(s, 'wood'), { use: 579, keep: 1579 });
+  assert.equal(craftingKeep(s, 'stone').keep, 200, 'an amount needs nothing crafted');
+  const share = { ...s, craftingExtraAs: 'percent' };
+  assert.deepEqual(craftingKeep(share, 'wood'), { use: 579, keep: 724 });
+  assert.equal(craftingKeep(share, 'stone').keep, 0);
+  assert.equal(craftingKeep(crafting(['spears']), 'wood').use, 400, 'a whole figure is not rounded past itself');
+});
+
+test('crafting stands in for the typed minimums only when it is set to', () => {
+  const s = crafting(['bows'], { resourceMinimums: { ...worked.resourceMinimums, wood: 50 } });
+  assert.equal(resourceMinimum(s, 'wood'), 50);
+  assert.equal(resourceMinimum({ ...s, keepFromCrafting: true }, 'wood'), 429);
 });

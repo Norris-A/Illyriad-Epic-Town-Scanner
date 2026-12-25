@@ -61,6 +61,7 @@ test('each named town is read by name, its buildings counted whatever their leve
   assert.equal(ullamcoVale.upkeepBuildings.chanceryOfEstates, 1);
   assert.equal(ullamcoVale.upkeepBuildings.tradeOffice, 0);
   assert.equal(towns[0].settings.flourMill, false);
+  assert.deepEqual(towns[0].built, ['Wall', 'Carpentry']);
   assert.deepEqual(readGameTowns(undefined), []);
 });
 

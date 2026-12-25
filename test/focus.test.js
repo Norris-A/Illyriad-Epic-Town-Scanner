@@ -270,6 +270,15 @@ test('preserving charges the research and gold the kept claims already cost', ()
   close(surplus.base.rp - surplus.rp, held.plan.uRp + held.kept.rp, 1e-6);
 });
 
+test('kept claims are charged on top of what crafting keeps', () => {
+  const crafting = { ...settings, craftedItems: { books: true, bows: true }, keepFromCrafting: true };
+  const typed = { ...settings, resourceMinimums: { wood: 609, clay: 43, iron: 129, research: 150, gold: 48 } };
+  const [a, b] = [crafting, typed].map((s) => run({ preserveSovereignty: true }, s, withCornerClaims()));
+  assert.ok(a.kept.rp > 0);
+  assert.equal(a.base.tMax, b.base.tMax);
+  assert.deepEqual(a.plan.surplus, b.plan.surplus);
+});
+
 test('a kept claim is ground the plan may still use, and is charged the upgrade only', () => {
   const payload = withOwnClaims(3, 3);
   const held = run({ preserveSovereignty: true }, settings, payload);

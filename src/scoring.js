@@ -8,6 +8,8 @@ import {
   CLAIM_RP_PER_LEVEL_DISTANCE,
   CLAIM_GOLD_PER_RP,
   CHANCERY_DISCOUNT_L20,
+  CRAFTED_ITEMS,
+  CRAFTING_SPEED_L20,
   FOOD_CLAIM_LEVEL,
   MILSOV_UPKEEP_BY_LEVEL,
   MILSOV_UPKEEP_STEP,
@@ -19,6 +21,7 @@ import {
   FLOUR_MILL_L20,
   NATURES_BOUNTY_BY_RETREATS,
   FAMINE_MANAGEMENT,
+  GNOME_BREW_FOOD,
   SOIL_ENRICHMENT,
   ALLEMBINE_RP,
   OVERFLOWING_INSIGHT_RP,
@@ -105,11 +108,44 @@ function resourceBonus(s, resource) {
   return boosterBonus(s, resource) + prestigeBonus(s, resource);
 }
 
+/** How many of one of CRAFTED_ITEMS a level 20 building makes per hour. */
+export function itemsPerHour(item) {
+  return (3600 * CRAFTING_SPEED_L20) / item.seconds;
+}
+
+/** What making `item` without a break uses per hour, livestock and books included. */
+export function itemUses(s, item) {
+  const each = { ...item.uses };
+  if (item.key === 'beer' && s.gnomeBrew) each.food -= GNOME_BREW_FOOD;
+  return Object.fromEntries(Object.entries(each).map(([res, n]) => [res, n * itemsPerHour(item)]));
+}
+
+/** What the items in constant production use of a resource per hour, unrounded. */
+export function craftingUse(s, resource) {
+  return CRAFTED_ITEMS.filter((i) => s.craftedItems?.[i.key])
+    .reduce((sum, i) => sum + (itemUses(s, i)[resource] ?? 0), 0);
+}
+
+// EPS keeps a whole figure whole; the max turns the -0 it makes of 0 back into 0.
+const roundUp = (n) => Math.max(0, Math.ceil(n - EPS));
+
 /**
- * The surplus per hour the user has kept back from sovereignty, for any of
- * MINIMUM_KEYS. Missing or negative is no minimum.
+ * What crafting `use`s per hour, and what to `keep`: that plus the extra. The
+ * extra is worked out from the rounded use, so the figures add up as shown.
+ */
+export function craftingKeep(s, resource) {
+  const use = roundUp(craftingUse(s, resource));
+  const typed = s.craftingExtra?.[s.craftingExtraAs]?.[resource] ?? 0;
+  const extra = s.craftingExtraAs === 'percent' ? roundUp((use * typed) / 100) : typed;
+  return { use, keep: use + extra };
+}
+
+/**
+ * The surplus per hour kept back from sovereignty, for any of MINIMUM_KEYS: set
+ * from crafting, or as typed. Missing or negative is no minimum.
  */
 export function resourceMinimum(s, resource) {
+  if (s.keepFromCrafting) return craftingKeep(s, resource).keep;
   const v = s.resourceMinimums?.[resource];
   return Number.isFinite(v) && v > 0 ? v : 0;
 }

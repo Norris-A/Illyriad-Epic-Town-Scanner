@@ -275,6 +275,21 @@ export const CSS = THEMES + `
 .sov-panel .sov-uses img{width:12px;height:12px;image-rendering:pixelated}
 .sov-panel [data-upkeep-row] input[type=number]{width:52px}
 .sov-panel .sov-has>label{color:var(--text-strong);font-weight:600}
+/* Their own display would beat the attribute. */
+.sov-f[hidden],.sov-panel .sov-auto-keep[hidden]{display:none}
+.sov-panel .sov-by{color:var(--muted);font-size:12px}
+.sov-craft-pick{display:flex;align-items:center;gap:6px}
+.sov-panel .sov-f>.sov-craft-pick{flex:none}
+.sov-craft-pick>label{cursor:pointer}
+.sov-panel [data-craft-row] select{padding:1px 3px}
+.sov-panel [data-craft-row]>.sov-uses{align-items:center;gap:2px;color:var(--text-2);font-size:12px;white-space:nowrap}
+.sov-panel [data-craft-row]>.sov-uses img:not(:first-child){margin-left:4px}
+.sov-f[data-key="gnomeBrew"]{padding-left:14px}
+.sov-panel .sov-craft-keep :is(th,td):not(:first-child){text-align:right}
+.sov-panel .sov-craft-keep td:last-child{color:var(--text-strong);font-weight:700}
+/* The size of the box it stands in for, dashed as it cannot be typed in. */
+.sov-panel .sov-auto-keep{display:inline-block;box-sizing:border-box;width:58px;padding:2px 5px;
+  border:1px dashed var(--line2);border-radius:4px;color:var(--accent-text);text-align:right;cursor:help}
 .sov-terrains{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
 /* Plains alone, then each Small beside its Large. */
 .sov-terrains>:nth-child(2){grid-column:1}

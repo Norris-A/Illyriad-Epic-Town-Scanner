@@ -669,6 +669,36 @@ export const UPKEEP_BUILDINGS = [
   { key: 'tradeOffice', group: 'Trade', name: 'Trade Office', consumes: { wood: 2800, clay: 690, stone: 1580 } },
 ];
 
+// What each crafting building makes, in the order of the game's advanced
+// resources bar: the seconds one takes before the building's level counts, and
+// what it uses (Illypedia). The Blacksmith makes one of its two at a time.
+export const CRAFTED_ITEMS = [
+  { key: 'horses', name: 'Horses', building: 'Paddock', seconds: 4800, uses: { wood: 20, iron: 5, food: 60, gold: 7 } },
+  { key: 'livestock', name: 'Livestock', building: 'Common Ground', seconds: 4200, uses: { wood: 20, food: 40, gold: 5 } },
+  { key: 'beer', name: 'Beer', building: 'Brewery', seconds: 2400, uses: { wood: 10, clay: 5, iron: 5, food: 25, gold: 1 } },
+  { key: 'books', name: 'Books', building: 'Book Binder', seconds: 6000, uses: { wood: 30, research: 25, gold: 5 } },
+  { key: 'spears', name: 'Spears', building: 'Spearmaker', seconds: 2700, uses: { wood: 30, clay: 5, iron: 20, gold: 1 } },
+  { key: 'swords', name: 'Swords', building: 'Blacksmith', seconds: 3600, uses: { wood: 30, clay: 15, iron: 40, stone: 5, gold: 2 } },
+  { key: 'bows', name: 'Bows', building: 'Fletcher', seconds: 4200, uses: { wood: 50, clay: 5, iron: 15, gold: 2 } },
+  { key: 'saddles', name: 'Saddles', building: 'Saddlemaker', seconds: 4800, uses: { wood: 10, clay: 5, iron: 10, gold: 5, livestock: 2 } },
+  { key: 'leatherArmour', name: 'Leather Armour', building: 'Tannery', seconds: 3300, uses: { wood: 10, clay: 5, iron: 15, gold: 3, livestock: 1 } },
+  { key: 'chainmail', name: 'Chainmail', building: 'Blacksmith', seconds: 4800, uses: { wood: 50, clay: 15, iron: 60, gold: 4 } },
+  { key: 'plateArmour', name: 'Plate Armour', building: 'Forge', seconds: 5400, uses: { wood: 60, clay: 20, iron: 80, gold: 7 } },
+  {
+    key: 'siegeBlocks',
+    name: 'Siege Blocks',
+    building: 'Siege Workshop',
+    seconds: 14400,
+    uses: { wood: 100, clay: 40, iron: 70, stone: 100, gold: 12, livestock: 2, books: 1 },
+  },
+];
+
+// Each level takes 4.5% off an item's time, which leaves a tenth at level 20.
+export const CRAFTING_SPEED_L20 = 10;
+
+// Food the Gnome Brew discovery takes off each Beer.
+export const GNOME_BREW_FOOD = 5;
+
 // Each building's population at level 20, which is also the food it eats an
 // hour, by the name the game gives it. A Cottage has only the one level.
 export const BUILDING_POPULATION = Object.fromEntries([
@@ -767,6 +797,18 @@ export const DEFAULT_SETTINGS = {
   // Surplus per hour the plan must leave free. Food is counted after what the
   // city eats, research after what the claims cost.
   resourceMinimums: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 },
+  // Which CRAFTED_ITEMS are in constant production.
+  craftedItems: Object.fromEntries(CRAFTED_ITEMS.map((i) => [i.key, false])),
+  gnomeBrew: false,
+  // On, what crafting uses and craftingExtra stand in for resourceMinimums. Off
+  // by default, or a profile saved without it would lose the minimums typed in.
+  keepFromCrafting: false,
+  craftingExtraAs: 'amount',
+  // Kept on top of what crafting uses: per hour, or as a percentage of it.
+  craftingExtra: {
+    amount: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 },
+    percent: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 },
+  },
   // Brought in per hour, by trade or from your other towns.
   resourceImports: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0 },
   prestige: {

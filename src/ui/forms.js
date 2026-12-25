@@ -4,6 +4,7 @@
 
 import {
   BASIC_RESOURCES,
+  CRAFTED_ITEMS,
   FAMINE_MANAGEMENT,
   FLOUR_MILL_L20,
   IMPORT_KEYS,
@@ -22,7 +23,10 @@ import {
 } from '../constants.js';
 import { GLYPHS } from '../app-icons.js';
 import { ICONS, PRODUCTION_ICONS, UPKEEP_GROUP_ICONS } from '../game-icons.js';
-import { computeBOther, computeResearch, prestigeBonus, researchAt } from '../scoring.js';
+import {
+  computeBOther, computeResearch, craftingUse, itemUses, itemsPerHour, prestigeBonus, researchAt,
+  resourceMinimum,
+} from '../scoring.js';
 import { DEFAULT_FOCUS } from '../focus.js';
 import { SETTINGS_FIELDS, validatePlots } from '../settings.js';
 import { casterRetreats, profileLabel, townAt } from '../profiles.js';
@@ -249,7 +253,8 @@ function productionMatrixHtml(settings) {
         value="${imports?.[key] ?? 0}" aria-label="${name} brought in per hour">` : none;
     return `<tr><td>${productionLabel(key)}</td><td>${booster}</td><td>${onPrestige}</td>
       <td><input type="number" data-minimum="${key}" min="0" step="1"
-        value="${minimums?.[key] ?? 0}" aria-label="Keep at least this much ${name} per hour"></td>
+        value="${minimums?.[key] ?? 0}" aria-label="Keep at least this much ${name} per hour"><span
+        class="sov-auto-keep" data-auto-keep="${key}" title="Set from Crafting" hidden></span></td>
       <td>${brought}</td></tr>`;
   }).join('');
   return `<table class="sov-matrix"><thead><tr><th></th>
@@ -258,6 +263,82 @@ function productionMatrixHtml(settings) {
       <th data-key="resourceMinimums" title="What must stay free once the plan is paid for: resources after upkeep, food after the town eats, research after the claims, gold after upkeep. Zero spends it all.">Keep per hour</th>
       <th data-key="resourceImports" title="What reaches this city each hour by trade or from your other towns. It counts as production.">Brought in per hour</th>
     </tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+/** A figure per hour, to two decimals at most. */
+const rate = (n) => n.toLocaleString('en-GB', { maximumFractionDigits: 2 });
+
+/** What crafting `item` uses per hour, as icons and amounts, with the exact figures on hover. */
+export function itemUsesHtml(s, item) {
+  const uses = Object.entries(itemUses(s, item));
+  const exact = uses.map(([res, n]) => `${rate(n)} ${res}`).join(', ');
+  const icons = uses.filter(([res]) => PRODUCTION_ICONS[res])
+    .map(([res, n]) => `<img src="${PRODUCTION_ICONS[res]}" alt="">${count(Math.round(n))}`).join('');
+  return `<span class="sov-uses" title="Makes ${rate(itemsPerHour(item))} an hour from ${exact}">${icons}</span>`;
+}
+
+/** The livestock and books crafting uses beyond what it makes, as a sentence for each. */
+export function craftingShortText(s) {
+  return CRAFTED_ITEMS.map((item) => {
+    const used = craftingUse(s, item.key);
+    const made = s.craftedItems?.[item.key] ? itemsPerHour(item) : 0;
+    if (used <= made) return '';
+    return `Uses ${rate(used)} ${item.key} an hour${made
+      ? ` and makes ${rate(made)}. Bring in the other ${rate(used - made)}.` : '. Bring them in.'}`;
+  }).filter(Boolean).join(' ');
+}
+
+/**
+ * One row per crafting building, a switch for whether it is in constant
+ * production. The Blacksmith's has a choice of item, as it makes only one at a time.
+ */
+function craftedItemsHtml(settings) {
+  const buildings = [...new Set(CRAFTED_ITEMS.map((i) => i.building))];
+  const rows = buildings.map((building) => {
+    const items = CRAFTED_ITEMS.filter((i) => i.building === building);
+    const making = items.find((i) => settings.craftedItems?.[i.key]);
+    const item = making ?? items[0];
+    const id = `sov-cb-craft-${items[0].key}`;
+    const by = `<span class="sov-by">${building}</span>`;
+    const name = items.length > 1
+      ? `<span class="sov-craft-pick"><select data-craft-pick aria-label="What the ${building} makes">${
+        items.map((i) => optionHtml(i.key, i.name, i === item)).join('')}</select>
+        <label for="${id}">${by}</label></span>`
+      : `<label for="${id}">${item.name} ${by}</label>`;
+    return `<div class="sov-f" data-craft-row="${item.key}" data-building="${building}">${name}
+      ${itemUsesHtml(settings, item)}
+      <input type="checkbox" data-craft id="${id}"${making ? ' checked' : ''}></div>${
+  item.key === 'beer' ? fieldHtml(fieldOf('gnomeBrew'), settings) : ''}`;
+  }).join('');
+  return `<div class="sov-f-block" data-key="craftedItems">${rows}</div>
+    <button type="button" class="sov-link sov-unbuilt" hidden></button>
+    <p class="sov-hint sov-craft-short"></p>`;
+}
+
+/** What crafting uses, the extra on top and what that keeps, a row per production. */
+function craftingKeepHtml({ craftingExtra: extra }) {
+  const rows = MINIMUM_KEYS.map((key) => {
+    const inputs = ['amount', 'percent'].map((as) => `<input type="number" data-extra-as="${as}"
+        data-extra="${key}" min="0" step="1" value="${extra?.[as]?.[key] ?? 0}"
+        aria-label="Extra ${PRODUCTION_LABEL[key]}, ${as}">`).join('');
+    return `<tr><td>${productionLabel(key)}</td><td data-craft-use="${key}"></td><td>${inputs}</td>
+      <td data-craft-keep="${key}"></td></tr>`;
+  }).join('');
+  return `<table class="sov-matrix sov-craft-keep"><thead><tr><th></th>
+      <th title="What the ticked resources use per hour, rounded up.">Crafting uses</th>
+      <th data-key="craftingExtra" title="Surplus to keep on top of what crafting uses.">Extra</th>
+      <th title="What a sov plan must leave free per hour. Crafting is paid out of this, so only the extra builds up.">Keep</th>
+    </tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function craftingHtml(settings) {
+  return `<p class="sov-hint">Tick the resources in constant production. Costs are per hour at level 20.</p>
+    ${craftedItemsHtml(settings)}
+    <p class="sov-heading">Keep per Hour</p>
+    ${fieldHtml(fieldOf('keepFromCrafting'), settings)}
+    <p class="sov-hint sov-craft-off">Off: plans use Production’s Keep per hour as typed.</p>
+    <div class="sov-craft-on">${fieldHtml(fieldOf('craftingExtraAs'), settings)}
+      ${craftingKeepHtml(settings)}</div>`;
 }
 
 /**
@@ -313,6 +394,8 @@ function mirrorFieldHtml(f, tab) {
   return fieldRowHtml({ id, label: escapeHtml(f.label), control, row: attr('title', f.hint) });
 }
 
+const fieldOf = (key) => SETTINGS_FIELDS.find((f) => f.key === key);
+
 function fieldHtml(f, settings) {
   const v = settings[f.key];
   switch (f.type) {
@@ -334,6 +417,7 @@ const SECTION_ICONS = {
   Research: [ICONS.research],
   Production: BASIC_RESOURCES.map((res) => ICONS[res]),
   'City Buildings': [ICONS.troops, ICONS.mana],
+  Crafting: [ICONS.bows, ICONS.swords],
   Sovereignty: [ICONS.sovereignty],
   'Site Filters': [ICONS.diplomacy],
 };
@@ -369,7 +453,8 @@ export function sectionSummaryHtml(name, s) {
       return `${count(Math.round(researchInUse(s)))}/hr${s.rpCalibration ? ' · measured' : ''}`;
     case 'Production': {
       const on = (o) => Object.values(o ?? {}).filter(Boolean).length;
-      const [prestige, minimums, imports] = [s.prestige, s.resourceMinimums, s.resourceImports].map(on);
+      const [prestige, imports] = [s.prestige, s.resourceImports].map(on);
+      const minimums = MINIMUM_KEYS.filter((k) => resourceMinimum(s, k)).length;
       const boosters = on(s.resourceBoosters) + (s.flourMill ? 1 : 0);
       return [
         boosters && plural(boosters, 'booster'),
@@ -381,6 +466,10 @@ export function sectionSummaryHtml(name, s) {
     case 'City Buildings': {
       const n = Object.values(s.upkeepBuildings ?? {}).reduce((a, v) => a + v, 0);
       return n ? plural(n, 'building') : 'none';
+    }
+    case 'Crafting': {
+      const names = CRAFTED_ITEMS.filter((i) => s.craftedItems?.[i.key]).map((i) => i.name);
+      return names.length > 3 ? `${names.length} resources` : names.join(', ') || 'none';
     }
     case 'Sovereignty': {
       const structure = MILSOV_STRUCTURES.find((m) => m.key === s.milsovStructure);
@@ -485,7 +574,7 @@ export function profileHintText(profiles) {
 /** The bonuses `town` has yet to have confirmed, as a list in words; '' for none. */
 export function toCheckText(town) {
   const names = (town?.toCheck ?? [])
-    .map((key) => SETTINGS_FIELDS.find((f) => f.key === key).label.replace(/ \(.*/, ''));
+    .map((key) => fieldOf(key).label.replace(/ \(.*/, ''));
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
 }
 
@@ -504,6 +593,9 @@ const POPULATION_NOTE = '<p class="sov-hint sov-calc-note"></p>'
   + 'the game’s Taxation, Resources or Castle page. Plans are for the grown city, so Food '
   + 'Consumed per Hour stays as you set it."></p>';
 
+/** The sections laid out as a whole rather than a field at a time. */
+const GROUP_HTML = { Production: productionMatrixHtml, Crafting: craftingHtml };
+
 /** The City Configuration form; menu settings are not in it. */
 export function settingsFormHtml(settings) {
   const groups = [];
@@ -513,9 +605,8 @@ export function settingsFormHtml(settings) {
     groups.at(-1).fields.push(f);
   }
   const body = groups.map((g) => {
-    const fields = g.name === 'Production'
-      ? productionMatrixHtml(settings)
-      : g.fields.map((f) => subsectionHtml(f) + fieldHtml(f, settings)
+    const fields = GROUP_HTML[g.name]?.(settings)
+      ?? g.fields.map((f) => subsectionHtml(f) + fieldHtml(f, settings)
         + (f.key === 'cityConsumption' ? POPULATION_NOTE : '')).join('');
     const extra = g.fields.some((f) => f.key === 'isCapital')
       ? '<div class="sov-derived"></div><p class="sov-derived-food"></p>'

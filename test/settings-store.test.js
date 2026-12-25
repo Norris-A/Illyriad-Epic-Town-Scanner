@@ -15,7 +15,7 @@ import {
   createSettingsStore,
 } from '../src/settings-store.js';
 import { SETTINGS_FIELDS } from '../src/settings.js';
-import { computeConsumption } from '../src/scoring.js';
+import { computeConsumption, resourceMinimum } from '../src/scoring.js';
 import { DEFAULT_SETTINGS } from '../src/constants.js';
 
 test('a round trip returns exactly what went in', () => {
@@ -31,13 +31,26 @@ test('a round trip returns exactly what went in', () => {
     rpCalibration: { observedRpPerHour: 820, atTax: 30 },
     resourceMinimums: { ...DEFAULT_SETTINGS.resourceMinimums, gold: 1500 },
     resourceImports: { ...DEFAULT_SETTINGS.resourceImports, food: 4000, stone: 250 },
+    craftedItems: { bows: true, chainmail: true },
+    gnomeBrew: true,
+    keepFromCrafting: true,
+    craftingExtraAs: 'percent',
+    craftingExtra: { amount: { wood: 1000 }, percent: { wood: 25 } },
   });
+  assert.equal(s.craftedItems.chainmail, true);
+  assert.equal(s.craftingExtra.amount.wood, 1000);
+  assert.equal(s.craftingExtra.percent.wood, 25);
   assert.deepEqual(decodeSettings(encodeSettings(s)).settings, s);
 });
 
 test('only food and the basic resources can be brought in', () => {
   const s = sanitizeSettings({ resourceImports: { food: '1200', gold: 50, research: 9, wood: -3 } });
   assert.deepEqual(s.resourceImports, { wood: 0, clay: 0, iron: 0, stone: 0, food: 1200 });
+});
+
+test('a blob from before crafting keeps the minimums typed into it', () => {
+  const { settings } = decodeSettings(JSON.stringify({ resourceMinimums: { wood: 700 } }));
+  assert.equal(resourceMinimum(settings, 'wood'), 700);
 });
 
 test('the defaults survive a round trip untouched', () => {

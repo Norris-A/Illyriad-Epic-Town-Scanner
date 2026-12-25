@@ -11,7 +11,7 @@ import { tileKey } from '../src/payload.js';
 import { prepareSite, scoreSiteFrom, planSiteAt } from '../src/scoring.js';
 import { togetherResultHtml } from '../src/ui/plan.js';
 
-const settings = { ...DEFAULT_SETTINGS, tMin: -1000 };
+const settings = { ...DEFAULT_SETTINGS, tMin: -1000, rClaim: 2 };
 const PLAYER = 'Tester';
 
 /** Land from 94|96 to 110|104, its food rating `foodAt(x, y)`. */

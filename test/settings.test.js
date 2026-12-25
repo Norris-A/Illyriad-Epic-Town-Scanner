@@ -555,12 +555,12 @@ test('the Site Filters summary gives the surroundings only when they filter', ()
   assert.match(sum(['Plains', 'Small Hill'], 6), / · 6\/8 around 2 terrains$/);
 });
 
-test('the Sovereignty summary gives the minimum military bonus only when it applies', () => {
+test('the Site Filters summary gives the minimum military bonus only when it applies', () => {
   const sum = (milsovStructure, milsovMinBonus) =>
-    sectionSummaryHtml('Sovereignty', { ...DEFAULT_SETTINGS, milsovStructure, milsovMinBonus });
-  assert.match(sum('targetRange', 300), / · Target Range · min 300%$/);
-  assert.doesNotMatch(sum('targetRange', 0), /min/);
-  assert.doesNotMatch(sum(null, 300), /min/);
+    sectionSummaryHtml('Site Filters', { ...DEFAULT_SETTINGS, milsovStructure, milsovMinBonus });
+  assert.match(sum('targetRange', 300), / · military ≥ 300% · /);
+  assert.doesNotMatch(sum('targetRange', 0), /military/);
+  assert.doesNotMatch(sum(null, 300), /military/);
 });
 
 test('the Site Filters summary gives the plots a site must have', () => {

@@ -5,7 +5,9 @@
 import {
   BASIC_RESOURCES,
   CRAFTED_ITEMS,
+  DEFAULT_SETTINGS,
   FAMINE_MANAGEMENT,
+  FAMINE_MANAGEMENT_CITIES,
   FLOUR_MILL_L20,
   IMPORT_KEYS,
   MILSOV_STRUCTURES,
@@ -19,6 +21,7 @@ import {
   RESOURCE_BOOSTERS,
   SETTLE_TERRAINS,
   SOIL_ENRICHMENT,
+  SOIL_ENRICHMENT_CITIES,
   UPKEEP_BUILDINGS,
 } from '../constants.js';
 import { GLYPHS } from '../app-icons.js';
@@ -114,7 +117,10 @@ function casterFieldHtml(f, value) {
  * Geomancers' Retreat, and `chosen` whatever it has.
  */
 export function casterOptionsHtml(profiles, chosen) {
-  const towns = Object.keys(profiles.towns ?? {})
+  // A town not saved yet is offered only to itself.
+  const keys = new Set(Object.keys(profiles.towns ?? {}));
+  if (townAt(profiles, chosen)) keys.add(chosen);
+  const towns = [...keys]
     .filter((key) => key === chosen || casterRetreats(profiles, key) > 0)
     .map((key) => [key, profileLabel(profiles, key)])
     .sort((a, b) => a[1].localeCompare(b[1]));
@@ -476,7 +482,6 @@ export function sectionSummaryHtml(name, s) {
       return [
         `radius ${s.rClaim}`,
         escapeHtml(structure?.name ?? 'food only'),
-        structure && s.milsovMinBonus > 0 && `min ${s.milsovMinBonus}%`,
       ].filter(Boolean).join(' · ');
     }
     case 'Site Filters': {
@@ -484,6 +489,7 @@ export function sectionSummaryHtml(name, s) {
       const around = s.surroundTerrains ?? [];
       return [
         `tax ≥ ${s.tMin}%`,
+        s.milsovStructure && s.milsovMinBonus > 0 && `military ≥ ${s.milsovMinBonus}%`,
         `apart ${s.dOther}/${s.dOwn}/${s.dAlliance}`,
         s.plotMatch === 'all' && `plots ${PLOT_KEYS.map((p) => s.plots[p]).join('|')}`,
         s.plotMatch === 'food' && plural(s.plots.food, 'food plot'),
@@ -510,7 +516,7 @@ export function profileBarHtml() {
     <div class="sov-to-check" hidden><span></span>
       <button type="button" class="sov-checked sec">Looks Right</button></div>
     <button type="button" class="sov-import-open sec"
-      title="Fill your towns’ profiles from what the game has loaded: settle plots, booster buildings, the Flourmill and City Buildings. Nothing else changes.">Read Towns from the Game</button>
+      title="Fill your towns’ profiles from what the game has loaded: settle plots, booster buildings, the Flourmill and City Buildings. Nothing else in a profile you already have changes.">Read Towns from the Game</button>
     <div class="sov-import" hidden></div>
     <p class="sov-hint sov-import-note"></p>`;
 }
@@ -532,7 +538,7 @@ export function importListHtml(rows) {
     })}<p class="sov-hint">${escapeHtml(what)}</p></div>`;
   }).join('');
   return `<p class="sov-heading">Read towns from the game</p>${items}
-    <p class="sov-hint">Nothing else in a profile changes. Number of Cities becomes ${rows.length}.</p>
+    <p class="sov-hint">Nothing else in a profile you already have changes. Number of Cities becomes ${rows.length}.</p>
     <div class="sov-toolbar"><button type="button" class="sov-import-go">Import Ticked Towns</button>
       <button type="button" class="sov-import-cancel sec">Cancel</button></div>`;
 }
@@ -562,8 +568,8 @@ export function profileOptionsHtml(profiles, gameTowns = []) {
 /** What the profile being edited is used for. */
 export function profileHintText(profiles) {
   if (profiles.towns?.[profiles.active]) {
-    return 'This town’s own settings. Number of Cities, Treat Your Own Claims as Available '
-      + 'and the Site Filters are shared.';
+    return 'This town’s own settings. Number of Cities and Treat Your Own Claims as '
+      + 'Available are shared.';
   }
   return townAt(profiles, profiles.active)
     ? 'Read from the game as the town is now. Nothing is saved for it until you change something here.'
@@ -571,10 +577,9 @@ export function profileHintText(profiles) {
       + 'of your towns. Pick a town above to configure it.';
 }
 
-/** The bonuses `town` has yet to have confirmed, as a list in words; '' for none. */
-export function toCheckText(town) {
-  const names = (town?.toCheck ?? [])
-    .map((key) => fieldOf(key).label.replace(/ \(.*/, ''));
+/** The bonuses in `keys`, bonusesToCheck's, as a list in words; '' for none. */
+export function toCheckText(keys) {
+  const names = keys.map(fieldOf).map((f) => f.short ?? f.label.replace(/ \(.*/, ''));
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
 }
 
@@ -630,7 +635,9 @@ export function settingsMenuHtml(settings) {
   const fields = SETTINGS_FIELDS.filter((f) => f.menu);
   const rows = fields.map((f) =>
     fieldHtml(f, settings)).join('');
-  return `<h3>Settings</h3><form class="sov-menu-form" autocomplete="off">${rows}</form>`;
+  return `<h3>Settings</h3><form class="sov-menu-form" autocomplete="off">${rows}</form>
+    <button type="button" class="sov-remove-towns"
+      title="Clears every town’s City Configuration, so you can read your towns from the game afresh. Site Search keeps its settings.">Remove All Town Profiles</button>`;
 }
 
 /** The changelog popover: each version's changes, newest first. */
@@ -704,7 +711,7 @@ export function togetherTownsHtml(rows, defaults) {
  */
 export function focusFormHtml(focus, settings) {
   const f = { ...DEFAULT_FOCUS, ...focus };
-  const rClaim = Math.round(settings?.rClaim ?? 2);
+  const rClaim = Math.round(settings?.rClaim ?? DEFAULT_SETTINGS.rClaim);
   return `<form class="sov-focus-form" autocomplete="off">
       <div class="sov-seg" role="group" aria-label="What to plan">
         <button type="button" data-mode="one" class="on" aria-pressed="true">One Town</button>
@@ -799,8 +806,8 @@ export function scanFormHtml() {
 /** The two capital bonuses, which follow from other settings, as on/off chips. */
 export function capitalDerivedHtml(s) {
   return [
-    ['Famine Management', FAMINE_MANAGEMENT, 10],
-    ['Soil Enrichment', SOIL_ENRICHMENT, 30],
+    ['Famine Management', FAMINE_MANAGEMENT, FAMINE_MANAGEMENT_CITIES],
+    ['Soil Enrichment', SOIL_ENRICHMENT, SOIL_ENRICHMENT_CITIES],
   ].map(([name, bonus, need]) => {
     const active = s.isCapital && (s.cityCount ?? 1) >= need;
     const why = !s.isCapital ? 'capital only' : `needs ${need} cities`;

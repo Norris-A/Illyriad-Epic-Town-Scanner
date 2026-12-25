@@ -4,6 +4,17 @@
 
 export const CHANGELOG = [
   {
+    version: '3.3.0',
+    date: null,
+    changes: [
+      'A town read from the game now starts on the Military Structure its own buildings suit: one with Cavalry Parade Grounds trains Cavalry. If it has a Geomancers’ Retreat, it casts Nature’s Bounty on itself.',
+      'A town’s City Configuration no longer shows Site Search’s settings. Minimum Military Bonus has moved to Site Filters, which you’ll find on the Site Search tab.',
+      'Want to import your towns from scratch? Remove All Town Profiles in the gear menu clears every town and leaves Site Search alone.',
+      'Not said which town is your capital? City Configuration reminds you once you have ten cities, when it starts to matter.',
+      'Claim Radius starts at 3, and Maximum Buildings is gone: plans always allow the game’s 20.',
+    ],
+  },
+  {
     version: '3.2.0',
     date: '2026-12-26',
     changes: [

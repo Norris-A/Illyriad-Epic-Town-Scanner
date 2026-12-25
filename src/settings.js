@@ -146,7 +146,8 @@ export function parseTerrains(raw) {
  *
  * `enabledWhen` disables a control whose precondition is off. `menu: true` puts
  * a setting in the gear menu instead of the City Configuration form.
- * `shared: true` marks a setting that is the same for every town.
+ * `shared: true` marks a setting that is the same for every town. `short` names
+ * it in a sentence, where the label does not read as one.
  */
 export const SETTINGS_FIELDS = [
   { key: 'plots', group: 'Settle Tile', label: 'Settle Plot Allocation', type: 'plots' },
@@ -192,7 +193,7 @@ export const SETTINGS_FIELDS = [
     fallback: 1,
     shared: true,
   },
-  { key: 'isCapital', group: 'City Food', label: 'This City is the Capital', type: 'checkbox' },
+  { key: 'isCapital', group: 'City Food', label: 'This City is the Capital', short: 'Capital', type: 'checkbox' },
 
   // Both are flat additions the research reading contains, so it does not
   // override them.
@@ -280,20 +281,8 @@ export const SETTINGS_FIELDS = [
   },
   { key: 'craftingExtra', group: 'Crafting', label: 'Extra', type: 'craftingExtra' },
 
-  { key: 'rClaim', group: 'Sovereignty', label: 'Claim Radius', type: 'number', min: 1, max: 6, integer: true, fallback: 2 },
-  { key: 'maxBuildings', group: 'Sovereignty', label: 'Maximum Buildings', type: 'number', min: 0, max: 200, integer: true, fallback: 20 },
+  { key: 'rClaim', group: 'Sovereignty', label: 'Claim Radius', type: 'number', min: 1, max: 6, integer: true, fallback: 3 },
   { key: 'milsovStructure', group: 'Sovereignty', label: 'Military Structure', type: 'milsov' },
-  {
-    key: 'milsovMinBonus',
-    group: 'Sovereignty',
-    label: 'Minimum Military Bonus (%)',
-    type: 'number',
-    min: 0,
-    max: 1000,
-    integer: true,
-    fallback: 0,
-    enabledWhen: (s) => !!s.milsovStructure,
-  },
   {
     key: 'ownClaimsAvailable',
     group: 'Sovereignty',
@@ -305,6 +294,19 @@ export const SETTINGS_FIELDS = [
   },
 
   { key: 'tMin', group: 'Site Filters', label: 'Minimum Tax (%)', type: 'number', min: 0, max: 100 },
+  {
+    key: 'milsovMinBonus',
+    group: 'Site Filters',
+    label: 'Minimum Military Bonus (%)',
+    type: 'number',
+    min: 0,
+    max: 1000,
+    integer: true,
+    fallback: 0,
+    hint: 'Only sites that can reach this at your Minimum Tax or above. Needs a Military Structure '
+      + 'in the Site Search profile.',
+    enabledWhen: (s) => !!s.milsovStructure,
+  },
   { key: 'dOther', group: 'Site Filters', label: 'Minimum Distance to Other Players', type: 'number', min: 0, max: 100 },
   { key: 'dOwn', group: 'Site Filters', label: 'Minimum Distance to Your Cities', type: 'number', min: 0, max: 100 },
   { key: 'dAlliance', group: 'Site Filters', label: 'Minimum Distance to Alliance Towns', type: 'number', min: 0, max: 100 },
@@ -385,7 +387,7 @@ export const TOWN_KEYS = SETTINGS_FIELDS
   .map((f) => f.key);
 
 /** The bonuses a town may or may not have that the game's town data does not give. */
-export const TOWN_BONUSES = ['naturesBounty', 'allembine', 'overflowingInsight'];
+export const TOWN_BONUSES = ['naturesBounty', 'isCapital', 'allembine', 'overflowingInsight'];
 
 /** Whether two sets of settings differ in anything a scan reads; the gear menu's do not count. */
 export function scanSettingsDiffer(a, b) {

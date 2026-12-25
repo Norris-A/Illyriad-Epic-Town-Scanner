@@ -111,6 +111,10 @@ export const CSS = THEMES + `
   box-shadow:0 4px 12px var(--shadow)}
 .sov-menu h3{margin:0 0 6px;font:700 15px/1.3 var(--font-heading);color:var(--text-strong)}
 .sov-menu[hidden]{display:none}
+.sov-menu .sov-remove-towns{width:100%;margin-top:8px;padding:5px 11px;border:0;border-radius:4px;
+  background:var(--raised);cursor:pointer}
+.sov-menu .sov-remove-towns:hover{filter:brightness(1.12)}
+.sov-menu .sov-remove-towns[disabled]{background:var(--disabled-bg);color:var(--disabled);cursor:not-allowed;filter:none}
 .sov-menu.sov-changelog-menu{width:320px}
 /* Replaces the browser's own tooltip for every title in the panel and its
    popovers. Outside the panel for the same reason as the popovers. */

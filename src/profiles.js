@@ -7,7 +7,7 @@
 // `draft` is `{ key, town }`, a town read from the game that has no profile. It is
 // never stored: the first edit makes it a profile. No DOM.
 
-import { NATURES_BOUNTY_BY_RETREATS } from './constants.js';
+import { FAMINE_MANAGEMENT_CITIES, NATURES_BOUNTY_BY_RETREATS } from './constants.js';
 import { TOWN_KEYS } from './settings.js';
 
 /** A town's profile key: its coordinates as the game shows them. */
@@ -27,11 +27,11 @@ export function townAt(profiles, key) {
 
 /**
  * The Geomancers' Retreats Nature's Bounty is cast with from town `key`: as
- * many as its profile has, up to the most the table goes to. Null when it has
- * no profile.
+ * many as its profile or draft has, up to the most the table goes to. Null when
+ * it has neither.
  */
 export function casterRetreats(profiles, key) {
-  const town = key ? profiles.towns?.[key] : null;
+  const town = townAt(profiles, key);
   if (!town) return null;
   return Math.min(town.settings.upkeepBuildings?.geomancersRetreat ?? 0,
     NATURES_BOUNTY_BY_RETREATS.length - 1);
@@ -80,10 +80,31 @@ export function withEdit(profiles, settings) {
   });
 }
 
-/** `profiles` with the active town's bonuses confirmed as they stand. */
+/**
+ * The TOWN_BONUSES the active town has yet to have confirmed. Whether it is the
+ * capital is asked only while no town is, and once there are enough cities for a
+ * capital to earn a bonus.
+ */
+export function bonusesToCheck(profiles) {
+  const askCapital = profiles.settings.cityCount >= FAMINE_MANAGEMENT_CITIES
+    && !Object.values(profiles.towns ?? {}).some((t) => t.settings.isCapital);
+  return (townAt(profiles, profiles.active)?.toCheck ?? [])
+    .filter((k) => k !== 'isCapital' || askCapital);
+}
+
+/** `profiles` with the active town's bonusesToCheck confirmed as they stand. */
 export function withChecked(profiles) {
   const key = profiles.active;
-  return withSaved(profiles, key, { ...townAt(profiles, key), toCheck: [] });
+  const town = townAt(profiles, key);
+  const asked = bonusesToCheck(profiles);
+  return withSaved(profiles, key, {
+    ...town, toCheck: (town.toCheck ?? []).filter((k) => !asked.includes(k)),
+  });
+}
+
+/** `profiles` with no town profiles, on Site Search. */
+export function withoutTowns(profiles) {
+  return { ...profiles, towns: {}, active: null, draft: null };
 }
 
 /** `profiles` without town `key`'s profile; Site Search becomes active if it was. */

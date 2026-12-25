@@ -168,7 +168,7 @@ export function toggleDetail(row, result, scanSettings, onOptimise) {
     settings,
     ctx,
     base: result,
-    geom: { radius: Math.round(settings.rClaim ?? 2), x: result.x, y: result.y },
+    geom: { radius: Math.round(settings.rClaim), x: result.x, y: result.y },
     tax: result.tax,
   });
 }

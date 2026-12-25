@@ -14,6 +14,7 @@ import {
   MILSOV_UPKEEP_BY_LEVEL,
   MILSOV_UPKEEP_STEP,
   MILSOV_MAX_LEVEL,
+  MAX_SOV_BUILDINGS,
   MILSOV_BONUS_PER_LEVEL,
   SOV_STRUCTURE_BY_KEY,
   DEFAULT_SOV_STRUCTURE,
@@ -21,8 +22,10 @@ import {
   FLOUR_MILL_L20,
   NATURES_BOUNTY_BY_RETREATS,
   FAMINE_MANAGEMENT,
+  FAMINE_MANAGEMENT_CITIES,
   GNOME_BREW_FOOD,
   SOIL_ENRICHMENT,
+  SOIL_ENRICHMENT_CITIES,
   ALLEMBINE_RP,
   OVERFLOWING_INSIGHT_RP,
   LIBRARY_BASE_RP_L20,
@@ -61,8 +64,8 @@ export function computeBOther(s) {
     b += NATURES_BOUNTY_BY_RETREATS[retreats];
   }
   if (s.isCapital) {
-    if ((s.cityCount ?? 1) >= 10) b += FAMINE_MANAGEMENT;
-    if ((s.cityCount ?? 1) >= 30) b += SOIL_ENRICHMENT;
+    if ((s.cityCount ?? 1) >= FAMINE_MANAGEMENT_CITIES) b += FAMINE_MANAGEMENT;
+    if ((s.cityCount ?? 1) >= SOIL_ENRICHMENT_CITIES) b += SOIL_ENRICHMENT;
   }
   return b;
 }
@@ -484,7 +487,7 @@ export function milsovHeadroom({
   tax, settings, uRp = 0, buildingsUsed = 0, upkeepUsed = 0,
 }) {
   const s = settings;
-  const slots = Math.max(0, (s.maxBuildings ?? 20) - buildingsUsed);
+  const slots = Math.max(0, (s.maxBuildings ?? MAX_SOV_BUILDINGS) - buildingsUsed);
   // An infinite tax would otherwise read as an infinite budget.
   if (!Number.isFinite(tax)) return { rp: 0, upkeep: 0, slots };
 
@@ -787,7 +790,7 @@ function milsovBlockedBy({ hosts, free, headroom, chancery }) {
 export function prepareSite({ neighbours, settings }) {
   const s = settings;
   const chancery = chanceryFactor(s);
-  const maxBuildings = s.maxBuildings ?? 20;
+  const maxBuildings = s.maxBuildings ?? MAX_SOV_BUILDINGS;
   const structure = s.milsovStructure || null;
 
   // Equal distances put the lower food rating first, for military hosts.

@@ -51,7 +51,7 @@ export function createFocusPane({
 
   function syncFocusRadiusHint() {
     const { settings: s } = readSettings();
-    const rClaim = Math.round(s.rClaim ?? 2);
+    const rClaim = Math.round(s.rClaim);
     focusForm.querySelector('[data-focus="radius"]').placeholder = String(rClaim);
     focusForm.querySelector('[data-radius-row]').title = focusRadiusTitle(rClaim);
     syncTownPicker();

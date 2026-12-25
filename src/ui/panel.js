@@ -21,7 +21,8 @@ import { CHANGELOG } from '../changelog.js';
 import { computeBOther, craftingKeep } from '../scoring.js';
 import { DEFAULT_FOCUS } from '../focus.js';
 import {
-  profileKey, profileLabel, profileSettings, townAt, townPart, withChecked, withEdit, withoutTown,
+  bonusesToCheck, profileKey, profileLabel, profileSettings, townAt, townPart, withChecked, withEdit,
+  withoutTown, withoutTowns,
 } from '../profiles.js';
 import { importChanges, importSummary, withGameTowns, withProfileAt } from '../game-towns.js';
 import {
@@ -249,6 +250,7 @@ export function createPanel({
   }
   const gear = $('.sov-gear');
   const menu = addPopover('sov-menu', settingsMenuHtml(opening));
+  const removeTowns = menu.querySelector('.sov-remove-towns');
   const changelog = addPopover('sov-menu sov-changelog-menu', changelogHtml(CHANGELOG));
   const popovers = [[gear, menu], [$('.sov-changelog'), changelog]];
   installTooltips(shadow);
@@ -584,21 +586,31 @@ export function createPanel({
     form.querySelector('.sov-calc-note').textContent = calculatedFoodText(gameTown, s.cityConsumption);
     form.querySelector('.sov-reset').textContent = gameTown ? 'Reset to Game Values' : 'Reset to Defaults';
 
-    const town = townAt(profiles, profiles.active);
-    const toCheck = toCheckText(town);
+    const pending = bonusesToCheck(profiles);
+    const toCheck = toCheckText(pending);
     $('.sov-to-check').hidden = !toCheck;
     $('.sov-to-check>span').textContent = `Not in the game’s data: ${toCheck}. `
       + 'Check what this town has under City Food and Research.';
     for (const key of TOWN_BONUSES) {
       form.querySelector(`[data-key="${key}"]`)
-        .classList.toggle('sov-unchecked', !!town?.toCheck?.includes(key));
+        .classList.toggle('sov-unchecked', pending.includes(key));
     }
+    // With no town casting it, the retreats behind Nature's Bounty are a guess too.
+    form.querySelector('[data-key="natureFrom"]').classList.toggle('sov-unchecked',
+      pending.includes('naturesBounty') && s.naturesBounty && !s.natureFrom);
+
+    // A town already stands: only Site Search filters sites or copies one's plots.
+    const isTown = !!townAt(profiles, profiles.active);
+    for (const sel of ['[data-sec="Site Filters"]', '.sov-prefill', '.sov-prefill-src']) {
+      form.querySelector(sel).hidden = isTown;
+    }
+    removeTowns.disabled = !Object.keys(profiles.towns).length;
 
     // Disable controls whose precondition is off. Disabled inputs still read
     // back, so nothing is lost.
     for (const f of SETTINGS_FIELDS) {
       if (!f.enabledWhen) continue;
-      const on = f.enabledWhen(s);
+      const on = f.enabledWhen(f.group === 'Site Filters' ? siteSettings() : s);
       const wrap = form.querySelector(`[data-key="${f.key}"]`);
       wrap.classList.toggle('sov-gated', !on);
       wrap.querySelectorAll('input,select').forEach((el) => { el.disabled = !on; });
@@ -655,6 +667,8 @@ export function createPanel({
       if (el.type === 'checkbox') el.checked = own.checked;
       // Compare as typed, so a value part-way through being typed is left alone.
       else if (el.value !== own.value) el.value = own.value;
+      el.disabled = own.disabled;
+      el.closest('.sov-f')?.classList.toggle('sov-gated', own.disabled);
     }
   }
 
@@ -749,7 +763,7 @@ export function createPanel({
       settings,
       errors: plotErrors(settings.plots),
       label: profileLabel(at, at.active),
-      toCheck: toCheckText(townAt(at, at.active)),
+      toCheck: toCheckText(bonusesToCheck(at)),
     };
   }
 
@@ -767,6 +781,15 @@ export function createPanel({
     const label = profileLabel(profiles, profiles.active);
     if (!window.confirm(`Remove the profile for ${label}? Its settings cannot be brought back.`)) return;
     showProfile(withoutTown(profiles, profiles.active));
+  });
+
+  removeTowns.addEventListener('click', () => {
+    const n = Object.keys(profiles.towns).length;
+    if (!window.confirm(`Remove ${n === 1 ? 'your town profile' : `all ${n} town profiles`}? Their settings cannot be brought back.`)) return;
+    // An open list says what importing would change in the profiles going.
+    importBox.hidden = true;
+    importNote.textContent = '';
+    showProfile(withoutTowns(profiles));
   });
 
   // --- reading towns from the game ---

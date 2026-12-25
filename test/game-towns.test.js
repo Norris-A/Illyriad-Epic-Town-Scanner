@@ -10,8 +10,8 @@ import {
   withProfileAt,
 } from '../src/game-towns.js';
 import { decodeSettings, encodeSettings, sanitizeSettings } from '../src/settings-store.js';
-import { profileSettings, townPart, withChecked, withEdit } from '../src/profiles.js';
-import { calculatedFoodText, importListHtml, toCheckText } from '../src/ui/forms.js';
+import { bonusesToCheck, profileSettings, townPart, withChecked, withEdit } from '../src/profiles.js';
+import { calculatedFoodText, casterOptionsHtml, importListHtml, toCheckText } from '../src/ui/forms.js';
 
 const slots = (names, from = 1) => Object.fromEntries(names.map((n, i) => [i + from, [n, i % 3]]));
 const resource = (wood, clay, iron, stone, food) => slots([
@@ -131,6 +131,35 @@ test('a town without a profile takes only the shared settings from Site Search',
     'the form reads back what it is shown, so showing it is not an edit');
 });
 
+test("a new profile takes its military structure from the town's upkeep buildings", () => {
+  const structure = (...internal) => {
+    const [t] = readGameTowns({ 1: { name: 'T', x: '1', y: '1', plots: { internal: slots(internal) } } });
+    return profileSettings(withProfileAt(fresh(), [t], '1|1')).milsovStructure;
+  };
+  assert.equal(structure("Spearmens' Billets"), 'trainingGround');
+  assert.equal(structure("Archers' Field"), 'targetRange');
+  assert.equal(structure('Infantry Quarters'), 'militaryAcademy');
+  assert.equal(structure("Archers' Field", 'Cavalry Parade Ground', 'Cavalry Parade Ground'), 'joustingYard');
+  assert.equal(structure("Archers' Field", 'Cavalry Parade Ground'), null, 'a tie picks none');
+  assert.equal(structure('Arctic Warfare College'), null);
+
+  const chosen = withUllamcoVale();
+  chosen.towns['363|-3176'].settings.milsovStructure = 'assemblyYard';
+  const again = withGameTowns(chosen, readGameTowns(DT), new Set(['363|-3176']));
+  assert.equal(profileSettings(again).milsovStructure, 'assemblyYard', 'a profile already there keeps its own');
+});
+
+test("a new profile with a retreat casts Nature's Bounty on itself", () => {
+  const key = '363|-3176';
+  const at = withProfileAt(fresh(), readGameTowns(DT), key);
+  const shown = profileSettings(at);
+  assert.equal(shown.natureFrom, key);
+  assert.equal(shown.geomancerRetreats, 1);
+  assert.deepEqual(withEdit(at, shown), at, 'showing it is not an edit');
+  assert.match(casterOptionsHtml(at, key), /value="363\|-3176" selected>/);
+  assert.doesNotMatch(casterOptionsHtml(at, null), /363/, 'an unsaved town is not offered to others');
+});
+
 test("a town is saved by the first change to its own settings, or by confirming its bonuses", () => {
   const key = '360|-3178';
   const at = withProfileAt(fresh(), readGameTowns(DT), key);
@@ -140,11 +169,11 @@ test("a town is saved by the first change to its own settings, or by confirming 
 
   const edited = withEdit(at, { ...shown, allembine: false });
   assert.equal(profileSettings(edited, key).allembine, false);
-  assert.equal(toCheckText(edited.towns[key]), "Nature's Bounty and Overflowing Insight");
+  assert.equal(toCheckText(bonusesToCheck(edited)), "Nature's Bounty and Overflowing Insight");
   assert.deepEqual(decodeSettings(encodeSettings(edited.settings, edited)).towns[key], edited.towns[key]);
 
   const checked = withChecked(at);
-  assert.equal(toCheckText(checked.towns[key]), '');
+  assert.equal(toCheckText(bonusesToCheck(checked)), '');
   assert.deepEqual(checked.towns[key].settings, at.draft.town.settings);
 });
 

@@ -17,7 +17,7 @@ import {
   MILSOV_UPKEEP_BY_LEVEL, MILSOV_UPKEEP_STEP, MILSOV_BONUS_PER_LEVEL,
   SOV_STRUCTURES, MILSOV_STRUCTURES, SOV_STRUCTURE_BY_KEY, DEFAULT_SOV_STRUCTURE,
   PRESTIGE_PRODUCTION_BONUS, PRESTIGE_KEYS, RESOURCE_BOOSTER_BONUS,
-  CLAIM_RP_PER_LEVEL_DISTANCE, descriptorFor,
+  CLAIM_RP_PER_LEVEL_DISTANCE, descriptorFor, MAX_SOV_BUILDINGS,
 } from '../src/constants.js';
 import { validatePlots } from '../src/settings.js';
 
@@ -315,7 +315,7 @@ test('scoreSite still reports its tile plan when the building cap binds', () => 
   // 24 claimable neighbours against a cap of 20.
   const neighbours = ring((dx, dy) => 2 + ((dx * 5 + dy + 12) % 7));
   assert.equal(neighbours.length, 24);
-  const plan = scoreSite({ neighbours, settings: { ...worked, tMin: 0, maxBuildings: 20 } });
+  const plan = scoreSite({ neighbours, settings: { ...worked, tMin: 0 } });
   assert.ok(plan.tiles.length > 0, 'the plan must not come back empty');
   assert.ok(plan.tiles.length <= 20, 'the building cap must hold');
   close(sumBy(plan.tiles, 'food'), plan.sFood, 1e-9);
@@ -722,7 +722,7 @@ test('milsovHeadroom prices the scarcest resource, not the average', () => {
   close(h.upkeep, (1 * BASIC_YIELD_L20 * (125 - 50)) / 100, 1e-6);
   const r = computeResearch(settings);
   close(h.rp, (r.base * (125 - 50)) / 100 + r.flat, 1e-6);
-  assert.equal(h.slots, settings.maxBuildings);
+  assert.equal(h.slots, MAX_SOV_BUILDINGS);
 
   // A booster is worth its face value here exactly as it is against T_res.
   const boosted = milsovHeadroom({

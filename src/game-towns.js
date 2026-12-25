@@ -6,7 +6,8 @@
 // not in `dt`; it is read from the text of the game's own town pages. No DOM.
 
 import {
-  BASIC_RESOURCES, BUILDING_POPULATION, DEFAULT_SETTINGS, PLOT_KEYS, RESOURCE_BOOSTERS, UPKEEP_BUILDINGS,
+  BASIC_RESOURCES, BUILDING_POPULATION, DEFAULT_SETTINGS, NATURES_BOUNTY_BY_RETREATS, PLOT_KEYS,
+  RESOURCE_BOOSTERS, UPKEEP_BUILDINGS,
 } from './constants.js';
 import { TOWN_BONUSES } from './settings.js';
 import { profileKey, profileSettings, townPart } from './profiles.js';
@@ -113,11 +114,36 @@ export function readPopulation(text) {
   return m ? Number(m[1].replaceAll(',', '')) : null;
 }
 
-/** A first profile for `town`, one of readGameTowns'. What the game does not give is at its default. */
+/**
+ * The military structure for the units `buildings`, upkeepBuildings' counts, cut
+ * the upkeep of most. Null for none, or for a tie.
+ */
+function structureFor(buildings) {
+  const [first, second] = UPKEEP_BUILDINGS.filter((b) => b.milsov)
+    .sort((a, b) => buildings[b.key] - buildings[a.key]);
+  return buildings[first.key] > buildings[second.key] ? first.milsov : null;
+}
+
+/**
+ * A first profile for `town`, one of readGameTowns'. Its buildings pick the
+ * military structure, and a town with a Geomancers' Retreat casts Nature's Bounty
+ * on itself. What the game does not give is at its default.
+ */
 function newProfile(town) {
+  const { upkeepBuildings } = town.settings;
+  const retreats = upkeepBuildings.geomancersRetreat;
   return {
     name: town.name,
-    settings: { ...townPart(DEFAULT_SETTINGS), cityConsumption: town.population, ...town.settings },
+    settings: {
+      ...townPart(DEFAULT_SETTINGS),
+      cityConsumption: town.population,
+      milsovStructure: structureFor(upkeepBuildings),
+      ...(retreats > 0 && {
+        natureFrom: town.key,
+        geomancerRetreats: Math.min(retreats, NATURES_BOUNTY_BY_RETREATS.length - 1),
+      }),
+      ...town.settings,
+    },
     toCheck: TOWN_BONUSES,
   };
 }

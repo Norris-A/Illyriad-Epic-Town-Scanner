@@ -69,9 +69,10 @@ Minimum Tax are left out too.
 
 Ground your own towns already claim is never planned for a new site.
 
-The folded **Site Filters** section above **Scan** holds these settings. They are
-City Configuration's own, so change them in either place. Leave every terrain
-unticked, under Site Tile or Surrounding Tiles, to list sites on any terrain.
+The folded **Site Filters** section above **Scan** holds these settings. City
+Configuration shows them too while you are configuring Site Search, so change them
+in either place. Leave every terrain unticked, under Site Tile or Surrounding
+Tiles, to list sites on any terrain.
 
 **Match Your Plot Allocation** is for avoiding terraforming. It compares each
 tile's plots with the Settle Tile allocation of the Site Search profile:
@@ -195,14 +196,17 @@ whole configuration at a glance. Click a section to open it.
 | Production | For each production: whether its booster building is built (the Flourmill, for food), whether prestige is boosting it, how much per hour the plan must leave spare, and how much reaches the city each hour by trade or from your other towns |
 | City Buildings | How many you have of each building that uses wood, clay, iron or stone every hour. Their upkeep is set aside before any sovereignty is paid for, and Chanceries of Estates also make the first level of every claim cheaper. Hover a building's resource icons for what it uses |
 | Crafting | Which advanced resources the city has in constant production, and what they use per hour at level 20. **Set from Crafting** fills in Production's Keep per hour with that, plus any extra you add as an amount or a percentage, so a plan leaves enough to keep crafting going |
-| Sovereignty | Claim radius, the most buildings to place, which units to train faster (Spear, Ranged, Infantry, Cavalry or Siege, each from its own military structure), the smallest military bonus worth having, and whether Optimal Sovereignty may count tiles you already claim as free ground |
-| Site Filters | The Minimum Tax a site needs to be listed, how far a site must be from other players, your own cities and alliance towns, whether its plots must already match your allocation, which terrain a site must stand on, and how many of the 8 tiles around it must be on which terrain |
+| Sovereignty | Claim radius, which units to train faster (Spear, Ranged, Infantry, Cavalry or Siege, each from its own military structure), and whether Optimal Sovereignty may count tiles you already claim as free ground |
+| Site Filters | Shown for Site Search only. The Minimum Tax and Minimum Military Bonus a site needs to be listed, how far a site must be from other players, your own cities and alliance towns, whether its plots must already match your allocation, which terrain a site must stand on, and how many of the 8 tiles around it must be on which terrain |
 
 Your configuration is saved in this browser as you edit it. **Reset to Defaults**
 puts back the starting values; it does not move the panel. If you edit it in two
 game tabs at once, the other tab follows along. After an update, settings the
 new version no longer uses are dropped, new ones start at their defaults, and the
 panel says when it has done so.
+
+**Remove All Town Profiles**, in the gear menu, clears every town so you can read
+them from the game afresh, and leaves Site Search as it was.
 
 ## How sites are scored
 

@@ -45,6 +45,9 @@ export const MILSOV_UPKEEP_STEP = [1, 2, 3, 4, 5].map(
 
 export const MILSOV_MAX_LEVEL = 5;
 
+// The most sovereignty buildings a town can have.
+export const MAX_SOV_BUILDINGS = 20;
+
 // Military unit production bonus per building level: "+5% per level",
 // which a worked example agrees with: 8x Sov III + 12x Sov II = +240%.
 //
@@ -640,12 +643,13 @@ export const RESOURCE_BOOSTER_BONUS = 40;
 // City buildings that consume basic resources every hour, and how much at
 // level 20 (Illypedia). Every copy consumes the same, so the bill is count x
 // rate. Their food use is already in the city's consumption figure. `group` is
-// the form's heading; `hint` anything else the building does.
+// the form's heading; `hint` anything else the building does; `milsov` the
+// sovereignty structure for the units whose gold upkeep it cuts.
 export const UPKEEP_BUILDINGS = [
-  { key: 'spearmensBillets', group: 'Military', name: "Spearmens' Billets", consumes: { clay: 2700, iron: 1100 } },
-  { key: 'archersField', group: 'Military', name: "Archers' Field", consumes: { wood: 2700, iron: 1100 } },
-  { key: 'infantryQuarters', group: 'Military', name: 'Infantry Quarters', consumes: { iron: 1100, stone: 2700 } },
-  { key: 'cavalryParadeGround', group: 'Military', name: 'Cavalry Parade Ground', consumes: { wood: 1100, clay: 2700 } },
+  { key: 'spearmensBillets', group: 'Military', name: "Spearmens' Billets", milsov: 'trainingGround', consumes: { clay: 2700, iron: 1100 } },
+  { key: 'archersField', group: 'Military', name: "Archers' Field", milsov: 'targetRange', consumes: { wood: 2700, iron: 1100 } },
+  { key: 'infantryQuarters', group: 'Military', name: 'Infantry Quarters', milsov: 'militaryAcademy', consumes: { iron: 1100, stone: 2700 } },
+  { key: 'cavalryParadeGround', group: 'Military', name: 'Cavalry Parade Ground', milsov: 'joustingYard', consumes: { wood: 1100, clay: 2700 } },
   { key: 'arcticWarfareCollege', group: 'Military', name: 'Arctic Warfare College', consumes: { iron: 1000, stone: 2300 } },
   { key: 'desertWarfareCollege', group: 'Military', name: 'Desert Warfare College', consumes: { clay: 2300, stone: 1000 } },
   { key: 'jungleWarfareCollege', group: 'Military', name: 'Jungle Warfare College', consumes: { wood: 2300, clay: 1000 } },
@@ -753,8 +757,11 @@ export const DEFAULT_CITY_CONSUMPTION = 30800;
 // Additive food bonuses, in points on the production percentage.
 export const FLOUR_MILL_L20 = 40;
 export const NATURES_BOUNTY_BY_RETREATS = [8, 16, 20, 22, 23];
-export const FAMINE_MANAGEMENT = 10;  // capital, >=10 cities
-export const SOIL_ENRICHMENT = 15;    // capital, >=30 cities
+// The capital's, each from the number of cities beside it.
+export const FAMINE_MANAGEMENT = 10;
+export const FAMINE_MANAGEMENT_CITIES = 10;
+export const SOIL_ENRICHMENT = 15;
+export const SOIL_ENRICHMENT_CITIES = 30;
 
 // Library RP/hr at level 20 without Allembine, read at 25% tax, where
 // production is 100%. It scales with (125 - T). Only level 20 is modelled.
@@ -814,8 +821,7 @@ export const DEFAULT_SETTINGS = {
   prestige: {
     wood: false, clay: false, iron: false, stone: false, food: false, research: false,
   },
-  rClaim: 2,
-  maxBuildings: 20,
+  rClaim: 3,
   dOther: 10,
   dOwn: 3,
   // Confederates are not allies here, and use dOther.

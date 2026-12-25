@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { DEFAULT_SETTINGS } from '../src/constants.js';
 import { SETTINGS_FIELDS, TOWN_KEYS } from '../src/settings.js';
 import {
-  casterRetreats, profileKey, profileLabel, profileSettings, townPart, withEdit, withoutTown,
+  bonusesToCheck, casterRetreats, profileKey, profileLabel, profileSettings, townPart, withChecked,
+  withEdit, withoutTown, withoutTowns,
 } from '../src/profiles.js';
 import { decodeSettings, encodeSettings, sanitizeTowns } from '../src/settings-store.js';
 import { casterOptionsHtml, profileBarHtml, profileOptionsHtml } from '../src/ui/forms.js';
@@ -25,7 +26,7 @@ test('a town keeps its own of everything but the shared settings, the Site Filte
     const shared = f.menu || f.shared || f.group === 'Site Filters';
     assert.equal(TOWN_KEYS.includes(f.key), !shared, f.key);
   }
-  for (const key of ['plots', 'isCapital', 'allembine', 'overflowingInsight', 'prestige', 'maxBuildings']) {
+  for (const key of ['plots', 'isCapital', 'allembine', 'overflowingInsight', 'prestige', 'milsovStructure']) {
     assert.ok(TOWN_KEYS.includes(key), key);
   }
 });
@@ -70,6 +71,33 @@ test('removing the town being edited goes back to Site Search', () => {
   const p = withoutTown(withTown(fresh(), loremhold), profileKey(360, -3178));
   assert.deepEqual(p.towns, {});
   assert.equal(p.active, null);
+});
+
+test('removing every town leaves Site Search as it was', () => {
+  const p = withTown({ ...fresh(), draft: { key: '1|1', town: {} } }, loremhold);
+  assert.deepEqual(withoutTowns(p), { settings: p.settings, towns: {}, active: null, draft: null });
+});
+
+test('a town is asked whether it is the capital only while none is, and it would earn a bonus', () => {
+  const asked = (cityCount, isCapital) => {
+    const p = withTown(withEdit(withTown(fresh(), { key: '1|1', name: 'Other' }),
+      { ...DEFAULT_SETTINGS, cityCount, isCapital }), loremhold);
+    p.towns[p.active].toCheck = ['isCapital', 'allembine'];
+    return bonusesToCheck(p);
+  };
+  assert.deepEqual(asked(10, false), ['isCapital', 'allembine']);
+  assert.deepEqual(asked(10, true), ['allembine']);
+  assert.deepEqual(asked(9, false), ['allembine']);
+});
+
+test('confirming the bonuses leaves the capital to be asked about once it matters', () => {
+  const p = withTown(fresh(), loremhold);
+  p.towns[p.active].toCheck = ['isCapital', 'allembine'];
+  const checked = withChecked(p);
+  assert.deepEqual(bonusesToCheck(checked), []);
+  const grown = withEdit(checked, { ...profileSettings(checked), cityCount: 10 });
+  assert.deepEqual(bonusesToCheck(grown), ['isCapital']);
+  assert.deepEqual(bonusesToCheck(withChecked(grown)), []);
 });
 
 test('town profiles survive the store, and only well-formed ones', () => {

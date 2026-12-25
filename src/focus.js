@@ -3,7 +3,7 @@
 // prepareSite. isCandidateSite is not called: a tile the scan would exclude can
 // still be planned here.
 
-import { MINIMUM_KEYS, PLOT_KEYS, PLOT_TOTAL } from './constants.js';
+import { DEFAULT_SETTINGS, MINIMUM_KEYS, PLOT_KEYS, PLOT_TOTAL } from './constants.js';
 import {
   indexPayload, tileKey, parseRs, collectNeighbourhood, isSettleable, claimLevel,
   townIdentity, isTownsClaim, extractTowns,
@@ -53,7 +53,7 @@ export function parseFocus(raw) {
 
 /** Resolve a blank radius against R_claim. */
 export function focusRadius(focus, settings) {
-  return focus?.radius ?? Math.round(settings?.rClaim ?? 2);
+  return focus?.radius ?? Math.round(settings?.rClaim ?? DEFAULT_SETTINGS.rClaim);
 }
 
 /**

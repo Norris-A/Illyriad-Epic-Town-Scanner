@@ -1,8 +1,9 @@
-// Web Worker that runs a scan. build.mjs inlines it as a string, started from a
-// Blob URL.
+// Web Worker that runs a scan, or plans several towns together. build.mjs inlines
+// it as a string, started from a Blob URL.
 
 import { scoreSite } from './scoring.js';
 import { sitePlanSettings } from './settings.js';
+import { planTogether } from './together.js';
 import {
   indexPayload,
   extractTowns,
@@ -14,7 +15,28 @@ import {
 } from './payload.js';
 
 self.onmessage = (e) => {
-  const { payload, settings } = e.data;
+  if (e.data.type === 'together') together(e.data);
+  else scan(e.data);
+};
+
+const PROGRESS_MS = 100;
+
+function together(request) {
+  let tried = 0;
+  let last = -Infinity;
+  const result = planTogether({
+    ...request,
+    onTry(holders) {
+      tried += 1;
+      if (performance.now() - last < PROGRESS_MS) return;
+      last = performance.now();
+      self.postMessage({ type: 'progress', tried, holders });
+    },
+  });
+  self.postMessage({ type: 'done', result });
+}
+
+function scan({ payload, settings }) {
   const idx = indexPayload(payload);
   const towns = extractTowns(payload);
 
@@ -61,4 +83,4 @@ self.onmessage = (e) => {
     milsovShort,
     scanned: keys.length,
   });
-};
+}

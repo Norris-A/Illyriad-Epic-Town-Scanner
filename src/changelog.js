@@ -11,6 +11,7 @@ export const CHANGELOG = [
       'A town’s City Configuration no longer shows Site Search’s settings. Minimum Military Bonus has moved to Site Filters, which you’ll find on the Site Search tab.',
       'Want to import your towns from scratch? Remove All Town Profiles in the gear menu clears every town and leaves Site Search alone.',
       'Not said which town is your capital? City Configuration reminds you once you have ten cities, when it starts to matter.',
+      'Several Towns plans much faster, with the same results. The panel stays usable while it works, showing the tiles changing hands, and you can cancel.',
       'Claim Radius starts at 3, and Maximum Buildings is gone: plans always allow the game’s 20.',
     ],
   },

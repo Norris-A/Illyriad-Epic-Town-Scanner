@@ -23,7 +23,7 @@ import {
 import { scoreSite, claimUpkeep, distance, planSiteAt } from '../src/scoring.js';
 import { focusFormHtml, togetherTownsHtml } from '../src/ui/forms.js';
 import { planGridHtml } from '../src/ui/grid.js';
-import { claimHolderText } from '../src/ui/plan.js';
+import { claimHolderText, togetherProgressHtml } from '../src/ui/plan.js';
 import { centredView, mapHash } from '../src/map-view.js';
 
 const settings = { ...DEFAULT_SETTINGS, tMin: -1000 };
@@ -35,9 +35,8 @@ const close = (a, b, eps = 0.05) =>
  * A payload covering radius `r` around `cx`|`cy`, every tile claimable and rated
  * `rs`. The centre gets its own so the two allocations can be told apart.
  *
- * Tiles carry what the live game sends — `sov` and `hos` on plain land, and no
- * `set` field, which the game stopped sending. Keeping `set` here reported every
- * tile settleable whatever the code did with the fields it really receives.
+ * Tiles carry what the live game sends: `sov` and `hos` on plain land, and no
+ * `set` field, which would make every tile settleable whatever those two say.
  */
 function payloadAround({
   r = 3, rs = '5|5|5|5|5', centreRs = '4|4|4|4|9', cx = 100, cy = 100,
@@ -86,11 +85,18 @@ test('the markup carries every hook the optimiser reads back out of it', () => {
   assert.ok(!/undefined|null|\[object Object\]/.test(html), 'a field rendered a stray value');
 });
 
+test("Several Towns' progress carries every hook the pane fills in", () => {
+  const html = togetherProgressHtml(3);
+  for (const hook of ['sov-planning-text', 'sov-planning-tiles', 'sov-planning-cancel']) {
+    assert.match(html, new RegExp(`class="[^"]*\\b${hook}\\b`), `markup is missing ${hook}`);
+  }
+});
+
 test("Several Towns' list carries every hook the pane reads back out of it", () => {
   const html = togetherTownsHtml([
-    { key: '1|2', label: 'Loremhold <b>', colour: '#6bf', ticked: true, goal: 'tax', floor: 25 },
-    { key: '3|4', label: '3|4', colour: '#eb8', ticked: false, goal: 'military', floor: null, added: true },
-    { key: '5|6', label: 'Tempor Fen', colour: '#e47ba0', ticked: false, goal: 'tax', floor: null },
+    { key: '1|2', label: 'Loremhold <b>', colour: '--town-1', ticked: true, goal: 'tax', floor: 25 },
+    { key: '3|4', label: '3|4', colour: '--town-2', ticked: false, goal: 'military', floor: null, added: true },
+    { key: '5|6', label: 'Tempor Fen', colour: '--town-3', ticked: false, goal: 'tax', floor: null },
   ], { tax: 20, military: null });
   for (const hook of ['data-town="1|2"', 'data-together="ticked"', 'data-together="goal"',
     'data-together="floor"', 'data-together-default="tax"', 'data-together-default="military"',

@@ -83,6 +83,16 @@ test("a shared tile goes to the town whose plan claims it, or to none", () => {
   }
 });
 
+test('the search reports who holds each contested tile before every try', () => {
+  const tries = [];
+  const r = planTogether({
+    payload: payloadOf(aPoor), towns: placed([A, B], settings), focus: DEFAULT_FOCUS,
+    onTry: (holders) => tries.push(holders),
+  });
+  assert.ok(tries.every((h) => h.length === r.contested.length && h.every((i) => i === 0 || i === 1)));
+  assert.deepEqual([...tries[0]].sort(), r.contested.map((c) => c.nearest).sort(), 'from the nearest split');
+});
+
 test('the search reaches the best split there is', () => {
   const payload = payloadOf(aPoor);
   const r = together(payload);
@@ -229,7 +239,7 @@ test('a town that brings food in needs less of the ground', () => {
 
 test('the result compares each town alone, on the nearest split and together', () => {
   const r = together(payloadOf(aPoor));
-  const html = togetherResultHtml(r, [{ label: 'Loremhold <b>', colour: '#6bf' }, { label: 'Ullamco Vale', colour: '#eb8' }]);
+  const html = togetherResultHtml(r, [{ label: 'Loremhold <b>', colour: '--town-1' }, { label: 'Ullamco Vale', colour: '--town-2' }]);
   assert.match(html, /2 towns/);
   assert.match(html, new RegExp(`${r.contested.length} shared tiles`));
   assert.ok(html.includes('Loremhold &lt;b&gt;'));
@@ -247,7 +257,7 @@ test('a town is coloured only when the figure it shows changes', () => {
       town(s(65, { taxExact: 65.1, milsovBonus: 5 }), s(65, { taxExact: 65.6, milsovBonus: 10 })),
       town(s(55), s(47)),
     ],
-  }, [{ label: 'Loremhold', colour: '#6bf' }, { label: 'Ullamco Vale', colour: '#eb8' }]);
+  }, [{ label: 'Loremhold', colour: '--town-1' }, { label: 'Ullamco Vale', colour: '--town-2' }]);
   assert.match(html, /<td><span[^>]*>65%<\/span><\/td><\/tr>/, 'the same 65% is not marked down');
   assert.match(html, /<td class="sov-ok"><span[^>]*>55%/);
 });

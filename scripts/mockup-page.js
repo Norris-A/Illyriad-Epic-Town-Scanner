@@ -110,7 +110,7 @@ function scan() {
       panel.renderSkipped(msg);
       resolve(msg.results);
     };
-    worker.postMessage({ payload, settings });
+    worker.postMessage({ type: 'scan', payload, settings });
   });
 }
 

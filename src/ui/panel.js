@@ -103,10 +103,15 @@ const ABOUT_TIP = 'Unofficial fan tool. Illyriad, its game data and the game’s
  * @param {(plans: {plan, geom, colour, moved?}[]|null) => void} [o.onFocusPlan]
  *   the optimiser's plans were drawn, one per town; null when there are none
  * @param {() => void} [o.onPickOnMap] Pick on map was pressed
+ * @param {(request: object, on: {onProgress, onDone, onError}) => (() => void)}
+ *   [o.planTowns] run planTogether on `request` off the page and return what
+ *   stops it. `onProgress` gets `{ tried, holders }`: how many splits have been
+ *   tried, and planTogether's `onTry` argument
  */
 export function createPanel({
   onScan, initialSettings, initialTowns, initialActive, onSettingsChange, getPayload,
   getGameTowns, whenViewLoaded, onSelect, onPaneShown, onFocusPlan, onPickOnMap,
+  planTowns,
 }) {
   // Everything the panel draws lives in a shadow root, where no rule from the
   // page can match it. `all` stops the host passing the page's inherited font
@@ -935,6 +940,7 @@ export function createPanel({
     whenViewLoaded,
     onFocusPlan,
     onPickOnMap,
+    planTowns,
   });
 
   /** Open a scanned site in the optimiser and plan it there. */

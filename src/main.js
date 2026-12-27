@@ -15,6 +15,15 @@ const workerUrl = URL.createObjectURL(
   new Blob([__WORKER_SOURCE__], { type: 'text/javascript' }),
 );
 
+/** Start the worker on `message`, handing each of its replies to `onReply`. */
+function startWorker(message, onReply, onError) {
+  const started = new Worker(workerUrl);
+  started.onmessage = (e) => onReply(e.data);
+  started.onerror = onError;
+  started.postMessage(message);
+  return started;
+}
+
 const store = createSettingsStore();
 const restored = store.load();
 
@@ -111,6 +120,7 @@ const panel = createPanel({
   },
   onFocusPlan: (plans) => overlay.showPlans(plans),
   onPickOnMap: () => overlay.togglePick(),
+  planTowns: runTogether,
   getPayload: getLatestPayload,
   getGameTowns: () => readGameTowns(gameTowns()),
   whenViewLoaded,
@@ -146,10 +156,7 @@ function runScan() {
   overlay.clearTop();
   worker?.terminate();
   panel.setStatus('Scanning…');
-  worker = new Worker(workerUrl);
-
-  worker.onmessage = (e) => {
-    const msg = e.data;
+  worker = startWorker({ type: 'scan', payload, settings }, (msg) => {
     if (msg.type === 'progress') {
       panel.setStatus(`Scanning… ${msg.done}/${msg.total}`);
       return;
@@ -158,10 +165,23 @@ function runScan() {
     overlay.showTop(msg.results);
     panel.renderSkipped(msg);
     endScan('');
-  };
-  worker.onerror = () => endScan('The scan failed. The browser console has the error.');
+  }, () => endScan('The scan failed. The browser console has the error.'));
+}
 
-  worker.postMessage({ payload, settings });
+/** Plan towns together off the page, as createPanel's `planTowns`. */
+function runTogether(request, { onProgress, onDone, onError }) {
+  const planner = startWorker({ type: 'together', ...request }, (msg) => {
+    if (msg.type === 'progress') {
+      onProgress(msg);
+      return;
+    }
+    planner.terminate();
+    onDone(msg.result);
+  }, () => {
+    planner.terminate();
+    onError();
+  });
+  return () => planner.terminate();
 }
 
 // For console debugging. Writes go through the form, which is what a scan reads.

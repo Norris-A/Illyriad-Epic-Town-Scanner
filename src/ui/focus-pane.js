@@ -5,10 +5,11 @@
 import { focusRadius, focusSite, ownTowns, parseFocus } from '../focus.js';
 import { centredView, hashView, mapHash } from '../map-view.js';
 import { clampNumber } from '../settings.js';
-import { planTogether } from '../together.js';
 import { escapeHtml } from './format.js';
-import { focusRadiusTitle, togetherTownsHtml } from './forms.js';
-import { focusResultHtml, togetherResultHtml } from './plan.js';
+import { focusRadiusTitle, togetherRunHtml, togetherTownsHtml } from './forms.js';
+import {
+  focusResultHtml, togetherProgressHtml, togetherProgressText, togetherResultHtml,
+} from './plan.js';
 import { mountPlanBlock } from './plan-block.js';
 
 // Theme tokens; One Town's plan is drawn in the first.
@@ -29,19 +30,22 @@ const TOWN_COLOURS = Array.from({ length: 8 }, (_, i) => `--town-${i + 1}`);
  * @param {(plans: {plan, geom, colour}[]|null) => void} [o.onFocusPlan]
  *   the plans to draw on the map, or null for none
  * @param {() => void} [o.onPickOnMap]
+ * @param {Function} [o.planTowns] as createPanel's
  */
 export function createFocusPane({
   pane, readSettings, settingsAt, townSettings, getPayload, whenViewLoaded, onFocusPlan,
-  onPickOnMap,
+  onPickOnMap, planTowns,
 }) {
   const focusForm = pane.querySelector('.sov-focus-form');
   const status = pane.querySelector('.sov-focus-status');
   const out = pane.querySelector('.sov-focus-out');
   const townPick = focusForm.querySelector('.sov-town-pick');
   const townList = focusForm.querySelector('.sov-together-towns');
+  const togetherRun = focusForm.querySelector('.sov-together-run');
   let refusedView = null;  // the view centring an off-screen refusal's tile
   let stopWaiting = null;  // ends a wait for that view to load
   let stopFollowing = null; // ends Several Towns' wait for a panned view to load
+  let stopPlanning = null;  // ends Several Towns' planning while it runs
   let mode = 'one';
   // Several Towns' list by x|y: your towns on screen, and tiles added from the
   // map. What is set on a row outlives the row while the map moves.
@@ -227,11 +231,36 @@ export function createFocusPane({
     for (const el of focusForm.querySelectorAll('[data-only]')) el.hidden = el.dataset.only !== next;
     if (next === 'several') syncTogetherTowns();
     stopRefusal();
+    endPlanning();
     fail('');
   }
 
-  /** Plan Several Towns; `takeFocus` moves focus to the first town's plan. */
-  function runTogether({ takeFocus = false } = {}) {
+  /** Show the Plan Together button as busy, or ready for another run. */
+  function setPlanning(busy) {
+    // Not `disabled`, which would drop the keyboard focus while it plans.
+    togetherRun.setAttribute('aria-disabled', String(busy));
+    togetherRun.innerHTML = togetherRunHtml(busy);
+  }
+
+  /** Stop any planning under way. */
+  function endPlanning() {
+    if (!stopPlanning) return;
+    stopPlanning();
+    stopPlanning = null;
+    setPlanning(false);
+  }
+
+  /** Show how far the planning has got. `holders` indexes `rows`, one per shared tile. */
+  function showProgress({ tried, holders }, rows) {
+    out.querySelector('.sov-planning-text').textContent = togetherProgressText(tried, holders.length);
+    const strip = out.querySelector('.sov-planning-tiles');
+    while (strip.childElementCount < holders.length) strip.append(document.createElement('i'));
+    holders.forEach((i, n) => { strip.children[n].style.background = `var(${rows[i].colour})`; });
+  }
+
+  /** Plan Several Towns off the page, showing its progress until the result is in. */
+  function runTogether() {
+    if (stopPlanning) return;
     // Each town's own coordinates stand in for these.
     const { focus } = parseFocus({ ...readFocus(), x: 0, y: 0 });
     const rows = togetherRows().filter((r) => r.ticked);
@@ -256,10 +285,13 @@ export function createFocusPane({
       if (read.toCheck) toCheck.push(r.label);
       towns.push({ x: r.x, y: r.y, goal: r.goal, floor, settings: read.settings });
     }
-    fail('Planning the towns together…');
-    // Let the message paint before the search holds the page.
-    setTimeout(() => {
-      const result = planTogether({ payload: getPayload?.(), towns, focus });
+    fail('');
+    out.innerHTML = togetherProgressHtml(rows.length);
+    setPlanning(true);
+    const onDone = (result) => {
+      // Someone still on the button is waiting for the result.
+      const takeFocus = togetherRun.matches(':focus');
+      endPlanning();
       if (!result.ok) {
         fail(result.message);
         return;
@@ -284,8 +316,23 @@ export function createFocusPane({
         });
       }
       if (takeFocus) out.querySelector('.sov-together-plan summary')?.focus();
+    };
+    stopPlanning = planTowns({ payload: getPayload?.(), towns, focus }, {
+      onProgress: (progress) => showProgress(progress, rows),
+      onDone,
+      onError: () => {
+        endPlanning();
+        fail('The planning failed. The browser console has the error.');
+      },
     });
   }
+
+  out.addEventListener('click', (e) => {
+    if (!e.target.closest('.sov-planning-cancel')) return;
+    endPlanning();
+    fail('Planning cancelled.');
+    togetherRun.focus();
+  });
 
   /**
    * Plan x|y in One Town; `takeFocus` as runFocus. `ownPlots` unticks the plot
@@ -370,7 +417,7 @@ export function createFocusPane({
       together.delete(drop.closest('[data-town]').dataset.town);
       syncTogetherTowns();
     } else if (e.target.closest('.sov-focus-run')) runFocus({ takeFocus: true });
-    else if (e.target.closest('.sov-together-run')) runTogether({ takeFocus: true });
+    else if (e.target.closest('.sov-together-run')) runTogether();
     else if (e.target.closest('.sov-map-pick')) onPickOnMap?.();
   });
 

@@ -319,6 +319,21 @@ function compareCells(a, b) {
   return 0;
 }
 
+/** What stands in for Several Towns' result while it plans; focus-pane.js fills it as it goes. */
+export function togetherProgressHtml(towns) {
+  return `<div class="sov-planning">
+      <div class="sov-planning-h"><b>Planning ${towns} towns together</b>
+        <button type="button" class="sov-planning-cancel sec">Cancel</button></div>
+      <div class="sov-planning-tiles" title="The tiles more than one town could claim, each in the colour of the town holding it in the best split so far."></div>
+      <div class="sov-planning-bar"></div>
+      <p class="sov-hint sov-planning-text">Reading the map…</p>
+    </div>`;
+}
+
+export function togetherProgressText(tried, shared) {
+  return `Sharing out ${plural(shared, 'tile')}: ${plural(tried, 'split')} tried.`;
+}
+
 /**
  * Several Towns' result: what planning together did for each town, then a fold
  * per town for its own plan. `towns` holds each planned town's `{ label, colour }`,

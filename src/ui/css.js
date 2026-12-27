@@ -160,6 +160,7 @@ export const CSS = THEMES + `
 .sov-panel button:hover{filter:brightness(1.12)}
 .sov-panel button.sec{background:var(--raised);color:var(--text);font-weight:normal}
 .sov-panel button[disabled]{background:var(--disabled-bg);color:var(--disabled);cursor:not-allowed;filter:none}
+.sov-panel button[aria-disabled=true]{background:var(--disabled-bg);color:var(--disabled);cursor:progress;filter:none}
 .sov-panel button.sov-picking{background:var(--bad);color:var(--on-bad)}
 .sov-run{margin:8px 0 4px}
 .sov-panel .sov-run button{width:100%;justify-content:center;padding:7px 11px}
@@ -466,6 +467,26 @@ export const CSS = THEMES + `
 .sov-together-plan>summary{display:flex;align-items:center;gap:4px;padding:6px 9px;cursor:pointer}
 .sov-together-plan>.sov-plan-block{padding:0 9px 6px}
 
+/* Several Towns while it plans. It fades in late, so a quick plan shows no flash. */
+.sov-planning{margin:8px 0;padding:10px 12px;border:1px solid var(--line2);border-radius:6px;
+  background:var(--card);animation:sov-appear .25s .15s both}
+.sov-planning-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sov-panel .sov-planning-h button{padding:3px 8px;font-size:12px}
+.sov-planning-tiles{display:flex;flex-wrap:wrap;gap:3px;min-height:12px;margin:10px 0}
+.sov-planning-tiles i{width:12px;height:12px;border-radius:3px;transition:background .3s}
+.sov-planning-bar{height:4px;border-radius:2px;background:var(--bar-track);overflow:hidden}
+.sov-planning-bar::after{content:'';display:block;width:35%;height:100%;border-radius:2px;
+  background:var(--accent);animation:sov-sweep 1.4s ease-in-out infinite}
+.sov-panel .sov-planning-text{margin:8px 0 0}
+.sov-spinner{width:12px;height:12px;box-sizing:border-box;border:2px solid currentColor;
+  border-top-color:transparent;border-radius:50%;animation:sov-spin .8s linear infinite}
+@keyframes sov-appear{from{opacity:0}}
+@keyframes sov-spin{to{transform:rotate(1turn)}}
+@keyframes sov-sweep{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+@media (prefers-reduced-motion:reduce){
+  .sov-spinner{animation:none}
+  .sov-planning-bar::after{width:100%;animation:none;opacity:.5}
+}
 /* Any display rule above beats the browser's own [hidden], so this one comes last. */
 .sov-panel [hidden]{display:none}
 `;

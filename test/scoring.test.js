@@ -290,6 +290,28 @@ test('with the cap slack, the 1-D and 2-D paths agree on the same input', () => 
   assert.ok(sumBy(a, 'weight') <= budget && sumBy(b, 'weight') <= budget);
 });
 
+test('a knapsack carried on from the last one matches one done afresh', () => {
+  const [first, ...rest] = capCandidates;
+  // Each parts from the one before: by an item's food, its slot, its absence, or late on.
+  const lists = [
+    capCandidates,
+    [{ ...first, food: 12 }, ...rest],
+    [{ ...first, food: 12, slot: false }, ...rest],
+    rest,
+    [...rest.slice(0, 7), rest[8]],
+  ];
+  const memo = {};
+  for (const [n, list] of lists.entries()) {
+    const carried = knapsack(list, 400, 4, memo);
+    const fresh = knapsack(list, 400, 4);
+    assert.equal(fresh.countLimited, true, 'only a count-limited one is carried on');
+    assert.deepEqual(carried.best, fresh.best, `list ${n}`);
+    for (let spend = 0; spend <= 400; spend++) {
+      assert.deepEqual(recoverSet(list, carried, spend), recoverSet(list, fresh, spend), `list ${n} at ${spend}`);
+    }
+  }
+});
+
 /** The full R=2 neighbourhood, food from a callback. */
 const ring = (food) => {
   const out = [];
@@ -455,17 +477,17 @@ test('the plan never outspends any of its three budgets', () => {
   }
 });
 
-test('the plan is the best one those budgets can buy, not merely a good one', () => {
+test('the plan is the most bonus those budgets can buy, for the least research', () => {
   // Brute force over every level assignment, which is only tractable for a
   // handful of tiles — but it is the definition the layer decomposition claims
   // to compute exactly, so it is worth checking against directly. Some tiles'
   // terrain helps the structure, so a further tile can be the better buy.
   const brute = (tiles, headroom, chancery) => {
-    let best = 0;
+    let best = { bonus: 0, rp: 0 };
     const rec = (i, rp, up, bonus, used) => {
       if (rp > headroom.rp + 1e-9 || up > headroom.upkeep + 1e-9 || used > headroom.slots) return;
       if (i === tiles.length) {
-        if (bonus > best) best = bonus;
+        if (bonus > best.bonus || (bonus === best.bonus && rp < best.rp)) best = { bonus, rp };
         return;
       }
       const worth = MILSOV_BONUS_PER_LEVEL + (tiles[i].descriptor?.bonus ?? 0);
@@ -497,8 +519,13 @@ test('the plan is the best one those budgets can buy, not merely a good one', ()
     const headroom = { rp: rnd(400), upkeep: rnd(6000), slots: rnd(n + 2) };
     const chancery = [1, 0.6, 0.3][trial % 3];
     const want = brute(tiles, headroom, chancery);
-    close(planMilsov({ tiles, headroom, chancery, structure: 'trainingGround' }).bonus, want, 1e-9);
-    if (want > 0) nonTrivial++;
+    const site = { tiles, headroom, chancery, structure: 'trainingGround' };
+    const plan = planMilsov(site);
+    close(plan.bonus, want.bonus, 1e-9);
+    close(plan.rp, want.rp, 1e-6);
+    assert.ok(planMilsov({ ...site, enough: want.bonus }).bonus >= want.bonus, 'enough is found when it is there');
+    assert.equal(planMilsov({ ...site, enough: want.bonus + 1 }), null, 'and refused when it is not');
+    if (want.bonus > 0) nonTrivial++;
   }
   assert.ok(nonTrivial > 100, 'the sweep never exercised a real plan');
 });
@@ -1388,7 +1415,7 @@ test('among equally good staircases the cheapest in research wins', () => {
   close(level.rp, 20, 1e-9);
 });
 
-test('the fast path is untouched: budgets that cover everything skip the search', () => {
+test('budgets that cover everything put every tile at the top level', () => {
   const tiles = [{ d: 1 }, { d: 1.414 }, { d: 2 }];
   const plan = planMilsov({
     tiles, headroom: { rp: 1e9, upkeep: 1e9, slots: 3 },
@@ -1396,48 +1423,6 @@ test('the fast path is untouched: budgets that cover everything skip the search'
   assert.deepEqual(plan.levels, [5, 5, 5]);
   assert.equal(plan.bonus, 75);
   close(plan.upkeep, 3 * MILSOV_UPKEEP_BY_LEVEL[5], 1e-9);
-});
-
-test('the tie-break never costs bonus, and only ever lowers the research', () => {
-  // The sweep the exhaustive check already runs, asked the second question too:
-  // no plan may be beaten on RP by another plan of the same bonus.
-  const cheapestAt = (tiles, headroom, chancery, bonus) => {
-    const n = Math.min(tiles.length, Math.floor(headroom.slots));
-    let best = Infinity;
-    const rec = (i, rp, up, b) => {
-      if (rp > headroom.rp + 1e-9 || up > headroom.upkeep + 1e-9) return;
-      if (i === n) {
-        if (b === bonus && rp < best) best = rp;
-        return;
-      }
-      for (let level = 0; level <= 5; level++) {
-        rec(i + 1, rp + claimUpkeep(tiles[i].d, level, chancery).rp,
-          up + (level ? MILSOV_UPKEEP_BY_LEVEL[level] : 0),
-          b + MILSOV_BONUS_PER_LEVEL * level);
-      }
-    };
-    rec(0, 0, 0, 0);
-    return best;
-  };
-
-  let seed = 99991;
-  const rnd = (n) => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    return seed % n;
-  };
-  let checked = 0;
-  for (let trial = 0; trial < 300; trial++) {
-    const n = 1 + rnd(5);
-    const tiles = Array.from({ length: n }, () => ({ d: 1 + rnd(2000) / 1000 }))
-      .sort((a, b) => a.d - b.d);
-    const headroom = { rp: rnd(400), upkeep: rnd(4000), slots: rnd(n + 2) };
-    const chancery = [1, 0.6, 0.3][trial % 3];
-    const plan = planMilsov({ tiles, headroom, chancery });
-    if (plan.bonus === 0) continue;
-    close(plan.rp, cheapestAt(tiles, headroom, chancery, plan.bonus), 1e-9);
-    checked++;
-  }
-  assert.ok(checked > 50, 'the sweep never exercised a real plan');
 });
 
 test('gold upkeep still tracks research at exactly 10:1 with military in the plan', () => {
@@ -1485,8 +1470,7 @@ test('an unread descriptor is worth zero, not a guess', () => {
   assert.equal(plan.bonus, 25);
 });
 
-// Levels are per tile, so the bonus has to be summed per tile rather than taken
-// off the total. Two tiles at level 2, one matching: 2x(5+2) + 2x5 = 24.
+// The levels are uneven, so only a sum over the tiles comes to 3x(5+2) + 1x5.
 test('the bonus is summed per tile, not applied to the total', () => {
   const wooded = descriptorFor(56);
   const plan = planMilsov({
@@ -1494,12 +1478,10 @@ test('the bonus is summed per tile, not applied to the total', () => {
     headroom: { slots: 2, rp: 40, upkeep: 900 },
     structure: 'trainingGround',
   });
-  const matched = plan.levels[0] * 7;
-  const rest = plan.levels.slice(1).reduce((a, l) => a + l * 5, 0);
-  assert.equal(plan.bonus, matched + rest);
+  assert.deepEqual(plan.levels, [3, 1]);
+  assert.equal(plan.bonus, 26);
 });
 
-// No structure named is a food-only scan: nothing is placed, so nothing scales.
 test('with no structure chosen no descriptor applies', () => {
   const plan = planMilsov({
     tiles: [{ d: 1, idx: 0, descriptor: descriptorFor(56) }],

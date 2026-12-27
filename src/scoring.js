@@ -366,13 +366,28 @@ export function goldNet({ tax, consumption, uGold }) {
 
 // --- The food plan ---------------------------------------------------------
 
+// How many items apart the count-limited knapsack saves its state: closer saves
+// redo less, and cost more to make.
+const SAVE_EVERY = 3;
+
+/** The totals of the first 0, 1, 2… of `xs`. */
+function runningTotal(xs) {
+  const out = [0];
+  for (const x of xs) out.push(out.at(-1) + x);
+  return out;
+}
+
 /**
  * 0/1 knapsack over food candidates: weight round(cost_RP), value food. Returns
  * the best S_food at every spend from 0 to budget, and the set chosen at each.
  * `maxItems` adds a count limit, used only when the building cap binds. An item
  * with `slot: false` raises a claim already standing, so it is not counted.
+ *
+ * `memo`, an object the caller keeps, lets one count-limited call carry on from
+ * where its candidates part from the last call's. It is for one budget and
+ * maxItems, and a result is good only until the next call with the same memo.
  */
-export function knapsack(candidates, budget, maxItems = Infinity) {
+export function knapsack(candidates, budget, maxItems = Infinity, memo = null) {
   const needCountDim = candidates.filter((c) => c.slot !== false).length > maxItems;
   const width = budget + 1;
   const best = new Float64Array(width);
@@ -396,46 +411,87 @@ export function knapsack(candidates, budget, maxItems = Infinity) {
     return { best, took, bytesPerItem, countLimited: false };
   }
 
-  // Count-limited variant, O(items * budget * maxItems).
-  const dp = [];
-  for (let c = 0; c <= maxItems; c++) dp.push(new Float64Array(width).fill(-Infinity));
-  dp[0].fill(0);
-  const choice = [];
-  for (let i = 0; i < candidates.length; i++) {
-    choice.push(new Uint8Array((maxItems + 1) * width));
+  // Count-limited variant, O(items * budget * maxItems). dp[c * width + cap] is
+  // the most food from exactly c counted items, and only counts up to `reached`
+  // hold any yet.
+  const dp = new Float64Array((maxItems + 1) * width).fill(-Infinity);
+  dp.fill(0, 0, width);
+  let reached = 0;
+  const { items = [], choice = [], saves = [] } = memo ?? {};
+  let same = 0;
+  while (same < items.length && same < candidates.length
+    && items[same].weight === candidates[same].weight && items[same].food === candidates[same].food
+    && items[same].slot === candidates[same].slot) same++;
+  // saves[n] is the state before item n * SAVE_EVERY.
+  saves.length = Math.min(saves.length, Math.floor(same / SAVE_EVERY) + 1);
+  const from = Math.max(0, saves.length - 1) * SAVE_EVERY;
+  if (saves.length) {
+    dp.set(saves.at(-1).dp);
+    reached = saves.at(-1).reached;
   }
-  for (let i = 0; i < candidates.length; i++) {
+  // The weights of the counted items so far, lightest first, and the total of
+  // the rest: what bounds the spends worth filling in.
+  const weights = candidates.slice(0, from).filter((c) => c.slot !== false).map((c) => c.weight)
+    .sort((a, b) => a - b);
+  let uncounted = candidates.slice(0, from)
+    .reduce((sum, c) => sum + (c.slot === false ? c.weight : 0), 0);
+  for (let i = from; i < candidates.length; i++) {
+    if (memo && i % SAVE_EVERY === 0 && i / SAVE_EVERY === saves.length) {
+      saves.push({ dp: dp.slice(0, (reached + 1) * width), reached });
+    }
     const w = candidates[i].weight;
     const v = candidates[i].food;
     const used = candidates[i].slot === false ? 0 : 1;
-    for (let c = maxItems; c >= used; c--) {
-      for (let cap = budget; cap >= w; cap--) {
-        const prev = dp[c - used][cap - w];
-        if (prev === -Infinity) continue;
-        const alt = prev + v;
-        if (alt > dp[c][cap]) {
-          dp[c][cap] = alt;
-          choice[i][c * width + cap] = 1;
+    const marks = choice[i]?.fill(0) ?? new Uint8Array(dp.length);
+    choice[i] = marks;
+    reached = Math.min(maxItems, reached + used);
+    // lightest[n] and heaviest[n]: the least and most that n counted items weigh,
+    // before this one and with it.
+    const lightest = runningTotal(weights);
+    if (used) weights.push(w);
+    else uncounted += w;
+    weights.sort((a, b) => a - b);
+    const heaviest = runningTotal([...weights].reverse());
+    for (let c = reached; c >= used; c--) {
+      const row = dp.subarray(c * width, (c + 1) * width);
+      const below = dp.subarray((c - used) * width, (c - used + 1) * width);
+      const at = c * width;
+      // Below `low` no c items fit. From `high` on every c items do, so the
+      // rest of the row repeats it.
+      const low = w + lightest[c - used];
+      const high = Math.min(budget, heaviest[c] + uncounted);
+      if (high < low) continue;
+      const improves = below[high - w] + v > row[high];
+      for (let cap = high; cap >= low; cap--) {
+        const alt = below[cap - w] + v;
+        if (alt > row[cap]) {
+          row[cap] = alt;
+          marks[at + cap] = 1;
         }
+      }
+      if (improves) {
+        row.fill(row[high], high + 1);
+        marks.fill(1, at + high + 1, at + width);
       }
     }
   }
+  if (memo) Object.assign(memo, { items: candidates, choice, saves });
   // best[cap] is the max over counts; bestCount records which count reached it,
   // ties going to the smaller count.
   const bestCount = new Int32Array(width);
   for (let cap = 0; cap <= budget; cap++) {
     let m = 0;
     let mc = 0;
-    for (let c = 0; c <= maxItems; c++) {
-      if (dp[c][cap] > m) {
-        m = dp[c][cap];
+    for (let c = 0; c <= reached; c++) {
+      if (dp[c * width + cap] > m) {
+        m = dp[c * width + cap];
         mc = c;
       }
     }
     best[cap] = m;
     bestCount[cap] = mc;
   }
-  return { best, took: null, dp, choice, bestCount, width, maxItems, countLimited: true };
+  return { best, choice, bestCount, width, countLimited: true };
 }
 
 /**
@@ -549,13 +605,16 @@ function descriptorBonus(tile, structure) {
  * ignores, so a tile whose claim would have been cheaper to build on can be
  * missed. That only ever understates the plan.
  *
+ * With `enough`, it settles for the first plan found with that much bonus, or
+ * null when there is none: far quicker than finding the best.
+ *
  * @param {number} [chancery] the paying city's chanceryFactor.
  * @param {string} [structure] the structure being placed; see descriptorBonus.
  * @returns {{placed: object[], levels: number[], bonus: number, rp: number,
  *   upkeep: number, buildings: number}} `levels[i]` is the level of `placed[i]`
  */
 export function planMilsov({
-  tiles, headroom, chancery = 1, structure, kept = [],
+  tiles, headroom, chancery = 1, structure, kept = [], enough = null,
 }) {
   const slots = Math.max(Math.floor(headroom.slots), kept.length);
   // RATE[j], indexed from 0 for level 1.
@@ -618,7 +677,8 @@ export function planMilsov({
   const topRp = groups.reduce((sum, g) =>
     sum + g.D.reduce((s, _, j) => s + g.rpOf(j, g.tiles.length), 0), 0);
   if (all <= slots && topRp <= headroom.rp + EPS && layerTotal * all <= headroom.upkeep + EPS) {
-    return finish(groups.map((g) => new Array(MILSOV_MAX_LEVEL).fill(g.tiles.length)));
+    const most = finish(groups.map((g) => new Array(MILSOV_MAX_LEVEL).fill(g.tiles.length)));
+    return enough === null || most.bonus >= enough ? most : null;
   }
 
   // The most bonus the groups from `c` on could add with `free` slots beyond
@@ -689,13 +749,18 @@ export function planMilsov({
     return bound;
   };
 
+  // Whole-number worths make whole-number bonuses, so a better plan is better by 1.
+  const leastGain = groups.every((g) => Number.isInteger(g.worth)) ? 1 : 0;
+
   const m = groups.map(() => new Array(MILSOV_MAX_LEVEL).fill(0));
-  let best = null;
+  // Any plan with `enough` beats this one, and the bounds drop those without.
+  let best = enough === null ? null : { counts: null, bonus: enough, rp: Infinity };
 
   // `rp`, `upkeep` and `used` start with every kept building's floor paid, so
   // no group spends what a later group's kept buildings need; each layer then
   // adds only what it takes above its floor.
   const search = (c, j, bonus, rp, upkeep, used) => {
+    if (enough !== null && best.counts) return;
     if (c === groups.length) {
       if (!best || bonus > best.bonus + EPS || (bonus > best.bonus - EPS && rp < best.rp - EPS)) {
         best = { counts: m.map((x) => [...x]), bonus, rp };
@@ -726,12 +791,16 @@ export function planMilsov({
         if (bound < best.bonus - EPS) break;
         if (bound < best.bonus + EPS && rp >= best.rp - EPS) break;
         // Not monotone in v: a smaller layer frees budget for others.
-        const byBudget = bonus + v * g.worth + Math.min(
+        const reached = bonus + v * g.worth;
+        const byBudget = reached + Math.min(
           budgetBound(upkeepOrder, c, j, v, free, headroom.upkeep - upkeep - upkeepAbove(v)),
           budgetBound(rpOrder, c, j, v, free, headroom.rp - rp - rpAbove(v)),
         );
         if (byBudget < best.bonus - EPS) continue;
-        if (byBudget < best.bonus + EPS && rp >= best.rp - EPS) continue;
+        // A branch that can only tie must do it on less research than `best`.
+        if (byBudget < best.bonus + leastGain - EPS
+          && reached + budgetBound(rpOrder, c, j, v, free, best.rp - rp - rpAbove(v))
+            < best.bonus - EPS) continue;
       }
       m[c][j] = v;
       search(c, j + 1, bonus + v * g.worth, rp + rpAbove(v),
@@ -749,7 +818,7 @@ export function planMilsov({
   }
   search(0, 0, 0, floorRp, floorUpkeep, kept.length);
 
-  return finish(best.counts);
+  return best.counts && finish(best.counts);
 }
 
 /**
@@ -785,9 +854,9 @@ function milsovBlockedBy({ hosts, free, headroom, chancery }) {
 /**
  * Everything about a site that does not depend on the tax, including the
  * knapsack, the expensive part. Callers asking about many taxes, like the tax
- * slider, prepare once and plan per tax.
+ * slider, prepare once and plan per tax. `foodMemo` is knapsack's memo.
  */
-export function prepareSite({ neighbours, settings }) {
+export function prepareSite({ neighbours, settings, foodMemo }) {
   const s = settings;
   const chancery = chanceryFactor(s);
   const maxBuildings = s.maxBuildings ?? MAX_SOV_BUILDINGS;
@@ -837,6 +906,7 @@ export function prepareSite({ neighbours, settings }) {
   const budget = Math.max(0, Math.round(researchAt({ research: computeResearch(s), rpBonus, tax: 0 })));
   const dp = knapsack(
     foodCandidates, budget, Math.max(0, maxBuildings - keptFood.length - keptStructures.length),
+    foodMemo,
   );
   const keptFoodTotal = keptFood.reduce((sum, t) => sum + foodAtLevel(t), 0);
   for (let spend = 0; spend <= budget; spend++) dp.best[spend] += keptFoodTotal;
@@ -911,9 +981,10 @@ function bestFoodSpend(ctx, tax) {
 /**
  * The whole plan at one tax: the cheapest food that holds it, then the most
  * military the leftovers buy. Null for a tax the site cannot hold, unless
- * `bestEffort` asks for the plan at that tax anyway, deficit and all.
+ * `bestEffort` asks for the plan at that tax anyway, deficit and all. With
+ * `enough`, any military plan with that much bonus will do, and null is for none.
  */
-export function planSiteAt(ctx, tax, { bestEffort = false } = {}) {
+export function planSiteAt(ctx, tax, { bestEffort = false, enough = null } = {}) {
   const s = ctx.settings;
   if (!Number.isFinite(tax)) return null;
   const cheapest = foodSpendFor(ctx, tax);
@@ -943,7 +1014,9 @@ export function planSiteAt(ctx, tax, { bestEffort = false } = {}) {
     chancery: ctx.chancery,
     structure: ctx.structure,
     kept: ctx.keptHosts,
+    enough,
   });
+  if (!military) return null;
   const placed = milsovClaims({
     placed: military.placed, levels: military.levels, structure: ctx.structure, chancery: ctx.chancery,
   });
@@ -1009,26 +1082,17 @@ export function taxesThatRun(ctx) {
  * the plan at that tax, or null when even the floor falls short.
  */
 export function milsovAtFloor(ctx, { required, floor, ceiling }) {
-  const at = (tax) => {
-    const p = planSiteAt(ctx, tax);
-    return p && p.milsovBonus >= required ? p : null;
-  };
+  const reaches = (tax) => planSiteAt(ctx, tax, { enough: required }) !== null;
   let lo = Math.ceil(floor);
-  let best = at(lo);
-  if (!best) return null;
+  if (!reaches(lo)) return null;
   // `lo` meets the requirement, `hi` does not.
   let hi = Math.floor(ceiling);
   while (hi - lo > 1) {
     const mid = Math.floor((lo + hi) / 2);
-    const p = at(mid);
-    if (p) {
-      best = p;
-      lo = mid;
-    } else {
-      hi = mid;
-    }
+    if (reaches(mid)) lo = mid;
+    else hi = mid;
   }
-  return best;
+  return planSiteAt(ctx, lo);
 }
 
 /**

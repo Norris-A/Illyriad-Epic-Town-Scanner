@@ -79,8 +79,8 @@ function taxRange(from, to, step) {
  * its floor shows the plan that comes closest, and `short` is how far off it
  * falls: Infinity when no tax runs at all.
  */
-function townPlan(town, neighbours) {
-  const ctx = prepareSite({ neighbours, settings: town.settings });
+function townPlan(town, neighbours, foodMemo) {
+  const ctx = prepareSite({ neighbours, settings: town.settings, foodMemo });
   const base = scoreSiteFrom(ctx);
   const { floor } = town;
   const top = Math.min(100, base.tMax);
@@ -154,42 +154,60 @@ function nearestOwners(towns, eligible) {
   return owner;
 }
 
+/** The neighbours of town `i` that `owner` gives it. */
+function shareOf(towns, owner, i) {
+  return towns[i].neighbours.filter((n) => owner.get(n.key) === i);
+}
+
 /**
- * Plans town `i` on the tiles `owner` gives it. The search meets the same share
+ * Scores town `i` on the tiles `owner` gives it. The search meets the same share
  * many times over, and preparing one is most of its cost, so each is planned
- * once.
+ * once. Only the scores are kept: thousands of plans would not fit in memory.
  */
-function sharePlanner(towns) {
+function shareScorer(towns) {
   const seen = towns.map(() => new Map());
+  const memos = towns.map(() => ({}));
   return (owner, i) => {
-    const neighbours = towns[i].neighbours.filter((n) => owner.get(n.key) === i);
+    const neighbours = shareOf(towns, owner, i);
     const id = neighbours.map((n) => n.key).join(',');
-    if (!seen[i].has(id)) seen[i].set(id, townPlan(towns[i], neighbours));
+    if (!seen[i].has(id)) seen[i].set(id, townPlan(towns[i], neighbours, memos[i]).score);
     return seen[i].get(id);
   };
 }
 
+// More than any plan reaches, in every figure betterTogether reads. Finite, so
+// that totals with it still compare.
+const UNBEATABLE = {
+  holds: true, short: 0, tax: 1e15, taxExact: 1e15, milsovBonus: 1e15, goldNet: 1e15,
+};
+
 /**
  * Move contested tiles between towns one at a time, and with `pairs` two at a
  * time once single moves stop helping, keeping each change only if it scores
- * strictly better. Changes `owner` in place and returns the towns' plans.
+ * strictly better. Changes `owner` in place and returns the towns' scores.
  */
-function improve({ plan, count, eligible, owner, pairs }) {
+function improve({ score, count, eligible, owner, pairs, onTry }) {
   const contested = [...eligible.keys()].filter((k) => eligible.get(k).length > 1);
-  let plans = Array.from({ length: count }, (_, i) => plan(owner, i));
+  let scores = Array.from({ length: count }, (_, i) => score(owner, i));
 
   const attempt = (changes) => {
+    onTry?.(contested.map((k) => owner.get(k)));
     const before = changes.map(([k]) => [k, owner.get(k)]);
+    // The towns giving a tile up come first, being the likelier to rule it out.
     const touched = new Set([...before.map(([, i]) => i), ...changes.map(([, j]) => j)]);
     for (const [k, j] of changes) owner.set(k, j);
-    const next = plans.slice();
-    for (const i of touched) next[i] = plan(owner, i);
-    if (betterTogether(next.map((p) => p.score), plans.map((p) => p.score))) {
-      plans = next;
-      return true;
+    const next = scores.slice();
+    for (const i of touched) next[i] = { ...scores[i], ...UNBEATABLE };
+    // A change that is no better with the towns not yet scored unbeatable is no
+    // better whatever they score. After the last town this is the whole test.
+    for (const i of touched) {
+      next[i] = score(owner, i);
+      if (betterTogether(next, scores)) continue;
+      for (const [k, was] of before) owner.set(k, was);
+      return false;
     }
-    for (const [k, i] of before) owner.set(k, i);
-    return false;
+    scores = next;
+    return true;
   };
 
   for (let pass = 0, improved = true; improved && pass < MAX_PASSES; pass++) {
@@ -214,7 +232,7 @@ function improve({ plan, count, eligible, owner, pairs }) {
       }
     }
   }
-  return plans;
+  return scores;
 }
 
 /**
@@ -232,8 +250,11 @@ function improve({ plan, count, eligible, owner, pairs }) {
  * before any tile moved. `contested` lists the tiles two or more towns could
  * claim, each with `nearest`, the town nearest it, and `to`, the town whose
  * plan claims it, or null when none does.
+ *
+ * `onTry` is called before each change the search tries, with the index of the
+ * town holding each contested tile, in one order throughout.
  */
-export function planTogether({ payload, towns, focus }) {
+export function planTogether({ payload, towns, focus, onTry }) {
   const alone = [];
   for (const t of towns) {
     const r = focusSite({ payload, focus: { ...focus, x: t.x, y: t.y }, settings: t.settings });
@@ -243,7 +264,7 @@ export function planTogether({ payload, towns, focus }) {
 
   const eligible = eligibility(alone);
   const nearest = nearestOwners(alone, eligible);
-  const plan = sharePlanner(alone);
+  const score = shareScorer(alone);
   const count = alone.length;
   // Single moves can stop short of the best split, so they also start from
   // each town holding every tile it could claim. Pairs, the dearer search, run
@@ -254,18 +275,18 @@ export function planTogether({ payload, towns, focus }) {
   let best = null;
   for (const start of starts) {
     const owner = new Map(start);
-    const plans = improve({ plan, count, eligible, owner, pairs: false });
-    if (!best || betterTogether(plans.map((p) => p.score), best.plans.map((p) => p.score))) {
-      best = { owner, plans };
-    }
+    const scores = improve({ score, count, eligible, owner, pairs: false, onTry });
+    if (!best || betterTogether(scores, best.scores)) best = { owner, scores };
   }
-  const plans = improve({ plan, count, eligible, owner: best.owner, pairs: true });
+  const { owner } = best;
+  improve({ score, count, eligible, owner, pairs: true, onTry });
+  const plans = alone.map((t, i) => townPlan(t, shareOf(alone, owner, i)));
 
   const planned = alone.map((r, i) => ({
     ...r,
     ...plans[i],
     alone: townPlan(r, r.neighbours).score,
-    split: plan(nearest, i).score,
+    split: score(nearest, i),
   }));
 
   // A town's share can hold tiles its plan leaves unclaimed.

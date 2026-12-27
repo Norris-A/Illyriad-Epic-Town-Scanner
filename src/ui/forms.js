@@ -705,6 +705,11 @@ export function togetherTownsHtml(rows, defaults) {
       <span class="sov-together-keep" title="Kept before the goal takes the rest: a Most Tax town keeps this troop production bonus, a Most Military town this tax.">Keep at Least</span><span></span></div>${blanks}${items}`;
 }
 
+/** What the Plan Together button shows, `busy` while it plans. */
+export function togetherRunHtml(busy) {
+  return busy ? '<i class="sov-spinner"></i>Planning…' : `${GLYPHS.target}Plan Together`;
+}
+
 /**
  * The optimiser's form. Its own inputs are read by readFocus and parseFocus;
  * the City Configuration section's controls mirror that tab's and are read there.
@@ -782,7 +787,7 @@ export function focusFormHtml(focus, settings) {
   })}
       <div class="sov-run"><button type="button" class="sov-focus-run" data-only="one">${
   GLYPHS.target}Optimise</button><button type="button" class="sov-together-run" data-only="several"
-        hidden>${GLYPHS.target}Plan Together</button></div>
+        hidden>${togetherRunHtml(false)}</button></div>
     </form>
     <p class="sov-legend sov-map-note"></p>
     <div class="sov-focus-status"></div>

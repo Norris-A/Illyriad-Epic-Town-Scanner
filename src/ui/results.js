@@ -3,7 +3,7 @@
 import { GLYPHS } from '../app-icons.js';
 import { ICONS } from '../game-icons.js';
 import {
-  attr, count, escapeHtml, limitHtml, MILSOV_BLOCKED_TEXT, plural, unitProductionText,
+  attr, count, escapeHtml, limitHtml, milsovBlockedText, plural, unitProductionText,
 } from './format.js';
 
 /** What the scan covered and how many sites it found. */
@@ -18,8 +18,7 @@ export function scanSummaryText(scan) {
  */
 function militaryCellHtml(r) {
   const why = r.milsovBlocked
-    ? `No military sovereignty fits here for free: ${
-      MILSOV_BLOCKED_TEXT[r.milsovBlocked] ?? 'nothing was left over'}.`
+    ? `No military sovereignty fits here for free: ${milsovBlockedText(r)}.`
     : null;
   const bonus = r.milsovBonus
     ? `<b class="sov-mil-v">+${r.milsovBonus}%</b>`

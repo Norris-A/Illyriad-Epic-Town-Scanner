@@ -81,7 +81,7 @@ export function createFocusPane({
     for (const key of ['x', 'y', 'radius']) {
       raw[key] = focusForm.querySelector(`[data-focus="${key}"]`).value;
     }
-    for (const key of ['useConfiguredPlots', 'preserveSovereignty']) {
+    for (const key of ['useConfiguredPlots', 'preserveSovereignty', 'claimResources']) {
       raw[key] = focusForm.querySelector(`[data-focus="${key}"]`).checked;
     }
     return raw;

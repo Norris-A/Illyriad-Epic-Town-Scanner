@@ -771,6 +771,13 @@ export function focusFormHtml(focus, settings) {
     hooks: ' data-focus="preserveSovereignty"',
     row: ' title="On: the town here keeps its claims, and the plan pays only to raise them. Off: they are laid out afresh at full price."',
   })}
+        ${checkboxRowHtml({
+    id: 'sov-cb-focus-claimResources',
+    label: 'Claim Basic Resources When Short',
+    checked: f.claimResources,
+    hooks: ' data-focus="claimResources"',
+    row: ' title="Adds Logging Camps, Earthworks, Mineshafts or Gravel Pits where wood, clay, iron or stone is what limits a town. They cost research and gold like any other claim."',
+  })}
       </div>
       ${sectionHtml({
     name: 'City Configuration',

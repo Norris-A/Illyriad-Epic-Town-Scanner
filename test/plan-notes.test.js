@@ -5,10 +5,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  detailBodyHtml, milsovPlanHtml, taxTrack, upkeepLimitHtml,
+  claimGainHtml, detailBodyHtml, milsovPlanHtml, resourcePlanHtml, taxTrack, upkeepLimitHtml,
 } from '../src/ui/plan.js';
 import { planSiteAt, prepareSite, scoreSiteFrom } from '../src/scoring.js';
 import { DEFAULT_SETTINGS } from '../src/constants.js';
+import { milsovBlockedText } from '../src/ui/format.js';
+import { planGridHtml } from '../src/ui/grid.js';
 
 // The no-military shape: T_res is Infinity, which is what scoreSite returns for
 // the common case. The tax is the whole number the plan is made at; the ceiling
@@ -45,6 +47,52 @@ test('the panel leads with the bonus and demotes the upkeep', () => {
   assert.match(html, /<span class="sov-hint">1× Sov III \+ 2× Sov I, upkeep 900\/hr/);
   assert.equal(milsovPlanHtml(row()), '', 'nothing placed, nothing to say');
   assert.equal(milsovPlanHtml(null), '');
+});
+
+test('at the highest tax the limit marked is the site\'s, not what later claims used up', () => {
+  const surplus = { tax: 56, base: { food: 10, rp: 10 }, food: 1, rp: 0, buildingUpkeep: {} };
+  const plan = row({ tax: 56, surplus, binding: 'rp', tiles: [], free: [] });
+  const html = detailBodyHtml(plan, { ...plan, binding: 'food' }, { radius: 1 });
+  assert.match(html, /Food <span[^>]*>limit/);
+  assert.equal(html.match(/>limit</g).length, 1);
+});
+
+const earthworks = (level, over = {}) => ({
+  dx: level, dy: 0, d: level, structure: 'earthworks', sovLevel: level, buildingLevel: level,
+  rs: { wood: 5, clay: 5, iron: 5, stone: 5, food: 5 }, rp: 10 * level * level, gold: 100 * level * level,
+  ...over,
+});
+
+test('resource claims say what they add and what they cost, a kept one only what it adds', () => {
+  const surplus = { structures: { clay: 1015.2 } };
+  const text = (html) => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  assert.equal(text(resourcePlanHtml(row({ surplus, resources: [earthworks(5), earthworks(3)] }))),
+    '+8% clay production 1× Sov V + 1× Sov III Earthworks: 1,015 clay/hr, for 340 research and 3,400 gold an hour.');
+  assert.doesNotMatch(resourcePlanHtml(row({ surplus, resources: [earthworks(3, { rp: 0, gold: 0 })] })), /gold/);
+  assert.equal(resourcePlanHtml(row()), '');
+});
+
+test('the gain names both what the claims cost and the tax they could buy instead', () => {
+  const plan = row({ goldNet: 6937 });
+  const without = row({ goldNet: 16619, milsovBonus: 67 });
+  assert.match(claimGainHtml({ without, sameBonus: row({ tax: 40, goldNet: 32588 }) }, plan),
+    /\+67% at this tax, and 9,682 more gold\/hr\. With them, \+67% fits at 40% tax, with 32,588 gold\/hr/);
+  assert.doesNotMatch(claimGainHtml({ without, sameBonus: null }, plan), /With them/);
+  assert.match(claimGainHtml({ without: null, sameBonus: null }, plan), /does not run at this tax/);
+  assert.equal(claimGainHtml(null, plan), '');
+});
+
+test('no military names the resource claims among what took the ground', () => {
+  assert.match(milsovBlockedText(row({ milsovBlocked: 'tiles' })), /went to the food plan$/);
+  assert.match(milsovBlockedText(row({ milsovBlocked: 'tiles', resources: [earthworks(5)] })),
+    /went to the food and resource claims$/);
+});
+
+test('the grid draws a resource claim as its own kind', () => {
+  const html = planGridHtml({ free: [], tiles: [], milsov: [], resources: [earthworks(3)] }, { x: 10, y: 20, radius: 3 });
+  assert.match(html, /sov-cell-basic[^>]*title="13\|20 — Sov III Earthworks claim\nLevel 3 Earthworks · \+3% clay\n/);
+  assert.match(html, /Resource claim<\/span>/);
+  assert.doesNotMatch(planGridHtml({ milsov: [] }, { radius: 1 }), /Resource claim/);
 });
 
 // A ceiling the site can never reach is not information. The plan below is

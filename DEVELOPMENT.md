@@ -103,6 +103,7 @@ picks it up instead of silently running a stale copy.
 | `src/scoring.js` | Pure engine — the three ceilings, the food knapsack and frontier walk, then the military plan fitted into what they leave. No DOM. Imported by both the worker and the tests |
 | `src/payload.js` | Payload reading and the candidacy filters |
 | `src/capture.js` | Reads the client's live `window.mapData`, cut to the tiles on screen. Reader only — no requests |
+| `src/resource-claims.js` | Decides which tiles to claim for wood, clay, iron or stone, and plans a town with them on the shared engine. No DOM |
 | `src/worker.js` | Web Worker entry, for a scan or for planning several towns together; bundled to a string and inlined |
 | `src/focus.js` | The Optimal Sovereignty calculator — one named tile, planned on the shared engine. No DOM |
 | `src/together.js` | Plans several towns at once so no tile is planned twice: contested tiles start with the nearest town, then move while the towns come out better as a group. Drives Optimal Sovereignty's Several Towns. No DOM |

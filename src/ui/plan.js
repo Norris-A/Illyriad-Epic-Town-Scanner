@@ -5,15 +5,16 @@
 import {
   BASIC_RESOURCES, CLAIM_GOLD_PER_RP, PRODUCTION_LABEL, SOV_LEVEL_ROMAN,
 } from '../constants.js';
+import { sovStructure, structurePoints } from '../scoring.js';
 import {
-  attr, bindingLabel, count, escapeHtml, limitHtml, MILSOV_BLOCKED_TEXT, plural, productionIcon,
+  attr, bindingLabel, count, escapeHtml, limitHtml, milsovBlockedText, plural, productionIcon,
   productionLabel, unitProductionText,
 } from './format.js';
 import { planGridHtml } from './grid.js';
 /** What was placed, as "2× Sov II + 1× Sov I", highest level first. */
-function milsovSplitText(plan) {
+function levelSplitText(placed) {
   const counts = new Map();
-  for (const m of plan.milsov) counts.set(m.buildingLevel, (counts.get(m.buildingLevel) ?? 0) + 1);
+  for (const m of placed) counts.set(m.buildingLevel, (counts.get(m.buildingLevel) ?? 0) + 1);
   return [...counts.entries()]
     .sort((a, b) => b[0] - a[0])
     .map(([level, n]) => `${n}× Sov ${SOV_LEVEL_ROMAN[level - 1]}`)
@@ -41,8 +42,42 @@ export function milsovPlanHtml(plan) {
   if (!plan?.milsov?.length) return '';
   return `<p class="sov-mil"><b class="sov-mil-bonus">+${plan.milsovBonus}%</b>
     <span class="sov-mil-what">${unitProductionText(plan.milsov[0].structure)}</span>
-    <span class="sov-hint">${escapeHtml(milsovSplitText(plan))}, upkeep ${
+    <span class="sov-hint">${escapeHtml(levelSplitText(plan.milsov))}, upkeep ${
   count(plan.milsovUpkeep)}/hr of wood, clay, iron and stone.</span></p>`;
+}
+
+/** The plan's Resource Structures for the panel, a line for each resource they raise. */
+export function resourcePlanHtml(plan) {
+  return BASIC_RESOURCES.map((res) => {
+    const placed = (plan.resources ?? []).filter((r) => sovStructure(r).boosts === res);
+    if (!placed.length) return '';
+    const total = (of) => placed.reduce((sum, r) => sum + of(r), 0);
+    const points = Number(total(structurePoints).toFixed(1));
+    const rp = total((r) => r.rp);
+    const cost = rp > 0
+      ? `, for ${count(Math.round(rp))} research and ${count(Math.round(total((r) => r.gold)))} gold an hour`
+      : '';
+    return `<p class="sov-mil sov-basic"><b class="sov-mil-bonus">+${points}%</b>
+      <span class="sov-mil-what">${PRODUCTION_LABEL[res].toLowerCase()} production</span>
+      <span class="sov-hint">${escapeHtml(levelSplitText(placed))} ${sovStructure(placed[0]).name}: ${
+  count(Math.round(plan.surplus.structures[res]))} ${PRODUCTION_LABEL[res].toLowerCase()}/hr${cost}.</span></p>`;
+  }).join('');
+}
+
+/** What `plan` gains from its resource claims, `gain` being gainFromClaims' answer. */
+export function claimGainHtml(gain, plan) {
+  if (!gain) return '';
+  const { without, sameBonus } = gain;
+  if (!without) {
+    return '<p class="sov-hint">Without these resource claims the town does not run at this tax.</p>';
+  }
+  const gold = Math.round(without.goldNet - plan.goldNet);
+  const instead = sameBonus
+    ? ` With them, +${without.milsovBonus}% fits at ${sameBonus.tax}% tax, with ${
+      count(Math.round(sameBonus.goldNet))} gold/hr.` : '';
+  return `<p class="sov-hint">Without these resource claims: ${
+    without.milsovBonus ? `+${without.milsovBonus}%` : 'no military bonus'} at this tax, and ${
+    count(Math.abs(gold))} ${gold < 0 ? 'less' : 'more'} gold/hr.${instead}</p>`;
 }
 
 /**
@@ -102,9 +137,9 @@ export function taxTrack(runs) {
  * The tax slider and the plan under it, shared by a result row and the
  * optimiser. `base` is the plan at the site's ceiling, which `plan` is compared
  * against; `runs` is taxesThatRun for the track; `geom` is the grid's square
- * and centre.
+ * and centre; `gain` is gainFromClaims' for the plan.
  */
-export function planBlockHtml({ base, plan, runs, geom }) {
+export function planBlockHtml({ base, plan, runs, geom, gain }) {
   const slider = runs
     ? `<div class="sov-tax${plan.runs ? '' : ' sov-tax-loss'}"
         title="Drag to trade tax for sovereignty. Green: the city pays its way. Red: something runs short.">
@@ -114,7 +149,7 @@ export function planBlockHtml({ base, plan, runs, geom }) {
         <output class="sov-tax-at">${plan.tax.toFixed(0)}%</output>
       </div>`
     : '';
-  return `${slider}<div class="sov-body-at">${detailBodyHtml(plan, base, geom)}</div>`;
+  return `${slider}<div class="sov-body-at">${detailBodyHtml(plan, base, geom, gain)}</div>`;
 }
 
 /**
@@ -161,6 +196,22 @@ function keptNote(r) {
   };
 }
 
+/** Why claims for basic resources take the tax no further, where a player might expect them to. */
+function claimLimitNote({ settings, base, holdsNoTax }) {
+  if (!base.claimLimit) return null;
+  const { binding, resBinding } = base.claimLimit;
+  if (binding === 'res' && settings.plots[resBinding]) {
+    return { text: `No claimable tile or building slot is left to raise ${
+      PRODUCTION_LABEL[resBinding].toLowerCase()} enough for a higher tax.` };
+  }
+  if (binding === 'gold') {
+    return { text: 'Claiming basic resources for a higher tax would cost more gold than it brings in.' };
+  }
+  return holdsNoTax && base.binding === 'res' && binding !== 'res'
+    ? { text: `Claiming basic resources would not help: the town would still run short of ${
+      bindingLabel(binding).toLowerCase()}.` } : null;
+}
+
 /** Who holds sovereignty on a tile, from its claim's `rd` ("Confed " has a trailing space). */
 export function claimHolderText(rd) {
   const holder = {
@@ -173,7 +224,8 @@ export function claimHolderText(rd) {
 
 /** One focusSite result: its headline chips, warnings and notes, then the plan. */
 export function focusResultHtml(r) {
-  const notes = [r.plotNote && { text: r.plotNote }, keptNote(r)].filter((n) => n?.text);
+  const notes = [r.plotNote && { text: r.plotNote }, keptNote(r), claimLimitNote(r)]
+    .filter((n) => n?.text);
   // Warnings only; the plan is still shown. A town's own tile is planned on
   // purpose, so it is not warned about.
   const warnings = [];
@@ -190,7 +242,7 @@ export function focusResultHtml(r) {
       escapeHtml(bindingLabel(r.base.binding).toLowerCase())}.</p>`
     : '';
   const chips = [
-    r.holdsNoTax ? '' : `<span class="sov-chip" title="Highest tax this tile holds on food alone">max <b>${
+    r.holdsNoTax ? '' : `<span class="sov-chip" title="Highest tax this tile holds, before any military claim">max <b>${
       r.base.tMax.toFixed(0)}%</b>${limitHtml(r.base)}</span>`,
     `<span class="sov-chip" title="${r.radiusFromConfig ? 'From City Configuration' : 'As set above'}">radius ${
       r.radius}</span>`,
@@ -240,12 +292,15 @@ function lossHtml(rows) {
 /**
  * Everything about one plan at its tax, rendered from the plan alone so the
  * slider can replace it whole. `base` is the plan at the site's ceiling, to
- * say what the lower tax bought and cost.
+ * say what the lower tax bought and cost; `gain` as claimGainHtml's.
  */
-export function detailBodyHtml(plan, base, geom) {
+export function detailBodyHtml(plan, base, geom, gain = null) {
   // Below the site's highest tax nothing has run out yet.
   const atCeiling = plan.tax >= base.tMax;
-  const rows = surplusRows(plan.surplus, atCeiling ? plan.binding : null, plan.resBinding);
+  // Resource and military claims can leave a production tighter than the one that
+  // holds the tax down, which only the site's own score names.
+  const limit = plan.tax === base.tMax ? base : plan;
+  const rows = surplusRows(plan.surplus, atCeiling ? limit.binding : null, limit.resBinding);
   const num = (v) => (Number.isFinite(v) ? count(Math.round(v)) : '');
   const balance = rows.length
     ? `<table class="sov-balance"><thead><tr><th>At ${plan.tax.toFixed(0)}% Tax</th>
@@ -265,7 +320,7 @@ export function detailBodyHtml(plan, base, geom) {
     ? milsovPlanHtml(plan)
     : plan.milsovBlocked
       ? `<p class="sov-flag">No military sovereignty fits at this tax — ${
-        escapeHtml(MILSOV_BLOCKED_TEXT[plan.milsovBlocked] ?? 'nothing was left over')}.</p>`
+        escapeHtml(milsovBlockedText(plan))}.</p>`
       : '';
 
   const res = upkeepLimitHtml(plan);
@@ -283,7 +338,8 @@ export function detailBodyHtml(plan, base, geom) {
   const short = plan.runs === false ? lossHtml(rows) : '';
 
   // Balance first, right under the slider; the tall grid last.
-  return `${short}${balance}${buildingNote}${milPlan}${res}${trade}${planGridHtml(plan, geom)}`;
+  return `${short}${balance}${buildingNote}${resourcePlanHtml(plan)}${milPlan}${claimGainHtml(gain, plan)}${res}${
+    trade}${planGridHtml(plan, geom)}`;
 }
 
 /**

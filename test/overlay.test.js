@@ -168,12 +168,14 @@ test('a plan marks its claims on their own tiles, y running north', () => {
     free: [{ dx: -1, dy: 0 }, { dx: 1, dy: 1, held: 2 }, { dx: 0, dy: -1 }],
     tiles: [{ dx: 1, dy: 0, level: 3 }],
     milsov: [{ dx: 0, dy: -1, sovLevel: 4 }],
+    resources: [{ dx: 0, dy: 1, sovLevel: 5 }],
   };
   assert.deepEqual(kinds(planMarks(plan, { x: 100, y: 200, radius: 1 })), {
     '101|201': 'kept 2',
     '101|200': 'food 3',
     // A military claim sits on a free tile, and is marked as the claim.
     '100|199': 'mil 4',
+    '100|201': 'basic 5',
   });
 });
 

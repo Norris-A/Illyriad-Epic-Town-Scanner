@@ -92,9 +92,7 @@ export const SOV_STRUCTURES = [
 
 export const SOV_STRUCTURE_BY_KEY = Object.fromEntries(SOV_STRUCTURES.map((s) => [s.key, s]));
 
-// The structures the form offers for military sovereignty. Resource Structures
-// are never placed automatically: what makes one worth claiming is the tile's
-// resource rating, which is not scored.
+// The structures the form offers for military sovereignty.
 export const MILSOV_STRUCTURES = SOV_STRUCTURES.filter((s) => s.military);
 
 // An unknown or missing structure is charged as this one, so it is never free.

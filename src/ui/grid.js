@@ -1,8 +1,8 @@
 // The claim grid: a plan drawn as the square of tiles around its town. No DOM.
 
-import { descriptorFor } from '../constants.js';
+import { descriptorFor, PRODUCTION_LABEL } from '../constants.js';
 import { ICONS, STRUCTURE_ICONS } from '../game-icons.js';
-import { sovStructure, structureUpkeep } from '../scoring.js';
+import { sovStructure, structurePoints, structureUpkeep } from '../scoring.js';
 import { cellKey, roman } from '../map-view.js';
 import { count, escapeHtml } from './format.js';
 
@@ -107,6 +107,18 @@ export function planGridHtml(plan, geom) {
       body: `${FOOD_ICON} ${t.food}`,
     });
   }
+  for (const c of plan.resources ?? []) {
+    const structure = sovStructure(c);
+    specs.set(cellKey(c.dx, c.dy), {
+      cls: 'sov-cell-basic',
+      title: tip(`${name(c.dx, c.dy)} — Sov ${roman(c.sovLevel)} ${structure.name} claim`,
+        `Level ${c.buildingLevel} ${structure.name} · +${Number(structurePoints(c).toFixed(1))}% ${
+          PRODUCTION_LABEL[structure.boosts].toLowerCase()}`,
+        `Distance ${c.d.toFixed(2)} · ${claimCostText(c)}`, descriptorText(c)),
+      level: roman(c.sovLevel),
+      body: `<img src="${ICONS[structure.boosts]}" alt="${structure.name}"> L${c.buildingLevel}`,
+    });
+  }
   for (const m of plan.milsov ?? []) {
     const structure = sovStructure(m);
     const icon = STRUCTURE_ICONS[structure.key];
@@ -167,6 +179,7 @@ export function planGridHtml(plan, geom) {
     <div class="sov-keys">
       <span><i class="sov-sw sov-sw-food"></i>Food claim</span>
       <span><i class="sov-sw sov-sw-mil"></i>Military claim</span>${
+  plan.resources?.length ? '<span><i class="sov-sw sov-sw-basic"></i>Resource claim</span>' : ''}${
   anyKept ? '<span><i class="sov-sw sov-sw-kept"></i>Kept claim</span>' : ''}
       <span><i class="sov-sw sov-sw-free"></i>Unclaimed</span>
       <span><i class="sov-sw sov-sw-out">✕</i>Unavailable</span>
@@ -186,7 +199,8 @@ function signed(v) {
 /** How far out the plan reaches, for a caller with no radius. */
 function spanOf(plan) {
   let span = 1;
-  for (const t of [...(plan.free ?? []), ...(plan.tiles ?? []), ...(plan.milsov ?? [])]) {
+  for (const t of [...(plan.free ?? []), ...(plan.tiles ?? []), ...(plan.resources ?? []),
+    ...(plan.milsov ?? [])]) {
     span = Math.max(span, Math.abs(t.dx), Math.abs(t.dy));
   }
   return span;

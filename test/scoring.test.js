@@ -9,9 +9,10 @@ import {
   computeK, computeBOther, computeConsumption, computeResearch, researchAt,
   tFood, tRp, tMax, goldNet, claimUpkeep, distance, knapsack, recoverSet, scoreSite,
   milsovHeadroom, planMilsov, tRes, surplusAt, milsovUpkeep,
-  prepareSite, planSiteAt, settableTax, buildingUpkeep, chanceryFactor, taxesThatRun,
+  prepareSite, planSiteAt, settableTax, buildingUpkeep, chanceryFactor,
   craftingKeep, craftingUse, resourceMinimum,
 } from '../src/scoring.js';
+import { taxesThatRun } from '../src/resource-claims.js';
 import {
   DEFAULT_SETTINGS, BASIC_YIELD_L20, FARM_YIELD_L20, BASIC_RESOURCES, PLOT_KEYS,
   MILSOV_UPKEEP_BY_LEVEL, MILSOV_UPKEEP_STEP, MILSOV_BONUS_PER_LEVEL,
@@ -235,6 +236,21 @@ test('knapsack maximises food per RP and the set is recoverable', () => {
   close(dp.best[50], 7);
   const chosen = recoverSet(candidates, dp, 121);
   assert.deepEqual(chosen, [0, 1]);
+});
+
+test('the food tiles left out of the table never cost any food, at any spend', () => {
+  // Ratings scattered, repeated and uneven with distance, on a full radius 3.
+  const neighbours = [];
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      if (dx || dy) neighbours.push({ dx, dy, food: (dx * dx * 5 + dy * 7 + 30) % 13, held: 0 });
+    }
+  }
+  for (const maxBuildings of [3, 8, 20]) {
+    const ctx = prepareSite({ neighbours, settings: { ...DEFAULT_SETTINGS, maxBuildings } });
+    assert.ok(ctx.foodCandidates.length < ctx.foodTiles.length, 'precondition: some are left out');
+    assert.deepEqual(ctx.dp.best, knapsack(ctx.foodTiles, ctx.budget, maxBuildings).best);
+  }
 });
 
 // --- Count-limited (building cap) knapsack ---------------------------------

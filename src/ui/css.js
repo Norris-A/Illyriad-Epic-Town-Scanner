@@ -28,6 +28,7 @@ export const THEMES = `
   --cell:#1b2027;--cell-line:#2c333c;--cell-lv:#8b94a0;--cell-free:#a3abb5;
   --town-cell:#ece9e2;--town-cell-line:#ece9e2;--town-cell-text:#14181d;
   --food-cell:#172a1f;--food-cell-line:#5fae78;--food-cell-text:#8fd6a4;
+  --basic-cell:#231d33;--basic-cell-line:#9a7fd6;--basic-cell-text:#c7b3f5;
   --kept-cell:#1a212b;--kept-cell-line:#8796ab;--kept-cell-text:#c3cedc;--kept-cell-sub:#a9b6c6;
   --out-cell:#2a1a1a;--out-cell-line:#7a3b36;--none-cell:#101317;--none-cell-line:#1f252c;--none-x:#3f4852;
   --water-cell:#14202c;--water-cell-line:#2a3a4a;
@@ -37,6 +38,7 @@ export const THEMES = `
   --town-7:#f09595;--town-8:#ef9f27;
   --map-pick:#6bf;--map-ring:#3a5;--map-disc:rgba(27,27,27,.85);--map-text:#e6e6e6;--map-cross:#e55;
   --map-food:#3a5;--map-food-text:#7fdca0;--map-mil:#a83;--map-mil-text:#eb8;
+  --map-basic:#75b;--map-basic-text:#c7b3f5;
   --map-kept:#4a6a8a;--map-kept-text:#8ab}
 :host([data-theme="parchment"]){
   --font:'Alegreya Sans','Segoe UI',system-ui,sans-serif;
@@ -59,6 +61,7 @@ export const THEMES = `
   --cell:#fffaf0;--cell-line:#e3d3b1;--cell-lv:#6b5340;--cell-free:#6b5340;
   --town-cell:#2b1d12;--town-cell-line:#2b1d12;--town-cell-text:#f3dfa8;
   --food-cell:#e2ebc4;--food-cell-line:#5d7a2e;--food-cell-text:#3b5216;
+  --basic-cell:#cfe6df;--basic-cell-line:#2f7a6b;--basic-cell-text:#1d5448;
   --kept-cell:#e6e1ee;--kept-cell-line:#6a5d8a;--kept-cell-text:#3f3560;--kept-cell-sub:#544a78;
   --out-cell:#f6dcd6;--out-cell-line:#d39a8f;--none-cell:#e8dbbd;--none-cell-line:#dccca9;--none-x:#b8a585;
   --water-cell:#d3dde3;--water-cell-line:#a9bccb;
@@ -388,6 +391,8 @@ export const CSS = THEMES + `
   font-variant-numeric:tabular-nums lining-nums}
 .sov-panel .sov-mil .sov-mil-what{color:var(--mil)}
 .sov-mil .sov-hint{display:block;margin:1px 0 0}
+.sov-mil.sov-basic{background:var(--basic-cell);border-color:var(--basic-cell-line)}
+.sov-panel .sov-basic .sov-mil-bonus,.sov-panel .sov-basic .sov-mil-what{color:var(--basic-cell-text)}
 
 /* The claim grid. Selectors are qualified to outrank the panel's own table and
    td rules. */
@@ -406,6 +411,8 @@ export const CSS = THEMES + `
 .sov-grid .sov-cell-food .sov-lv{color:var(--food-cell-text)}
 .sov-panel .sov-grid .sov-cell-mil{background:var(--mil-soft);border-color:var(--mil-line)}
 .sov-grid .sov-cell-mil .sov-lv{color:var(--mil)}
+.sov-panel .sov-grid .sov-cell-basic{background:var(--basic-cell);border-color:var(--basic-cell-line)}
+.sov-grid .sov-cell-basic .sov-lv{color:var(--basic-cell-text)}
 .sov-grid .sov-cell-free .sov-cv{color:var(--cell-free)}
 .sov-panel .sov-grid .sov-cell-water{background:var(--water-cell);border-color:var(--water-cell-line)}
 .sov-panel .sov-grid .sov-cell-kept{background:var(--kept-cell);border-color:var(--kept-cell-line);
@@ -427,6 +434,7 @@ export const CSS = THEMES + `
   border-radius:2px;font-size:9px;line-height:9px;text-align:center}
 .sov-sw.sov-sw-food{background:var(--food-cell);border-color:var(--food-cell-line)}
 .sov-sw.sov-sw-mil{background:var(--mil-soft);border-color:var(--mil-line)}
+.sov-sw.sov-sw-basic{background:var(--basic-cell);border-color:var(--basic-cell-line)}
 .sov-sw.sov-sw-kept{background:var(--kept-cell);border-color:var(--kept-cell-line);border-style:dashed}
 .sov-sw.sov-sw-free{background:var(--cell);border-color:var(--line2)}
 .sov-sw.sov-sw-out{background:var(--out-cell);border-color:var(--out-cell-line);color:var(--bad)}

@@ -102,7 +102,7 @@ export function tileBox(geom, x, y) {
  *
  * @param {object} plan the plan the grid is drawn from
  * @param {{x, y, radius, kept, excluded}} geom the grid's own
- * @returns {{x, y, kind: 'food'|'mil'|'kept'|'out', level?: number}[]}
+ * @returns {{x, y, kind: 'food'|'mil'|'basic'|'kept'|'out', level?: number}[]}
  */
 export function planMarks(plan, geom) {
   // Military claims sit on free tiles, so they must be set after them.
@@ -111,6 +111,7 @@ export function planMarks(plan, geom) {
   for (const t of plan.free ?? []) claim(t, t.held > 0 ? 'kept' : null, t.held);
   for (const t of plan.tiles ?? []) claim(t, 'food', t.level);
   for (const m of plan.milsov ?? []) claim(m, 'mil', m.sovLevel);
+  for (const r of plan.resources ?? []) claim(r, 'basic', r.sovLevel);
   const kept = new Map();
   for (const k of geom.kept ?? []) kept.set(cellKey(k.dx, k.dy), { kind: 'kept', level: k.level });
 
@@ -156,6 +157,7 @@ function mapPalette(colour) {
     cross: colour('--map-cross'),
     food: claim('food'),
     mil: claim('mil'),
+    basic: claim('basic'),
     kept: claim('kept'),
   };
 }

@@ -9,9 +9,9 @@ import {
   townIdentity, isTownsClaim, extractTowns,
 } from './payload.js';
 import {
-  prepareSite, planSiteAt, scoreSiteFrom, claimUpkeep, chanceryFactor, distance,
-  resourceMinimum,
+  prepareSite, claimUpkeep, chanceryFactor, distance, resourceMinimum,
 } from './scoring.js';
+import { bestPlanAt, scoreTown } from './resource-claims.js';
 
 export const DEFAULT_FOCUS = {
   x: null,
@@ -19,6 +19,7 @@ export const DEFAULT_FOCUS = {
   radius: null,          // null follows R_claim from the city configuration
   useConfiguredPlots: true,
   preserveSovereignty: false,
+  claimResources: true,
 };
 
 function toInt(raw, { min = -Infinity, max = Infinity, fallback = null } = {}) {
@@ -46,6 +47,7 @@ export function parseFocus(raw) {
       radius: toInt(raw?.radius, { min: 1, max: 6, fallback: null }),
       useConfiguredPlots: !!raw?.useConfiguredPlots,
       preserveSovereignty: !!raw?.preserveSovereignty,
+      claimResources: !!raw?.claimResources,
     },
     errors,
   };
@@ -185,7 +187,7 @@ export function focusSite({ payload, focus, settings }) {
   const idx = indexPayload(payload);
   const rs = parseRs(centre);
   const { plots, source: plotSource, note: plotNote } = resolvePlots(focus, settings, rs);
-  let effective = { ...settings, plots, rClaim: radius };
+  let effective = { ...settings, plots, rClaim: radius, claimResources: focus.claimResources };
 
   // Sovereignty belongs to a town: only a town on the centre has claims to
   // preserve, and only its own, whichever player it belongs to.
@@ -238,11 +240,11 @@ export function focusSite({ payload, focus, settings }) {
   }
 
   const ctx = prepareSite({ neighbours, settings: effective });
-  const base = scoreSiteFrom(ctx);
+  const base = scoreTown(ctx);
 
   // The plan opens at the ceiling. One below 0% opens at 0%, the lowest rate the
   // game takes.
-  const plan = planSiteAt(ctx, Math.max(0, base.tMax), { bestEffort: true });
+  const plan = bestPlanAt(ctx, Math.max(0, base.tMax));
 
   return {
     ok: true,

@@ -39,6 +39,7 @@ const BINDING_LABEL = {
   food: 'Food',
   rp: 'Research',
   res: 'Resources',
+  gold: 'Gold',
 };
 
 export function bindingLabel(binding) {
@@ -53,7 +54,7 @@ export function limitHtml(r) {
   const label = bindingLabel(r.binding);
   const icon = r.binding === 'res'
     ? PRODUCTION_ICONS[r.resBinding] ?? ICONS.stone
-    : { food: ICONS.food, rp: ICONS.research }[r.binding];
+    : { food: ICONS.food, rp: ICONS.research, gold: ICONS.gold }[r.binding];
   const title = `Limited by ${(r.binding === 'res' && PRODUCTION_LABEL[r.resBinding]
     ? PRODUCTION_LABEL[r.resBinding] : label).toLowerCase()}`;
   return icon
@@ -61,10 +62,14 @@ export function limitHtml(r) {
     : `<span class="sov-cap" title="${escapeHtml(title)}">${escapeHtml(label.toLowerCase())}</span>`;
 }
 
-export const MILSOV_BLOCKED_TEXT = {
-  tiles: 'every claimable tile went to the food plan',
-  water: 'every tile the food plan left over is water, which takes no Production Structure',
-  slots: 'the food plan used every building slot',
-  upkeep: 'the city produces too little wood, clay, iron or stone to run one',
-  rp: 'the food plan spent the research this site produces',
-};
+/** Why `plan` has no military sovereignty. */
+export function milsovBlockedText(plan) {
+  const first = plan.resources?.length ? 'the food and resource claims' : 'the food plan';
+  return {
+    tiles: `every claimable tile went to ${first}`,
+    water: `every tile ${first} left over is water, which takes no Production Structure`,
+    slots: `${first} used every building slot`,
+    upkeep: 'the city produces too little wood, clay, iron or stone to run one',
+    rp: `${first} spent the research this site produces`,
+  }[plan.milsovBlocked] ?? 'nothing was left over';
+}

@@ -150,7 +150,8 @@ cancel.
 | Option | What it does |
 |---|---|
 | Sovereignty Radius | How far out to claim. Leave it blank to use the Claim Radius from City Configuration |
-| Preserve Existing Sovereignty | For a town on the tile, yours or another player's: keep the claims it already holds, and every building on them, at every tax, and plan around them. Kept buildings take their building slots and pay their upkeep; the plan may raise a food claim to Sov V, or a building of the military structure you chose, paying only for the levels it adds. What the kept claims already cost is counted on the balance. Leave it off to plan from scratch, for reworking a layout |
+| Preserve Existing Sovereignty | For a town on the tile, yours or another player's: keep the claims it already holds, and every building on them, at every tax, and plan around them. Kept buildings take their building slots and pay their upkeep, and resource buildings add to production; the plan may raise a food claim to Sov V, or a building of the military structure you chose, paying only for the levels it adds. What the kept claims already cost is counted on the balance. Leave it off to plan from scratch, for reworking a layout |
+| Claim Basic Resources When Short | Lets the plan add Logging Camps, Earthworks, Mineshafts and Gravel Pits where wood, clay, iron or stone is what limits the town. See [Basic resources](#basic-resources) |
 
 The folded **City Configuration** section below these holds three settings
 shared with that tab — change them in either place:
@@ -173,8 +174,8 @@ The whole radius has to be on screen. If it is not, the result says so and offer
 has loaded.
 
 The plan is also drawn on the World Map: the tile outlined in blue, the radius as
-a dashed square, food claims green, military claims amber, claims you are keeping
-blue-grey, and crossed-out tiles with a red ✕. It follows the slider and your
+a dashed square, food claims green, military claims amber, resource claims purple,
+claims you are keeping blue-grey, and crossed-out tiles with a red ✕. It follows the slider and your
 cross-outs, and stays in place as you move the map; leaving the World Map clears
 it. It is only a picture: clicking the map still does what it normally does.
 
@@ -224,6 +225,23 @@ upkeep doubles with every level — 150, 300, 600, 1,200, then 2,400 per hour �
 which favours many low-level buildings spread out. The planner weighs the two for
 each site. To trade tax for a bigger military bonus, drag the tax slider down.
 
+## Basic resources
+
+A town's buildings and its military structures cost wood, clay, iron and stone
+every hour, so one scarce resource can hold back both its tax and its military
+bonus. With **Claim Basic Resources When Short** ticked, Optimal Sovereignty can
+claim tiles for that resource: a Sov V Earthworks on a tile rated 9 for clay adds
+9% to the town's clay production.
+
+Those claims cost research, gold and building slots like any other, so the plan
+makes them only where they raise the highest tax or the military bonus. Below
+them it says what the town would have without them, and the higher tax at which
+they would give that same military bonus, which is often the better use of them.
+
+A resource the town has no plots of cannot be helped. Several Towns claims basic
+resources too, and takes longer to plan with them. Site Search does not claim
+them.
+
 ## Terrain bonuses
 
 Most tiles give a small bonus — 1% to 3% of one product per level of a matching
@@ -245,9 +263,10 @@ been recorded yet.
 
 ## Known limits
 
-- **Only the five military structures are offered** — Training Ground (spear),
-  Target Range (ranged), Military Academy (infantry), Jousting Yard (cavalry) and
-  Assembly Yard (siege). Crafting structures are not offered.
+- **Crafting structures are not offered**, only the five military structures —
+  Training Ground (spear), Target Range (ranged), Military Academy (infantry),
+  Jousting Yard (cavalry) and Assembly Yard (siege) — and those for basic
+  resources.
 - **Only military terrain bonuses are scored.**
 - **Buildings are assumed to be at level 20**, the level a finished city runs
   them at.

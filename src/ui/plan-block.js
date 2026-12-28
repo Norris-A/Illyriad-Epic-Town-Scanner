@@ -3,9 +3,8 @@
 // and the optimiser.
 
 import { GLYPHS } from '../app-icons.js';
-import {
-  prepareSite, planSiteAt, scoreSiteFrom, taxesThatRun,
-} from '../scoring.js';
+import { prepareSite } from '../scoring.js';
+import { bestPlanAt, gainFromClaims, scoreTown, taxesThatRun } from '../resource-claims.js';
 import { cellKey } from '../map-view.js';
 import { sitePlanSettings } from '../settings.js';
 import { detailBodyHtml, planBlockHtml } from './plan.js';
@@ -18,13 +17,21 @@ function bindPlanBlock(scope, ctx, base, geom, onPlan) {
   const bar = scope.querySelector('.sov-tax');
   const at = scope.querySelector('.sov-tax-at');
   const body = scope.querySelector('.sov-body-at');
-  range.addEventListener('input', () => {
+  const replan = () => {
     const tax = Number(range.value);
-    at.textContent = `${tax.toFixed(0)}%`;
-    const plan = planSiteAt(ctx, tax, { bestEffort: true });
+    const plan = bestPlanAt(ctx, tax);
     bar.classList.toggle('sov-tax-loss', !plan.runs);
-    body.innerHTML = detailBodyHtml(plan, base, geom);
+    body.innerHTML = detailBodyHtml(plan, base, geom, gainFromClaims(ctx, plan, base.tMax));
     onPlan(tax, plan);
+  };
+  // One plan a frame at most: a drag can move the slider faster than plans are made.
+  let frame = 0;
+  range.addEventListener('input', () => {
+    at.textContent = `${range.value}%`;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      if (range.isConnected) replan();
+    });
   });
 }
 
@@ -58,12 +65,12 @@ export function mountPlanBlock(scope, state) {
     if (excluded.size) {
       const usable = state.neighbours.filter((n) => !excluded.has(cellKey(n.dx, n.dy)));
       ctx = usable.length ? prepareSite({ neighbours: usable, settings: state.settings }) : null;
-      base = ctx ? scoreSiteFrom(ctx) : null;
+      base = ctx ? scoreTown(ctx) : null;
     }
     const geom = { ...state.geom, excluded, pickable: !!state.neighbours };
 
     if (!base) {
-      const none = { tiles: [], free: [], milsov: [] };
+      const none = { tiles: [], free: [], resources: [], milsov: [] };
       scope.innerHTML = `<p class="sov-flag">No plan holds with those tiles crossed out.</p>${
         planGridHtml(none, geom)}`;
       state.onPlan?.(none, geom);
@@ -71,11 +78,13 @@ export function mountPlanBlock(scope, state) {
     }
     let plan = base;
     let runs = null;
+    let gain = null;
     if (ctx) {
-      plan = planSiteAt(ctx, tax, { bestEffort: true });
+      plan = bestPlanAt(ctx, tax);
       runs = taxesThatRun(ctx);
+      gain = gainFromClaims(ctx, plan, base.tMax);
     }
-    scope.innerHTML = planBlockHtml({ base, plan, runs, geom });
+    scope.innerHTML = planBlockHtml({ base, plan, runs, geom, gain });
     bindPlanBlock(scope, ctx, base, geom, (t, p) => {
       tax = t;
       rove();

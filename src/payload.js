@@ -309,6 +309,7 @@ export function collectNeighbourhood(payload, key, rClaim, idx, settings) {
         dx,
         dy,
         food: foodOf(tile),
+        rs: parseRs(tile),
         key: nKey,
         i: terrainId(tile),
         water: isWaterTile(tile),

@@ -36,7 +36,7 @@ const placed = (towns, base) => towns.map((t) => ({ ...t, settings: { ...base, .
 const together = (payload, towns = [A, B], over = {}) =>
   planTogether({ payload, towns: placed(towns, settings), focus: { ...DEFAULT_FOCUS, ...over } });
 
-const plannedKeys = (plan) => [...plan.tiles, ...plan.milsov].map((t) => t.key);
+const plannedKeys = (plan) => [...plan.tiles, ...plan.resources, ...plan.milsov].map((t) => t.key);
 
 function assertNoShared(r) {
   const seen = new Set();
@@ -47,6 +47,27 @@ function assertNoShared(r) {
     }
   }
 }
+
+test('towns short of a basic resource claim it, never on the same tile, for more tax', () => {
+  const short = [A, B].map((t) => ({ ...t, settings: { upkeepBuildings: { geomancersRetreat: 5 } } }));
+  const [on, off] = [true, false].map((claimResources) => together(payloadOf(), short, { claimResources }));
+  assertNoShared(on);
+  on.towns.forEach((t, i) => {
+    assert.ok(t.plan.runs && t.plan.resources.length > 0);
+    assert.deepEqual(off.towns[i].plan.resources, []);
+    assert.ok(t.score.tax > off.towns[i].score.tax);
+    assert.ok(t.score.taxExact >= t.score.tax && t.score.taxExact < t.score.tax + 1);
+  });
+});
+
+test('a town short of a basic resource keeps its minimum bonus at a higher tax with resource claims', () => {
+  const settingsOf = { milsovStructure: 'trainingGround', upkeepBuildings: { geomancersRetreat: 5 } };
+  const at = (claimResources) => together(payloadOf(), [{ ...A, floor: 40, settings: settingsOf }, B],
+    { claimResources }).towns[0];
+  const [on, off] = [at(true), at(false)];
+  assert.ok(on.score.holds && on.plan.runs && on.plan.milsovBonus >= 40);
+  assert.ok(on.score.tax > off.score.tax);
+});
 
 test('towns planned on their own claim the same tiles; planned together they do not', () => {
   const payload = payloadOf();

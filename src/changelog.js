@@ -4,6 +4,16 @@
 
 export const CHANGELOG = [
   {
+    version: '3.4.0',
+    date: null,
+    changes: [
+      'Optimal Sovereignty now claims basic resources. When wood, clay, iron or stone is what limits your town, the plan adds Logging Camps, Earthworks, Mineshafts or Gravel Pits, for a higher tax or a bigger military bonus. It shows what they cost and what you would have without them. Several Towns claims them too. Untick Claim Basic Resources When Short to plan without them.',
+      'Preserve Existing Sovereignty now counts the wood, clay, iron and stone your Logging Camps, Earthworks, Mineshafts and Gravel Pits bring in, and no longer lists those buildings as military.',
+      'At a town’s highest tax, the balance now marks the same limit as the heading above it. It could blame research that only the military claims had used up.',
+      'Several Towns plans three or more towns much faster.',
+    ],
+  },
+  {
     version: '3.3.0',
     date: '2026-12-28',
     changes: [

@@ -5,9 +5,8 @@
 
 import { GOLD_PER_TAX_POP } from './constants.js';
 import { parseKey } from './payload.js';
-import {
-  prepareSite, scoreSiteFrom, planSiteAt, distance, resourceMinimum, milsovAtFloor,
-} from './scoring.js';
+import { prepareSite, distance, resourceMinimum } from './scoring.js';
+import { bestPlanAt, planKeeping, scoreTown } from './resource-claims.js';
 import { focusSite } from './focus.js';
 
 const EPS = 1e-9;
@@ -59,8 +58,8 @@ export function betterTogether(a, b) {
 /** The plan at the first of `taxes` that runs, gold minimum included, or null. */
 function firstRunning(ctx, taxes) {
   for (const tax of taxes) {
-    const plan = planSiteAt(ctx, tax);
-    if (plan?.runs) return plan;
+    const plan = bestPlanAt(ctx, tax);
+    if (plan.runs) return plan;
   }
   return null;
 }
@@ -81,7 +80,7 @@ function taxRange(from, to, step) {
  */
 function townPlan(town, neighbours, foodMemo) {
   const ctx = prepareSite({ neighbours, settings: town.settings, foodMemo });
-  const base = scoreSiteFrom(ctx);
+  const base = scoreTown(ctx);
   const { floor } = town;
   const top = Math.min(100, base.tMax);
   // Income alone sets the lowest tax that could keep the gold minimum.
@@ -95,11 +94,8 @@ function townPlan(town, neighbours, foodMemo) {
     plan = firstRunning(ctx, taxRange(Math.max(lowest, floor), top, 1));
     closest = plan ?? firstRunning(ctx, taxRange(top, lowest, -1));
   } else {
-    const keeps = base.milsovBonus >= floor ? base
-      : lowest <= top ? milsovAtFloor(ctx, { required: floor, floor: lowest, ceiling: top })
-        : null;
-    // The bonus only rises as the tax falls, so every tax below `keeps` keeps the floor too.
-    plan = !keeps || keeps.runs ? keeps : firstRunning(ctx, taxRange(keeps.tax - 1, lowest, -1));
+    plan = base.runs && base.milsovBonus >= floor ? base
+      : planKeeping(ctx, { enough: floor, low: lowest, top });
     closest = plan ?? firstRunning(ctx, taxRange(lowest, top, 1));
   }
   const shown = plan ?? closest ?? base;
@@ -159,19 +155,31 @@ function shareOf(towns, owner, i) {
   return towns[i].neighbours.filter((n) => owner.get(n.key) === i);
 }
 
+/** The keys of the tiles `plan` claims. */
+function claimedKeys(plan) {
+  return [...plan.tiles, ...plan.resources, ...plan.milsov].map((t) => t.key);
+}
+
 /**
- * Scores town `i` on the tiles `owner` gives it. The search meets the same share
- * many times over, and preparing one is most of its cost, so each is planned
- * once. Only the scores are kept: thousands of plans would not fit in memory.
+ * Scores town `i` on the tiles `owner` gives it. Planning is most of the search's
+ * cost, so a score is reused where it can be: a plan still stands on less ground
+ * when it claims none of the tiles lost. Only that much of a plan is kept, since
+ * a whole one is large and a search makes hundreds.
  */
 function shareScorer(towns) {
-  const seen = towns.map(() => new Map());
+  const planned = towns.map(() => []);
   const memos = towns.map(() => ({}));
   return (owner, i) => {
     const neighbours = shareOf(towns, owner, i);
-    const id = neighbours.map((n) => n.key).join(',');
-    if (!seen[i].has(id)) seen[i].set(id, townPlan(towns[i], neighbours, memos[i]).score);
-    return seen[i].get(id);
+    const share = new Set(neighbours.map((n) => n.key));
+    let known = planned[i].find((p) => p.claimed.every((k) => share.has(k))
+      && neighbours.every((n) => p.share.has(n.key)));
+    if (!known) {
+      const { plan, score } = townPlan(towns[i], neighbours, memos[i]);
+      known = { share, claimed: claimedKeys(plan), score };
+      planned[i].push(known);
+    }
+    return known.score;
   };
 }
 
@@ -292,7 +300,7 @@ export function planTogether({ payload, towns, focus, onTry }) {
   // A town's share can hold tiles its plan leaves unclaimed.
   const claimant = new Map();
   plans.forEach((p, i) => {
-    for (const t of [...p.plan.tiles, ...p.plan.milsov]) claimant.set(t.key, i);
+    for (const key of claimedKeys(p.plan)) claimant.set(key, i);
   });
   const contested = [...eligible]
     .filter(([, who]) => who.length > 1)

@@ -14,7 +14,7 @@ import {
   ownTowns,
 } from '../src/focus.js';
 import {
-  DEFAULT_SETTINGS, PLOT_KEYS, PLOT_TOTAL, FOOD_CLAIM_LEVEL, MILSOV_UPKEEP_BY_LEVEL,
+  DEFAULT_SETTINGS, PLOT_KEYS, PLOT_TOTAL, FOOD_CLAIM_LEVEL, MILSOV_UPKEEP_BY_LEVEL, BASIC_YIELD_L20,
 } from '../src/constants.js';
 import {
   tileKey, indexPayload, townRecord, neighbourhood, inWorld, isWaterTile,
@@ -357,6 +357,17 @@ test('a kept military building stays, in its slot and paid for, raised only if p
       assert.ok(plan.milsovUpkeep >= MILSOV_UPKEEP_BY_LEVEL[1], `upkeep not charged at ${tax}%`);
     }
   }
+});
+
+test('a kept resource building adds its rating, by its own level, to production', () => {
+  const payload = withTown(payloadAround());
+  payload.s = { [tileKey(100, 101)]: standing(5, 3, 'Earthworks') };
+  const short = { ...settings, upkeepBuildings: { geomancersRetreat: 4, cavalryParadeGround: 2 } };
+  const { base } = run({ preserveSovereignty: true, claimResources: false }, short, payload);
+  // Rated 5 for clay and at level 3 of 5, it adds 3 points; the buildings use 14,600 clay.
+  assert.equal(base.binding, 'res');
+  close(base.tMaxExact, 125 + 3 - (100 * 14600) / (5 * BASIC_YIELD_L20), 1e-9);
+  close(base.surplus.base.clay - base.surplus.base.iron, (5 * BASIC_YIELD_L20 * 3) / 100, 1e-9);
 });
 
 // Whether you would give a claim back does not arise on one you are keeping.

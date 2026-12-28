@@ -17,7 +17,7 @@ import {
   scanSettingsDiffer,
   sitePlanSettings,
 } from '../src/settings.js';
-import { MILSOV_BLOCKED_TEXT, productionLabel } from '../src/ui/format.js';
+import { milsovBlockedText, productionLabel } from '../src/ui/format.js';
 import { surplusRows } from '../src/ui/plan.js';
 import {
   settingsFormHtml,
@@ -396,7 +396,7 @@ test('the picker offers the military structures and a way to ask for none', () =
   for (const s of MILSOV_STRUCTURES) {
     assert.ok(html.includes(`value="${s.key}"`), `${s.key} is missing from the picker`);
   }
-  // Resource sovereignty is not placed automatically, so it is not offered.
+  // The plan claims for basic resources by itself, so they are not offered.
   assert.ok(!/<option value="(farmstead|fishery|mineshaft|loggingCamp|earthworks|gravelPit)"/i.test(html),
     'a Resource Structure must not be pickable');
   // Nothing in the form asks for a count or a level.
@@ -408,7 +408,7 @@ test('the picker offers the military structures and a way to ask for none', () =
 
 test('every reason the engine can block a plan has wording waiting for it', () => {
   for (const reason of ['tiles', 'water', 'slots', 'upkeep', 'rp']) {
-    assert.ok(MILSOV_BLOCKED_TEXT[reason], `no wording for "${reason}"`);
+    assert.notEqual(milsovBlockedText({ milsovBlocked: reason }), milsovBlockedText({}), `no wording for "${reason}"`);
   }
 });
 

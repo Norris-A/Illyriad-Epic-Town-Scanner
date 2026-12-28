@@ -5,7 +5,7 @@
 export const CHANGELOG = [
   {
     version: '3.3.0',
-    date: null,
+    date: '2026-12-28',
     changes: [
       'A town read from the game now starts on the Military Structure its own buildings suit: one with Cavalry Parade Grounds trains Cavalry. If it has a Geomancers’ Retreat, it casts Nature’s Bounty on itself.',
       'A town’s City Configuration no longer shows Site Search’s settings. Minimum Military Bonus has moved to Site Filters, which you’ll find on the Site Search tab.',

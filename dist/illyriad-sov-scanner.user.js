@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Illyriad Sovereignty Site Scanner
 // @namespace    https://github.com/Norris-A
-// @version      3.2.0
+// @version      3.3.0
 // @description  Finds the best places on the World Map to build a sovereignty city, and plans which tiles to claim around them.
 // @author       Norris A. (Firebolty)
 // @copyright    2026, Norris A. (https://github.com/Norris-A)
@@ -37,6 +37,7 @@
     (level) => MILSOV_UPKEEP_BY_LEVEL[level] - (MILSOV_UPKEEP_BY_LEVEL[level - 1] ?? 0)
   );
   var MILSOV_MAX_LEVEL = 5;
+  var MAX_SOV_BUILDINGS = 20;
   var MILSOV_BONUS_PER_LEVEL = 5;
   var SOV_STRUCTURES = [
     { key: "trainingGround", name: "Training Ground", type: "production", military: true, unit: "Spear" },
@@ -791,10 +792,10 @@
   };
   var RESOURCE_BOOSTER_BONUS = 40;
   var UPKEEP_BUILDINGS = [
-    { key: "spearmensBillets", group: "Military", name: "Spearmens' Billets", consumes: { clay: 2700, iron: 1100 } },
-    { key: "archersField", group: "Military", name: "Archers' Field", consumes: { wood: 2700, iron: 1100 } },
-    { key: "infantryQuarters", group: "Military", name: "Infantry Quarters", consumes: { iron: 1100, stone: 2700 } },
-    { key: "cavalryParadeGround", group: "Military", name: "Cavalry Parade Ground", consumes: { wood: 1100, clay: 2700 } },
+    { key: "spearmensBillets", group: "Military", name: "Spearmens' Billets", milsov: "trainingGround", consumes: { clay: 2700, iron: 1100 } },
+    { key: "archersField", group: "Military", name: "Archers' Field", milsov: "targetRange", consumes: { wood: 2700, iron: 1100 } },
+    { key: "infantryQuarters", group: "Military", name: "Infantry Quarters", milsov: "militaryAcademy", consumes: { iron: 1100, stone: 2700 } },
+    { key: "cavalryParadeGround", group: "Military", name: "Cavalry Parade Ground", milsov: "joustingYard", consumes: { wood: 1100, clay: 2700 } },
     { key: "arcticWarfareCollege", group: "Military", name: "Arctic Warfare College", consumes: { iron: 1e3, stone: 2300 } },
     { key: "desertWarfareCollege", group: "Military", name: "Desert Warfare College", consumes: { clay: 2300, stone: 1e3 } },
     { key: "jungleWarfareCollege", group: "Military", name: "Jungle Warfare College", consumes: { wood: 2300, clay: 1e3 } },
@@ -919,7 +920,9 @@
   var FLOUR_MILL_L20 = 40;
   var NATURES_BOUNTY_BY_RETREATS = [8, 16, 20, 22, 23];
   var FAMINE_MANAGEMENT = 10;
+  var FAMINE_MANAGEMENT_CITIES = 10;
   var SOIL_ENRICHMENT = 15;
+  var SOIL_ENRICHMENT_CITIES = 30;
   var LIBRARY_BASE_RP_L20 = 1013;
   var LIBRARY_LEVEL = 20;
   var ALLEMBINE_RP_PER_LIBRARY_LEVEL = 5;
@@ -975,8 +978,7 @@
       food: false,
       research: false
     },
-    rClaim: 2,
-    maxBuildings: 20,
+    rClaim: 3,
     dOther: 10,
     dOwn: 3,
     // Confederates are not allies here, and use dOther.
@@ -1223,6 +1225,20 @@
   // src/changelog.js
   var CHANGELOG = [
     {
+      version: "3.3.0",
+      date: "2026-12-28",
+      changes: [
+        "A town read from the game now starts on the Military Structure its own buildings suit: one with Cavalry Parade Grounds trains Cavalry. If it has a Geomancers\u2019 Retreat, it casts Nature\u2019s Bounty on itself.",
+        "A town\u2019s City Configuration no longer shows Site Search\u2019s settings. Minimum Military Bonus has moved to Site Filters, which you\u2019ll find on the Site Search tab.",
+        "Want to import your towns from scratch? Remove All Town Profiles in the gear menu clears every town and leaves Site Search alone.",
+        "Not said which town is your capital? City Configuration reminds you once you have ten cities, when it starts to matter.",
+        "Several Towns plans much faster, with the same results. The panel stays usable while it works, showing the tiles changing hands, and you can cancel.",
+        "Crafting now sits right after Production in City Configuration, and Production points you to it for keeping enough back.",
+        "Fixed Crafting offering to show 0 buildings not built in this town.",
+        "Claim Radius starts at 3, and Maximum Buildings is gone: plans always allow the game\u2019s 20."
+      ]
+    },
+    {
       version: "3.2.0",
       date: "2026-12-26",
       changes: [
@@ -1390,8 +1406,8 @@
       b += NATURES_BOUNTY_BY_RETREATS[retreats];
     }
     if (s.isCapital) {
-      if ((s.cityCount ?? 1) >= 10) b += FAMINE_MANAGEMENT;
-      if ((s.cityCount ?? 1) >= 30) b += SOIL_ENRICHMENT;
+      if ((s.cityCount ?? 1) >= FAMINE_MANAGEMENT_CITIES) b += FAMINE_MANAGEMENT;
+      if ((s.cityCount ?? 1) >= SOIL_ENRICHMENT_CITIES) b += SOIL_ENRICHMENT;
     }
     return b;
   }
@@ -1561,7 +1577,13 @@
   function goldNet({ tax, consumption, uGold }) {
     return GOLD_PER_TAX_POP * tax * consumption - uGold;
   }
-  function knapsack(candidates, budget, maxItems = Infinity) {
+  var SAVE_EVERY = 3;
+  function runningTotal(xs) {
+    const out = [0];
+    for (const x of xs) out.push(out.at(-1) + x);
+    return out;
+  }
+  function knapsack(candidates, budget, maxItems = Infinity, memo = null) {
     const needCountDim = candidates.filter((c) => c.slot !== false).length > maxItems;
     const width = budget + 1;
     const best = new Float64Array(width);
@@ -1582,43 +1604,71 @@
       }
       return { best, took, bytesPerItem, countLimited: false };
     }
-    const dp = [];
-    for (let c = 0; c <= maxItems; c++) dp.push(new Float64Array(width).fill(-Infinity));
-    dp[0].fill(0);
-    const choice = [];
-    for (let i = 0; i < candidates.length; i++) {
-      choice.push(new Uint8Array((maxItems + 1) * width));
+    const dp = new Float64Array((maxItems + 1) * width).fill(-Infinity);
+    dp.fill(0, 0, width);
+    let reached = 0;
+    const { items = [], choice = [], saves = [] } = memo ?? {};
+    let same = 0;
+    while (same < items.length && same < candidates.length && items[same].weight === candidates[same].weight && items[same].food === candidates[same].food && items[same].slot === candidates[same].slot) same++;
+    saves.length = Math.min(saves.length, Math.floor(same / SAVE_EVERY) + 1);
+    const from = Math.max(0, saves.length - 1) * SAVE_EVERY;
+    if (saves.length) {
+      dp.set(saves.at(-1).dp);
+      reached = saves.at(-1).reached;
     }
-    for (let i = 0; i < candidates.length; i++) {
+    const weights = candidates.slice(0, from).filter((c) => c.slot !== false).map((c) => c.weight).sort((a, b) => a - b);
+    let uncounted = candidates.slice(0, from).reduce((sum, c) => sum + (c.slot === false ? c.weight : 0), 0);
+    for (let i = from; i < candidates.length; i++) {
+      if (memo && i % SAVE_EVERY === 0 && i / SAVE_EVERY === saves.length) {
+        saves.push({ dp: dp.slice(0, (reached + 1) * width), reached });
+      }
       const w = candidates[i].weight;
       const v = candidates[i].food;
       const used = candidates[i].slot === false ? 0 : 1;
-      for (let c = maxItems; c >= used; c--) {
-        for (let cap = budget; cap >= w; cap--) {
-          const prev = dp[c - used][cap - w];
-          if (prev === -Infinity) continue;
-          const alt = prev + v;
-          if (alt > dp[c][cap]) {
-            dp[c][cap] = alt;
-            choice[i][c * width + cap] = 1;
+      const marks = choice[i]?.fill(0) ?? new Uint8Array(dp.length);
+      choice[i] = marks;
+      reached = Math.min(maxItems, reached + used);
+      const lightest = runningTotal(weights);
+      if (used) weights.push(w);
+      else uncounted += w;
+      weights.sort((a, b) => a - b);
+      const heaviest = runningTotal([...weights].reverse());
+      for (let c = reached; c >= used; c--) {
+        const row = dp.subarray(c * width, (c + 1) * width);
+        const below = dp.subarray((c - used) * width, (c - used + 1) * width);
+        const at = c * width;
+        const low = w + lightest[c - used];
+        const high = Math.min(budget, heaviest[c] + uncounted);
+        if (high < low) continue;
+        const improves = below[high - w] + v > row[high];
+        for (let cap = high; cap >= low; cap--) {
+          const alt = below[cap - w] + v;
+          if (alt > row[cap]) {
+            row[cap] = alt;
+            marks[at + cap] = 1;
           }
+        }
+        if (improves) {
+          row.fill(row[high], high + 1);
+          marks.fill(1, at + high + 1, at + width);
         }
       }
     }
+    if (memo) Object.assign(memo, { items: candidates, choice, saves });
     const bestCount = new Int32Array(width);
     for (let cap = 0; cap <= budget; cap++) {
       let m = 0;
       let mc = 0;
-      for (let c = 0; c <= maxItems; c++) {
-        if (dp[c][cap] > m) {
-          m = dp[c][cap];
+      for (let c = 0; c <= reached; c++) {
+        if (dp[c * width + cap] > m) {
+          m = dp[c * width + cap];
           mc = c;
         }
       }
       best[cap] = m;
       bestCount[cap] = mc;
     }
-    return { best, took: null, dp, choice, bestCount, width, maxItems, countLimited: true };
+    return { best, choice, bestCount, width, countLimited: true };
   }
   function recoverSet(candidates, dpResult, spend) {
     const chosen = [];
@@ -1651,7 +1701,7 @@
     upkeepUsed = 0
   }) {
     const s = settings;
-    const slots = Math.max(0, (s.maxBuildings ?? 20) - buildingsUsed);
+    const slots = Math.max(0, (s.maxBuildings ?? MAX_SOV_BUILDINGS) - buildingsUsed);
     if (!Number.isFinite(tax)) return { rp: 0, upkeep: 0, slots };
     let upkeep = Infinity;
     for (const res of BASIC_RESOURCES) {
@@ -1685,7 +1735,8 @@
     headroom,
     chancery = 1,
     structure,
-    kept = []
+    kept = [],
+    enough = null
   }) {
     const slots = Math.max(Math.floor(headroom.slots), kept.length);
     const RATE = [chancery, 1, 1, 1, 1];
@@ -1737,7 +1788,8 @@
     const layerTotal = MILSOV_UPKEEP_STEP.reduce((a, b) => a + b, 0);
     const topRp = groups.reduce((sum, g) => sum + g.D.reduce((s, _, j) => s + g.rpOf(j, g.tiles.length), 0), 0);
     if (all <= slots && topRp <= headroom.rp + EPS && layerTotal * all <= headroom.upkeep + EPS) {
-      return finish(groups.map((g) => new Array(MILSOV_MAX_LEVEL).fill(g.tiles.length)));
+      const most = finish(groups.map((g) => new Array(MILSOV_MAX_LEVEL).fill(g.tiles.length)));
+      return enough === null || most.bonus >= enough ? most : null;
     }
     const restBound = (c, free) => {
       let bound = 0;
@@ -1791,9 +1843,11 @@
       }
       return bound;
     };
+    const leastGain = groups.every((g) => Number.isInteger(g.worth)) ? 1 : 0;
     const m = groups.map(() => new Array(MILSOV_MAX_LEVEL).fill(0));
-    let best = null;
+    let best = enough === null ? null : { counts: null, bonus: enough, rp: Infinity };
     const search = (c, j, bonus, rp, upkeep, used) => {
+      if (enough !== null && best.counts) return;
       if (c === groups.length) {
         if (!best || bonus > best.bonus + EPS || bonus > best.bonus - EPS && rp < best.rp - EPS) {
           best = { counts: m.map((x) => [...x]), bonus, rp };
@@ -1817,12 +1871,13 @@
           const bound = bonus + (MILSOV_MAX_LEVEL - j) * v * g.worth + restBound(c + 1, free);
           if (bound < best.bonus - EPS) break;
           if (bound < best.bonus + EPS && rp >= best.rp - EPS) break;
-          const byBudget = bonus + v * g.worth + Math.min(
+          const reached = bonus + v * g.worth;
+          const byBudget = reached + Math.min(
             budgetBound(upkeepOrder, c, j, v, free, headroom.upkeep - upkeep - upkeepAbove(v)),
             budgetBound(rpOrder, c, j, v, free, headroom.rp - rp - rpAbove(v))
           );
           if (byBudget < best.bonus - EPS) continue;
-          if (byBudget < best.bonus + EPS && rp >= best.rp - EPS) continue;
+          if (byBudget < best.bonus + leastGain - EPS && reached + budgetBound(rpOrder, c, j, v, free, best.rp - rp - rpAbove(v)) < best.bonus - EPS) continue;
         }
         m[c][j] = v;
         search(
@@ -1845,7 +1900,7 @@
       });
     }
     search(0, 0, 0, floorRp, floorUpkeep, kept.length);
-    return finish(best.counts);
+    return best.counts && finish(best.counts);
   }
   function milsovClaims({ placed, levels, structure, chancery }) {
     return levels.map((level, i) => {
@@ -1870,10 +1925,10 @@
     if (headroom.rp + EPS < cheapest) return "rp";
     return null;
   }
-  function prepareSite({ neighbours, settings }) {
+  function prepareSite({ neighbours, settings, foodMemo }) {
     const s = settings;
     const chancery = chanceryFactor(s);
-    const maxBuildings = s.maxBuildings ?? 20;
+    const maxBuildings = s.maxBuildings ?? MAX_SOV_BUILDINGS;
     const structure = s.milsovStructure || null;
     const tiles = neighbours.map((n, idx) => ({ ...n, idx, d: distance(n.dx, n.dy) })).sort((a, b) => a.d - b.d || a.food - b.food);
     const isKept = (t) => t.held > 0 && !!t.heldStructure;
@@ -1909,7 +1964,8 @@
     const dp = knapsack(
       foodCandidates,
       budget,
-      Math.max(0, maxBuildings - keptFood.length - keptStructures.length)
+      Math.max(0, maxBuildings - keptFood.length - keptStructures.length),
+      foodMemo
     );
     const keptFoodTotal = keptFood.reduce((sum, t) => sum + foodAtLevel(t), 0);
     for (let spend = 0; spend <= budget; spend++) dp.best[spend] += keptFoodTotal;
@@ -1969,7 +2025,7 @@
     }
     return lo;
   }
-  function planSiteAt(ctx, tax, { bestEffort = false } = {}) {
+  function planSiteAt(ctx, tax, { bestEffort = false, enough = null } = {}) {
     const s = ctx.settings;
     if (!Number.isFinite(tax)) return null;
     const cheapest = foodSpendFor(ctx, tax);
@@ -1997,8 +2053,10 @@
       headroom,
       chancery: ctx.chancery,
       structure: ctx.structure,
-      kept: ctx.keptHosts
+      kept: ctx.keptHosts,
+      enough
     });
+    if (!military) return null;
     const placed = milsovClaims({
       placed: military.placed,
       levels: military.levels,
@@ -2054,25 +2112,16 @@
     return Array.from({ length: 101 }, (_, tax) => planSiteAt(ctx, tax)?.runs ?? false);
   }
   function milsovAtFloor(ctx, { required, floor, ceiling }) {
-    const at = (tax) => {
-      const p = planSiteAt(ctx, tax);
-      return p && p.milsovBonus >= required ? p : null;
-    };
+    const reaches = (tax) => planSiteAt(ctx, tax, { enough: required }) !== null;
     let lo = Math.ceil(floor);
-    let best = at(lo);
-    if (!best) return null;
+    if (!reaches(lo)) return null;
     let hi = Math.floor(ceiling);
     while (hi - lo > 1) {
       const mid = Math.floor((lo + hi) / 2);
-      const p = at(mid);
-      if (p) {
-        best = p;
-        lo = mid;
-      } else {
-        hi = mid;
-      }
+      if (reaches(mid)) lo = mid;
+      else hi = mid;
     }
-    return best;
+    return planSiteAt(ctx, lo);
   }
   function siteCeiling(ctx) {
     const res = tRes({
@@ -2212,7 +2261,7 @@
     };
   }
   function focusRadius(focus, settings) {
-    return focus?.radius ?? Math.round(settings?.rClaim ?? 2);
+    return focus?.radius ?? Math.round(settings?.rClaim ?? DEFAULT_SETTINGS.rClaim);
   }
   function plotsFromRs(rs) {
     if (!rs) return null;
@@ -2520,7 +2569,7 @@
       fallback: 1,
       shared: true
     },
-    { key: "isCapital", group: "City Food", label: "This City is the Capital", type: "checkbox" },
+    { key: "isCapital", group: "City Food", label: "This City is the Capital", short: "Capital", type: "checkbox" },
     // Both are flat additions the research reading contains, so it does not
     // override them.
     {
@@ -2572,12 +2621,6 @@
       label: "Brought In per Hour",
       type: "imports"
     },
-    {
-      key: "upkeepBuildings",
-      group: "City Buildings",
-      label: "How many of each at level 20",
-      type: "upkeepBuildings"
-    },
     { key: "craftedItems", group: "Crafting", label: "In Constant Production", type: "craftedItems" },
     {
       key: "gnomeBrew",
@@ -2602,20 +2645,14 @@
       hint: "Amount per hour adds a fixed number. % of crafting use adds a share of what crafting uses."
     },
     { key: "craftingExtra", group: "Crafting", label: "Extra", type: "craftingExtra" },
-    { key: "rClaim", group: "Sovereignty", label: "Claim Radius", type: "number", min: 1, max: 6, integer: true, fallback: 2 },
-    { key: "maxBuildings", group: "Sovereignty", label: "Maximum Buildings", type: "number", min: 0, max: 200, integer: true, fallback: 20 },
-    { key: "milsovStructure", group: "Sovereignty", label: "Military Structure", type: "milsov" },
     {
-      key: "milsovMinBonus",
-      group: "Sovereignty",
-      label: "Minimum Military Bonus (%)",
-      type: "number",
-      min: 0,
-      max: 1e3,
-      integer: true,
-      fallback: 0,
-      enabledWhen: (s) => !!s.milsovStructure
+      key: "upkeepBuildings",
+      group: "City Buildings",
+      label: "How many of each at level 20",
+      type: "upkeepBuildings"
     },
+    { key: "rClaim", group: "Sovereignty", label: "Claim Radius", type: "number", min: 1, max: 6, integer: true, fallback: 3 },
+    { key: "milsovStructure", group: "Sovereignty", label: "Military Structure", type: "milsov" },
     {
       key: "ownClaimsAvailable",
       group: "Sovereignty",
@@ -2625,6 +2662,18 @@
       hint: "On: tiles you claim count as free ground. Off: only the town that holds them can use them. Site Search always leaves them alone."
     },
     { key: "tMin", group: "Site Filters", label: "Minimum Tax (%)", type: "number", min: 0, max: 100 },
+    {
+      key: "milsovMinBonus",
+      group: "Site Filters",
+      label: "Minimum Military Bonus (%)",
+      type: "number",
+      min: 0,
+      max: 1e3,
+      integer: true,
+      fallback: 0,
+      hint: "Only sites that can reach this at your Minimum Tax or above. Needs a Military Structure in the Site Search profile.",
+      enabledWhen: (s) => !!s.milsovStructure
+    },
     { key: "dOther", group: "Site Filters", label: "Minimum Distance to Other Players", type: "number", min: 0, max: 100 },
     { key: "dOwn", group: "Site Filters", label: "Minimum Distance to Your Cities", type: "number", min: 0, max: 100 },
     { key: "dAlliance", group: "Site Filters", label: "Minimum Distance to Alliance Towns", type: "number", min: 0, max: 100 },
@@ -2692,7 +2741,7 @@
     }
   ];
   var TOWN_KEYS = SETTINGS_FIELDS.filter((f) => !f.menu && !f.shared && f.group !== "Site Filters").map((f) => f.key);
-  var TOWN_BONUSES = ["naturesBounty", "allembine", "overflowingInsight"];
+  var TOWN_BONUSES = ["naturesBounty", "isCapital", "allembine", "overflowingInsight"];
   function scanSettingsDiffer(a, b) {
     return SETTINGS_FIELDS.some((f) => !f.menu && JSON.stringify(a[f.key]) !== JSON.stringify(b[f.key]));
   }
@@ -2711,7 +2760,7 @@
     return profiles.towns?.[key] ?? (key && profiles.draft?.key === key ? profiles.draft.town : void 0);
   }
   function casterRetreats(profiles, key) {
-    const town = key ? profiles.towns?.[key] : null;
+    const town = townAt(profiles, key);
     if (!town) return null;
     return Math.min(
       town.settings.upkeepBuildings?.geomancersRetreat ?? 0,
@@ -2746,9 +2795,21 @@
       ...town.toCheck && { toCheck: town.toCheck.filter((k) => !changed.includes(k)) }
     });
   }
+  function bonusesToCheck(profiles) {
+    const askCapital = profiles.settings.cityCount >= FAMINE_MANAGEMENT_CITIES && !Object.values(profiles.towns ?? {}).some((t) => t.settings.isCapital);
+    return (townAt(profiles, profiles.active)?.toCheck ?? []).filter((k) => k !== "isCapital" || askCapital);
+  }
   function withChecked(profiles) {
     const key = profiles.active;
-    return withSaved(profiles, key, { ...townAt(profiles, key), toCheck: [] });
+    const town = townAt(profiles, key);
+    const asked = bonusesToCheck(profiles);
+    return withSaved(profiles, key, {
+      ...town,
+      toCheck: (town.toCheck ?? []).filter((k) => !asked.includes(k))
+    });
+  }
+  function withoutTowns(profiles) {
+    return { ...profiles, towns: {}, active: null, draft: null };
   }
   function withoutTown(profiles, key) {
     const towns = { ...profiles.towns };
@@ -2841,10 +2902,25 @@
     const m = POPULATION.exec(text ?? "");
     return m ? Number(m[1].replaceAll(",", "")) : null;
   }
+  function structureFor(buildings) {
+    const [first, second] = UPKEEP_BUILDINGS.filter((b) => b.milsov).sort((a, b) => buildings[b.key] - buildings[a.key]);
+    return buildings[first.key] > buildings[second.key] ? first.milsov : null;
+  }
   function newProfile(town) {
+    const { upkeepBuildings } = town.settings;
+    const retreats = upkeepBuildings.geomancersRetreat;
     return {
       name: town.name,
-      settings: { ...townPart(DEFAULT_SETTINGS), cityConsumption: town.population, ...town.settings },
+      settings: {
+        ...townPart(DEFAULT_SETTINGS),
+        cityConsumption: town.population,
+        milsovStructure: structureFor(upkeepBuildings),
+        ...retreats > 0 && {
+          natureFrom: town.key,
+          geomancerRetreats: Math.min(retreats, NATURES_BOUNTY_BY_RETREATS.length - 1)
+        },
+        ...town.settings
+      },
       toCheck: TOWN_BONUSES
     };
   }
@@ -2993,7 +3069,10 @@
   background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;
   box-shadow:0 4px 12px var(--shadow)}
 .sov-menu h3{margin:0 0 6px;font:700 15px/1.3 var(--font-heading);color:var(--text-strong)}
-.sov-menu[hidden]{display:none}
+.sov-menu .sov-remove-towns{width:100%;margin-top:8px;padding:5px 11px;border:0;border-radius:4px;
+  background:var(--raised);cursor:pointer}
+.sov-menu .sov-remove-towns:hover{filter:brightness(1.12)}
+.sov-menu .sov-remove-towns[disabled]{background:var(--disabled-bg);color:var(--disabled);cursor:not-allowed;filter:none}
 .sov-menu.sov-changelog-menu{width:320px}
 /* Replaces the browser's own tooltip for every title in the panel and its
    popovers. Outside the panel for the same reason as the popovers. */
@@ -3001,7 +3080,6 @@
   background:var(--card);border:1px solid var(--line2);border-radius:6px;
   box-shadow:0 4px 12px var(--shadow);pointer-events:none;white-space:pre-line;
   color:var(--text);font:13px/1.45 var(--font);font-variant-numeric:lining-nums}
-.sov-tip[hidden]{display:none}
 /* A tooltip of several lines leads with what the thing is. */
 .sov-tip.sov-tip-multi::first-line{font-weight:600;color:var(--text-strong)}
 .sov-changelog-body{max-height:60vh;overflow:auto}
@@ -3039,6 +3117,7 @@
 .sov-panel button:hover{filter:brightness(1.12)}
 .sov-panel button.sec{background:var(--raised);color:var(--text);font-weight:normal}
 .sov-panel button[disabled]{background:var(--disabled-bg);color:var(--disabled);cursor:not-allowed;filter:none}
+.sov-panel button[aria-disabled=true]{background:var(--disabled-bg);color:var(--disabled);cursor:progress;filter:none}
 .sov-panel button.sov-picking{background:var(--bad);color:var(--on-bad)}
 .sov-run{margin:8px 0 4px}
 .sov-panel .sov-run button{width:100%;justify-content:center;padding:7px 11px}
@@ -3077,7 +3156,6 @@
 .sov-profile-bar>.sov-f{flex:1}
 .sov-to-check{display:flex;align-items:center;gap:8px;margin:4px 0;padding:6px 9px;border-radius:6px;
   background:var(--warn-soft);color:var(--warn-text);font-size:12px}
-.sov-to-check[hidden]{display:none}
 .sov-to-check>span{flex:1}
 .sov-unchecked{background:var(--warn-soft);box-shadow:-3px 0 0 var(--warn-text)}
 .sov-import-open{margin:2px 0 4px}
@@ -3158,8 +3236,6 @@
 .sov-panel .sov-uses img{width:12px;height:12px;image-rendering:pixelated}
 .sov-panel [data-upkeep-row] input[type=number]{width:52px}
 .sov-panel .sov-has>label{color:var(--text-strong);font-weight:600}
-/* Their own display would beat the attribute. */
-.sov-f[hidden],.sov-panel .sov-auto-keep[hidden]{display:none}
 .sov-panel .sov-by{color:var(--muted);font-size:12px}
 .sov-craft-pick{display:flex;align-items:center;gap:6px}
 .sov-panel .sov-f>.sov-craft-pick{flex:none}
@@ -3345,8 +3421,28 @@
 .sov-together-plan>summary{display:flex;align-items:center;gap:4px;padding:6px 9px;cursor:pointer}
 .sov-together-plan>.sov-plan-block{padding:0 9px 6px}
 
-/* Any display rule above beats the browser's own [hidden], so this one comes last. */
-.sov-panel [hidden]{display:none}
+/* Several Towns while it plans. It fades in late, so a quick plan shows no flash. */
+.sov-planning{margin:8px 0;padding:10px 12px;border:1px solid var(--line2);border-radius:6px;
+  background:var(--card);animation:sov-appear .25s .15s both}
+.sov-planning-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sov-panel .sov-planning-h button{padding:3px 8px;font-size:12px}
+.sov-planning-tiles{display:flex;flex-wrap:wrap;gap:3px;min-height:12px;margin:10px 0}
+.sov-planning-tiles i{width:12px;height:12px;border-radius:3px;transition:background .3s}
+.sov-planning-bar{height:4px;border-radius:2px;background:var(--bar-track);overflow:hidden}
+.sov-planning-bar::after{content:'';display:block;width:35%;height:100%;border-radius:2px;
+  background:var(--accent);animation:sov-sweep 1.4s ease-in-out infinite}
+.sov-panel .sov-planning-text{margin:8px 0 0}
+.sov-spinner{width:12px;height:12px;box-sizing:border-box;border:2px solid currentColor;
+  border-top-color:transparent;border-radius:50%;animation:sov-spin .8s linear infinite}
+@keyframes sov-appear{from{opacity:0}}
+@keyframes sov-spin{to{transform:rotate(1turn)}}
+@keyframes sov-sweep{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+@media (prefers-reduced-motion:reduce){
+  .sov-spinner{animation:none}
+  .sov-planning-bar::after{width:100%;animation:none;opacity:.5}
+}
+/* !important, as any display rule above beats the browser's own [hidden]. */
+[hidden]{display:none!important}
 `;
 
   // src/ui/fonts/source-sans-3.woff2
@@ -3708,7 +3804,9 @@
     });
   }
   function casterOptionsHtml(profiles, chosen) {
-    const towns = Object.keys(profiles.towns ?? {}).filter((key) => key === chosen || casterRetreats(profiles, key) > 0).map((key) => [key, profileLabel(profiles, key)]).sort((a, b) => a[1].localeCompare(b[1]));
+    const keys = new Set(Object.keys(profiles.towns ?? {}));
+    if (townAt(profiles, chosen)) keys.add(chosen);
+    const towns = [...keys].filter((key) => key === chosen || casterRetreats(profiles, key) > 0).map((key) => [key, profileLabel(profiles, key)]).sort((a, b) => a[1].localeCompare(b[1]));
     const option = (value, label) => optionHtml(value, label, value === (chosen ?? ""));
     return option("", "Set by hand") + towns.map(([key, label]) => {
       const n = casterRetreats(profiles, key);
@@ -3796,6 +3894,10 @@
       ${rows}
     </div>`;
   }
+  function craftingNoteHtml(on) {
+    return `${on ? "Keep per hour is set from Crafting, so plans always leave enough for it." : "Want to keep crafting going? The Crafting section can set Keep per hour, so plans always leave enough for it."}
+    <button type="button" class="sov-link sov-to-crafting">Open Crafting</button>`;
+  }
   function productionMatrixHtml(settings) {
     const {
       resourceBoosters: boosters,
@@ -3828,7 +3930,8 @@
         class="sov-auto-keep" data-auto-keep="${key}" title="Set from Crafting" hidden></span></td>
       <td>${brought}</td></tr>`;
     }).join("");
-    return `<table class="sov-matrix"><thead><tr><th></th>
+    return `<p class="sov-note sov-craft-note">${craftingNoteHtml(settings.keepFromCrafting)}</p>
+    <table class="sov-matrix"><thead><tr><th></th>
       <th data-key="resourceBoosters" title="A level 20 booster building (the Flourmill, for food) adds ${RESOURCE_BOOSTER_BONUS}% to its production.">Booster +${RESOURCE_BOOSTER_BONUS}%</th>
       <th data-key="prestige" title="The prestige boost adds ${PRESTIGE_PRODUCTION_BONUS}% to each production it runs on. Tick only what it is running on.">Prestige +${PRESTIGE_PRODUCTION_BONUS}%</th>
       <th data-key="resourceMinimums" title="What must stay free once the plan is paid for: resources after upkeep, food after the town eats, research after the claims, gold after upkeep. Zero spends it all.">Keep per hour</th>
@@ -3957,8 +4060,8 @@
     "City Food": [ICONS.food],
     Research: [ICONS.research],
     Production: BASIC_RESOURCES.map((res) => ICONS[res]),
-    "City Buildings": [ICONS.troops, ICONS.mana],
     Crafting: [ICONS.bows, ICONS.swords],
+    "City Buildings": [ICONS.troops, ICONS.mana],
     Sovereignty: [ICONS.sovereignty],
     "Site Filters": [ICONS.diplomacy]
   };
@@ -4009,8 +4112,7 @@
         const structure = MILSOV_STRUCTURES.find((m) => m.key === s.milsovStructure);
         return [
           `radius ${s.rClaim}`,
-          escapeHtml(structure?.name ?? "food only"),
-          structure && s.milsovMinBonus > 0 && `min ${s.milsovMinBonus}%`
+          escapeHtml(structure?.name ?? "food only")
         ].filter(Boolean).join(" \xB7 ");
       }
       case "Site Filters": {
@@ -4018,6 +4120,7 @@
         const around = s.surroundTerrains ?? [];
         return [
           `tax \u2265 ${s.tMin}%`,
+          s.milsovStructure && s.milsovMinBonus > 0 && `military \u2265 ${s.milsovMinBonus}%`,
           `apart ${s.dOther}/${s.dOwn}/${s.dAlliance}`,
           s.plotMatch === "all" && `plots ${PLOT_KEYS.map((p) => s.plots[p]).join("|")}`,
           s.plotMatch === "food" && plural(s.plots.food, "food plot"),
@@ -4042,7 +4145,7 @@
     <div class="sov-to-check" hidden><span></span>
       <button type="button" class="sov-checked sec">Looks Right</button></div>
     <button type="button" class="sov-import-open sec"
-      title="Fill your towns\u2019 profiles from what the game has loaded: settle plots, booster buildings, the Flourmill and City Buildings. Nothing else changes.">Read Towns from the Game</button>
+      title="Fill your towns\u2019 profiles from what the game has loaded: settle plots, booster buildings, the Flourmill and City Buildings. Nothing else in a profile you already have changes.">Read Towns from the Game</button>
     <div class="sov-import" hidden></div>
     <p class="sov-hint sov-import-note"></p>`;
   }
@@ -4058,7 +4161,7 @@
       })}<p class="sov-hint">${escapeHtml(what)}</p></div>`;
     }).join("");
     return `<p class="sov-heading">Read towns from the game</p>${items}
-    <p class="sov-hint">Nothing else in a profile changes. Number of Cities becomes ${rows.length}.</p>
+    <p class="sov-hint">Nothing else in a profile you already have changes. Number of Cities becomes ${rows.length}.</p>
     <div class="sov-toolbar"><button type="button" class="sov-import-go">Import Ticked Towns</button>
       <button type="button" class="sov-import-cancel sec">Cancel</button></div>`;
   }
@@ -4074,12 +4177,12 @@
   }
   function profileHintText(profiles) {
     if (profiles.towns?.[profiles.active]) {
-      return "This town\u2019s own settings. Number of Cities, Treat Your Own Claims as Available and the Site Filters are shared.";
+      return "This town\u2019s own settings. Number of Cities and Treat Your Own Claims as Available are shared.";
     }
     return townAt(profiles, profiles.active) ? "Read from the game as the town is now. Nothing is saved for it until you change something here." : "Used by Site Search, and by Optimal Sovereignty for any tile that is not one of your towns. Pick a town above to configure it.";
   }
-  function toCheckText(town) {
-    const names = (town?.toCheck ?? []).map((key) => fieldOf(key).label.replace(/ \(.*/, ""));
+  function toCheckText(keys) {
+    const names = keys.map(fieldOf).map((f) => f.short ?? f.label.replace(/ \(.*/, ""));
     return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join("");
   }
   function calculatedFoodText(town, consumption) {
@@ -4116,7 +4219,9 @@
   function settingsMenuHtml(settings) {
     const fields = SETTINGS_FIELDS.filter((f) => f.menu);
     const rows = fields.map((f) => fieldHtml(f, settings)).join("");
-    return `<h3>Settings</h3><form class="sov-menu-form" autocomplete="off">${rows}</form>`;
+    return `<h3>Settings</h3><form class="sov-menu-form" autocomplete="off">${rows}</form>
+    <button type="button" class="sov-remove-towns"
+      title="Clears every town\u2019s City Configuration, so you can read your towns from the game afresh. Site Search keeps its settings.">Remove All Town Profiles</button>`;
   }
   function changelogHtml(entries) {
     const versions = entries.map((v) => {
@@ -4172,9 +4277,12 @@
       <span title="Where the town's ground goes once it keeps its minimum: to the most tax, or to the most troop production.">Goal</span>
       <span class="sov-together-keep" title="Kept before the goal takes the rest: a Most Tax town keeps this troop production bonus, a Most Military town this tax.">Keep at Least</span><span></span></div>${blanks}${items}`;
   }
+  function togetherRunHtml(busy) {
+    return busy ? '<i class="sov-spinner"></i>Planning\u2026' : `${GLYPHS.target}Plan Together`;
+  }
   function focusFormHtml(focus, settings) {
     const f = { ...DEFAULT_FOCUS, ...focus };
-    const rClaim = Math.round(settings?.rClaim ?? 2);
+    const rClaim = Math.round(settings?.rClaim ?? DEFAULT_SETTINGS.rClaim);
     return `<form class="sov-focus-form" autocomplete="off">
       <div class="sov-seg" role="group" aria-label="What to plan">
         <button type="button" data-mode="one" class="on" aria-pressed="true">One Town</button>
@@ -4244,7 +4352,7 @@
         </div>`
     })}
       <div class="sov-run"><button type="button" class="sov-focus-run" data-only="one">${GLYPHS.target}Optimise</button><button type="button" class="sov-together-run" data-only="several"
-        hidden>${GLYPHS.target}Plan Together</button></div>
+        hidden>${togetherRunHtml(false)}</button></div>
     </form>
     <p class="sov-legend sov-map-note"></p>
     <div class="sov-focus-status"></div>
@@ -4261,8 +4369,8 @@
   }
   function capitalDerivedHtml(s) {
     return [
-      ["Famine Management", FAMINE_MANAGEMENT, 10],
-      ["Soil Enrichment", SOIL_ENRICHMENT, 30]
+      ["Famine Management", FAMINE_MANAGEMENT, FAMINE_MANAGEMENT_CITIES],
+      ["Soil Enrichment", SOIL_ENRICHMENT, SOIL_ENRICHMENT_CITIES]
     ].map(([name, bonus, need]) => {
       const active = s.isCapital && (s.cityCount ?? 1) >= need;
       const why = !s.isCapital ? "capital only" : `needs ${need} cities`;
@@ -4653,6 +4761,18 @@
     }
     return 0;
   }
+  function togetherProgressHtml(towns) {
+    return `<div class="sov-planning">
+      <div class="sov-planning-h"><b>Planning ${towns} towns together</b>
+        <button type="button" class="sov-planning-cancel sec">Cancel</button></div>
+      <div class="sov-planning-tiles" title="The tiles more than one town could claim, each in the colour of the town holding it in the best split so far."></div>
+      <div class="sov-planning-bar"></div>
+      <p class="sov-hint sov-planning-text">Reading the map\u2026</p>
+    </div>`;
+  }
+  function togetherProgressText(tried, shared) {
+    return `Sharing out ${plural(shared, "tile")}: ${plural(tried, "split")} tried.`;
+  }
   function togetherResultHtml(r, towns) {
     const moved = r.contested.filter((c) => c.to !== null && c.to !== c.nearest).length;
     const rows = r.towns.map((t, i) => {
@@ -4801,206 +4921,9 @@
       settings,
       ctx,
       base: result,
-      geom: { radius: Math.round(settings.rClaim ?? 2), x: result.x, y: result.y },
+      geom: { radius: Math.round(settings.rClaim), x: result.x, y: result.y },
       tax: result.tax
     });
-  }
-
-  // src/together.js
-  var EPS2 = 1e-9;
-  var MAX_PASSES = 20;
-  function weakestFirst(a, b) {
-    const av = [...a].sort((x, y) => x - y);
-    const bv = [...b].sort((x, y) => x - y);
-    for (let i = 0; i < av.length; i++) {
-      if (av[i] > bv[i] + EPS2) return 1;
-      if (av[i] < bv[i] - EPS2) return -1;
-    }
-    return 0;
-  }
-  function byTotal(a, b) {
-    const sa = a.reduce((sum, v) => sum + v, 0);
-    const sb = b.reduce((sum, v) => sum + v, 0);
-    return sa > sb + EPS2 ? 1 : sa < sb - EPS2 ? -1 : 0;
-  }
-  function betterTogether(a, b) {
-    const tax = (xs) => xs.filter((s) => s.goal !== "military");
-    const mil = (xs) => xs.filter((s) => s.goal === "military");
-    const steps = [
-      () => byTotal(a.map((s) => Number(s.holds)), b.map((s) => Number(s.holds))),
-      () => weakestFirst(a.map((s) => -s.short), b.map((s) => -s.short)),
-      () => weakestFirst(tax(a).map((s) => s.tax), tax(b).map((s) => s.tax)),
-      () => weakestFirst(tax(a).map((s) => s.taxExact), tax(b).map((s) => s.taxExact)),
-      () => weakestFirst(mil(a).map((s) => s.milsovBonus), mil(b).map((s) => s.milsovBonus)),
-      () => byTotal(tax(a).map((s) => s.milsovBonus), tax(b).map((s) => s.milsovBonus)),
-      () => byTotal(a.map((s) => s.goldNet), b.map((s) => s.goldNet))
-    ];
-    for (const step of steps) {
-      const c = step();
-      if (c) return c > 0;
-    }
-    return false;
-  }
-  function firstRunning(ctx, taxes) {
-    for (const tax of taxes) {
-      const plan = planSiteAt(ctx, tax);
-      if (plan?.runs) return plan;
-    }
-    return null;
-  }
-  function taxRange(from, to, step) {
-    const length = Math.floor((to - from) / step) + 1;
-    return Array.from({ length: length > 0 ? length : 0 }, (_, i) => from + i * step);
-  }
-  function townPlan(town, neighbours) {
-    const ctx = prepareSite({ neighbours, settings: town.settings });
-    const base = scoreSiteFrom(ctx);
-    const { floor } = town;
-    const top = Math.min(100, base.tMax);
-    const gold = resourceMinimum(ctx.settings, "gold") / (GOLD_PER_TAX_POP * ctx.consumption);
-    const lowest = Math.max(0, Math.ceil(gold - EPS2));
-    const military = town.goal === "military";
-    let plan;
-    let closest;
-    if (military) {
-      plan = firstRunning(ctx, taxRange(Math.max(lowest, floor), top, 1));
-      closest = plan ?? firstRunning(ctx, taxRange(top, lowest, -1));
-    } else {
-      const keeps = base.milsovBonus >= floor ? base : lowest <= top ? milsovAtFloor(ctx, { required: floor, floor: lowest, ceiling: top }) : null;
-      plan = !keeps || keeps.runs ? keeps : firstRunning(ctx, taxRange(keeps.tax - 1, lowest, -1));
-      closest = plan ?? firstRunning(ctx, taxRange(lowest, top, 1));
-    }
-    const shown = plan ?? closest ?? base;
-    return {
-      neighbours,
-      ctx,
-      base,
-      plan: shown,
-      score: {
-        goal: town.goal,
-        holds: !!plan,
-        short: plan ? 0 : closest ? floor - (military ? closest.tax : closest.milsovBonus) : Infinity,
-        tax: shown.tax,
-        taxExact: shown === base ? base.tMaxExact : shown.tax,
-        milsovBonus: shown.milsovBonus,
-        structure: ctx.settings.milsovStructure,
-        goldNet: shown.goldNet
-      }
-    };
-  }
-  function eligibility(towns) {
-    const centres = new Set(towns.map((t) => t.key));
-    const kept = /* @__PURE__ */ new Map();
-    towns.forEach((t, i) => {
-      for (const n of t.neighbours) if (n.held > 0) kept.set(n.key, i);
-    });
-    const eligible = /* @__PURE__ */ new Map();
-    towns.forEach((t, i) => {
-      for (const n of t.neighbours) {
-        if (centres.has(n.key)) continue;
-        if (kept.has(n.key) && kept.get(n.key) !== i) continue;
-        if (!eligible.has(n.key)) eligible.set(n.key, []);
-        eligible.get(n.key).push(i);
-      }
-    });
-    return eligible;
-  }
-  function nearestOwners(towns, eligible) {
-    const owner = /* @__PURE__ */ new Map();
-    for (const [key, who] of eligible) {
-      const { x, y } = parseKey(key);
-      const d = (i) => distance(x - towns[i].x, y - towns[i].y);
-      owner.set(key, who.reduce((best, i) => d(i) < d(best) - EPS2 ? i : best));
-    }
-    return owner;
-  }
-  function sharePlanner(towns) {
-    const seen = towns.map(() => /* @__PURE__ */ new Map());
-    return (owner, i) => {
-      const neighbours = towns[i].neighbours.filter((n) => owner.get(n.key) === i);
-      const id = neighbours.map((n) => n.key).join(",");
-      if (!seen[i].has(id)) seen[i].set(id, townPlan(towns[i], neighbours));
-      return seen[i].get(id);
-    };
-  }
-  function improve({ plan, count: count2, eligible, owner, pairs }) {
-    const contested = [...eligible.keys()].filter((k) => eligible.get(k).length > 1);
-    let plans = Array.from({ length: count2 }, (_, i) => plan(owner, i));
-    const attempt = (changes) => {
-      const before = changes.map(([k]) => [k, owner.get(k)]);
-      const touched = /* @__PURE__ */ new Set([...before.map(([, i]) => i), ...changes.map(([, j]) => j)]);
-      for (const [k, j] of changes) owner.set(k, j);
-      const next = plans.slice();
-      for (const i of touched) next[i] = plan(owner, i);
-      if (betterTogether(next.map((p) => p.score), plans.map((p) => p.score))) {
-        plans = next;
-        return true;
-      }
-      for (const [k, i] of before) owner.set(k, i);
-      return false;
-    };
-    for (let pass = 0, improved = true; improved && pass < MAX_PASSES; pass++) {
-      improved = false;
-      for (const k of contested) {
-        for (const j of eligible.get(k)) {
-          if (j !== owner.get(k) && attempt([[k, j]])) improved = true;
-        }
-      }
-      if (improved || !pairs) continue;
-      const others = (k) => eligible.get(k).filter((j) => j !== owner.get(k));
-      for (let a = 0; a < contested.length; a++) {
-        for (let b = a + 1; b < contested.length; b++) {
-          const [ka, kb] = [contested[a], contested[b]];
-          for (const ja of others(ka)) {
-            for (const jb of others(kb)) {
-              if (attempt([[ka, ja], [kb, jb]])) improved = true;
-            }
-          }
-        }
-      }
-    }
-    return plans;
-  }
-  function planTogether({ payload, towns, focus }) {
-    const alone = [];
-    for (const t of towns) {
-      const r = focusSite({ payload, focus: { ...focus, x: t.x, y: t.y }, settings: t.settings });
-      if (!r.ok) return { ...r, message: `${t.x}|${t.y}: ${r.message}` };
-      alone.push({ ...r, goal: t.goal ?? "tax", floor: t.floor ?? 0 });
-    }
-    const eligible = eligibility(alone);
-    const nearest = nearestOwners(alone, eligible);
-    const plan = sharePlanner(alone);
-    const count2 = alone.length;
-    const starts = [nearest, ...alone.map((_, i) => new Map(
-      [...nearest].map(([k, j]) => [k, eligible.get(k).includes(i) ? i : j])
-    ))];
-    let best = null;
-    for (const start of starts) {
-      const owner = new Map(start);
-      const plans2 = improve({ plan, count: count2, eligible, owner, pairs: false });
-      if (!best || betterTogether(plans2.map((p) => p.score), best.plans.map((p) => p.score))) {
-        best = { owner, plans: plans2 };
-      }
-    }
-    const plans = improve({ plan, count: count2, eligible, owner: best.owner, pairs: true });
-    const planned = alone.map((r, i) => ({
-      ...r,
-      ...plans[i],
-      alone: townPlan(r, r.neighbours).score,
-      split: plan(nearest, i).score
-    }));
-    const claimant = /* @__PURE__ */ new Map();
-    plans.forEach((p, i) => {
-      for (const t of [...p.plan.tiles, ...p.plan.milsov]) claimant.set(t.key, i);
-    });
-    const contested = [...eligible].filter(([, who]) => who.length > 1).map(([key]) => ({
-      key,
-      ...parseKey(key),
-      nearest: nearest.get(key),
-      to: claimant.get(key) ?? null
-    }));
-    return { ok: true, towns: planned, contested };
   }
 
   // src/ui/focus-pane.js
@@ -5013,22 +4936,25 @@
     getPayload,
     whenViewLoaded: whenViewLoaded2,
     onFocusPlan,
-    onPickOnMap
+    onPickOnMap,
+    planTowns
   }) {
     const focusForm = pane.querySelector(".sov-focus-form");
     const status = pane.querySelector(".sov-focus-status");
     const out = pane.querySelector(".sov-focus-out");
     const townPick = focusForm.querySelector(".sov-town-pick");
     const townList = focusForm.querySelector(".sov-together-towns");
+    const togetherRun = focusForm.querySelector(".sov-together-run");
     let refusedView = null;
     let stopWaiting = null;
     let stopFollowing = null;
+    let stopPlanning = null;
     let mode = "one";
     const together = /* @__PURE__ */ new Map();
     const defaults = { tax: null, military: null };
     function syncFocusRadiusHint() {
       const { settings: s } = readSettings();
-      const rClaim = Math.round(s.rClaim ?? 2);
+      const rClaim = Math.round(s.rClaim);
       focusForm.querySelector('[data-focus="radius"]').placeholder = String(rClaim);
       focusForm.querySelector("[data-radius-row]").title = focusRadiusTitle(rClaim);
       syncTownPicker();
@@ -5164,9 +5090,29 @@
       for (const el of focusForm.querySelectorAll("[data-only]")) el.hidden = el.dataset.only !== next;
       if (next === "several") syncTogetherTowns();
       stopRefusal();
+      endPlanning();
       fail2("");
     }
-    function runTogether({ takeFocus = false } = {}) {
+    function setPlanning(busy) {
+      togetherRun.setAttribute("aria-disabled", String(busy));
+      togetherRun.innerHTML = togetherRunHtml(busy);
+    }
+    function endPlanning() {
+      if (!stopPlanning) return;
+      stopPlanning();
+      stopPlanning = null;
+      setPlanning(false);
+    }
+    function showProgress({ tried, holders }, rows) {
+      out.querySelector(".sov-planning-text").textContent = togetherProgressText(tried, holders.length);
+      const strip = out.querySelector(".sov-planning-tiles");
+      while (strip.childElementCount < holders.length) strip.append(document.createElement("i"));
+      holders.forEach((i, n) => {
+        strip.children[n].style.background = `var(${rows[i].colour})`;
+      });
+    }
+    function runTogether2() {
+      if (stopPlanning) return;
       const { focus } = parseFocus({ ...readFocus(), x: 0, y: 0 });
       const rows = togetherRows().filter((r) => r.ticked);
       if (rows.length < 2) {
@@ -5189,9 +5135,12 @@
         if (read.toCheck) toCheck.push(r.label);
         towns.push({ x: r.x, y: r.y, goal: r.goal, floor, settings: read.settings });
       }
-      fail2("Planning the towns together\u2026");
-      setTimeout(() => {
-        const result = planTogether({ payload: getPayload?.(), towns, focus });
+      fail2("");
+      out.innerHTML = togetherProgressHtml(rows.length);
+      setPlanning(true);
+      const onDone = (result) => {
+        const takeFocus = togetherRun.matches(":focus");
+        endPlanning();
         if (!result.ok) {
           fail2(result.message);
           return;
@@ -5216,8 +5165,22 @@
           });
         }
         if (takeFocus) out.querySelector(".sov-together-plan summary")?.focus();
+      };
+      stopPlanning = planTowns({ payload: getPayload?.(), towns, focus }, {
+        onProgress: (progress) => showProgress(progress, rows),
+        onDone,
+        onError: () => {
+          endPlanning();
+          fail2("The planning failed. The browser console has the error.");
+        }
       });
     }
+    out.addEventListener("click", (e) => {
+      if (!e.target.closest(".sov-planning-cancel")) return;
+      endPlanning();
+      fail2("Planning cancelled.");
+      togetherRun.focus();
+    });
     function planAt(x, y, { takeFocus = false, ownPlots = false } = {}) {
       if (mode !== "one") setMode("one");
       if (ownPlots) focusForm.querySelector('[data-focus="useConfiguredPlots"]').checked = false;
@@ -5285,7 +5248,7 @@
         together.delete(drop.closest("[data-town]").dataset.town);
         syncTogetherTowns();
       } else if (e.target.closest(".sov-focus-run")) runFocus({ takeFocus: true });
-      else if (e.target.closest(".sov-together-run")) runTogether({ takeFocus: true });
+      else if (e.target.closest(".sov-together-run")) runTogether2();
       else if (e.target.closest(".sov-map-pick")) onPickOnMap?.();
     });
     return {
@@ -5328,7 +5291,8 @@
     onSelect,
     onPaneShown,
     onFocusPlan,
-    onPickOnMap
+    onPickOnMap,
+    planTowns
   }) {
     const fonts = document.createElement("style");
     fonts.textContent = FONT_FACES;
@@ -5377,7 +5341,7 @@
       <section data-pane="focus" hidden>${focusFormHtml(DEFAULT_FOCUS, opening)}</section>
       <section data-pane="config" hidden>${profileBarHtml()}${settingsFormHtml(opening)}</section>
     </div>`;
-    root.querySelector(".sov-build").textContent = false ? "dev" : "3.2.0";
+    root.querySelector(".sov-build").textContent = false ? "dev" : "3.3.0";
     shadow.appendChild(root);
     const openSections = new Set(loadOpenSections());
     for (const sec of root.querySelectorAll(".sov-sec")) sec.open = openSections.has(sec.dataset.sec);
@@ -5439,6 +5403,7 @@
     }
     const gear = $(".sov-gear");
     const menu = addPopover("sov-menu", settingsMenuHtml(opening));
+    const removeTowns = menu.querySelector(".sov-remove-towns");
     const changelog = addPopover("sov-menu sov-changelog-menu", changelogHtml(CHANGELOG));
     const popovers = [[gear, menu], [$(".sov-changelog"), changelog]];
     installTooltips(shadow);
@@ -5700,6 +5665,7 @@
       const on = s.keepFromCrafting;
       form.querySelector(".sov-craft-off").hidden = on;
       form.querySelector(".sov-craft-on").hidden = !on;
+      form.querySelector(".sov-craft-note").innerHTML = craftingNoteHtml(on);
       form.querySelector('th[data-key="craftingExtra"]').textContent = s.craftingExtraAs === "percent" ? "Extra %" : "Extra";
       for (const el of form.querySelectorAll("[data-extra]")) {
         el.hidden = el.dataset.extraAs !== s.craftingExtraAs;
@@ -5734,16 +5700,25 @@
       const gameTown = profiles.active && getGameTowns?.().find((t) => t.key === profiles.active);
       form.querySelector(".sov-calc-note").textContent = calculatedFoodText(gameTown, s.cityConsumption);
       form.querySelector(".sov-reset").textContent = gameTown ? "Reset to Game Values" : "Reset to Defaults";
-      const town = townAt(profiles, profiles.active);
-      const toCheck = toCheckText(town);
+      const pending = bonusesToCheck(profiles);
+      const toCheck = toCheckText(pending);
       $(".sov-to-check").hidden = !toCheck;
       $(".sov-to-check>span").textContent = `Not in the game\u2019s data: ${toCheck}. Check what this town has under City Food and Research.`;
       for (const key of TOWN_BONUSES) {
-        form.querySelector(`[data-key="${key}"]`).classList.toggle("sov-unchecked", !!town?.toCheck?.includes(key));
+        form.querySelector(`[data-key="${key}"]`).classList.toggle("sov-unchecked", pending.includes(key));
       }
+      form.querySelector('[data-key="natureFrom"]').classList.toggle(
+        "sov-unchecked",
+        pending.includes("naturesBounty") && s.naturesBounty && !s.natureFrom
+      );
+      const isTown = !!townAt(profiles, profiles.active);
+      for (const sel of ['[data-sec="Site Filters"]', ".sov-prefill", ".sov-prefill-src"]) {
+        form.querySelector(sel).hidden = isTown;
+      }
+      removeTowns.disabled = !Object.keys(profiles.towns).length;
       for (const f of SETTINGS_FIELDS) {
         if (!f.enabledWhen) continue;
-        const on = f.enabledWhen(s);
+        const on = f.enabledWhen(f.group === "Site Filters" ? siteSettings() : s);
         const wrap = form.querySelector(`[data-key="${f.key}"]`);
         wrap.classList.toggle("sov-gated", !on);
         wrap.querySelectorAll("input,select").forEach((el) => {
@@ -5789,6 +5764,8 @@
         const own = mirrored(el);
         if (el.type === "checkbox") el.checked = own.checked;
         else if (el.value !== own.value) el.value = own.value;
+        el.disabled = own.disabled;
+        el.closest(".sov-f")?.classList.toggle("sov-gated", own.disabled);
       }
     }
     function siteSettings() {
@@ -5850,7 +5827,7 @@
         settings,
         errors: plotErrors(settings.plots),
         label: profileLabel(at, at.active),
-        toCheck: toCheckText(townAt(at, at.active))
+        toCheck: toCheckText(bonusesToCheck(at))
       };
     }
     profilePick.addEventListener("pointerdown", syncProfilePicker);
@@ -5867,6 +5844,13 @@
       const label = profileLabel(profiles, profiles.active);
       if (!window.confirm(`Remove the profile for ${label}? Its settings cannot be brought back.`)) return;
       showProfile(withoutTown(profiles, profiles.active));
+    });
+    removeTowns.addEventListener("click", () => {
+      const n = Object.keys(profiles.towns).length;
+      if (!window.confirm(`Remove ${n === 1 ? "your town profile" : `all ${n} town profiles`}? Their settings cannot be brought back.`)) return;
+      importBox.hidden = true;
+      importNote.textContent = "";
+      showProfile(withoutTowns(profiles));
     });
     const importBox = $(".sov-import");
     const importNote = $(".sov-import-note");
@@ -5904,6 +5888,11 @@
         writeSettings(townAt(profiles, key) ? { ...profiles.settings, ...townPart(DEFAULT_SETTINGS) } : DEFAULT_SETTINGS);
       } else if (e.target.closest(".sov-prefill")) {
         prefill();
+      } else if (e.target.closest(".sov-to-crafting")) {
+        const crafting = form.querySelector('[data-sec="Crafting"]');
+        crafting.open = true;
+        crafting.scrollIntoView({ block: "start" });
+        crafting.querySelector("summary").focus({ preventScroll: true });
       } else if (e.target.closest(".sov-unbuilt")) {
         showUnbuilt = !showUnbuilt;
         refresh({ save: false });
@@ -5979,7 +5968,8 @@
       getPayload,
       whenViewLoaded: whenViewLoaded2,
       onFocusPlan,
-      onPickOnMap
+      onPickOnMap,
+      planTowns
     });
     function optimiseSite(result) {
       showTab("focus");
@@ -6724,2238 +6714,15 @@
 
   // src/main.js
   var workerUrl = URL.createObjectURL(
-    new Blob([`(() => {
-  // src/constants.js
-  var WORLD_MIN_X = -1e3;
-  var WORLD_MAX_X = 1e3;
-  var WORLD_MIN_Y = -3300;
-  var WORLD_MAX_Y = 1e3;
-  var PRODUCTION_BASE = 125;
-  var FARM_YIELD_L20 = 2014;
-  var GOLD_PER_TAX_POP = 0.04;
-  var CLAIM_RP_PER_LEVEL_DISTANCE = 10;
-  var CLAIM_GOLD_PER_LEVEL_DISTANCE = 100;
-  var CLAIM_GOLD_PER_RP = CLAIM_GOLD_PER_LEVEL_DISTANCE / CLAIM_RP_PER_LEVEL_DISTANCE;
-  var CLAIM_DISTANCE_DECIMALS = 2;
-  var CHANCERY_DISCOUNT_L20 = 0.4;
-  var FOOD_CLAIM_LEVEL = 5;
-  var MILSOV_UPKEEP_BY_LEVEL = { 1: 150, 2: 300, 3: 600, 4: 1200, 5: 2400 };
-  var MILSOV_UPKEEP_STEP = [1, 2, 3, 4, 5].map(
-    (level) => MILSOV_UPKEEP_BY_LEVEL[level] - (MILSOV_UPKEEP_BY_LEVEL[level - 1] ?? 0)
+    new Blob(['(() => {\n  // src/constants.js\n  var WORLD_MIN_X = -1e3;\n  var WORLD_MAX_X = 1e3;\n  var WORLD_MIN_Y = -3300;\n  var WORLD_MAX_Y = 1e3;\n  var PRODUCTION_BASE = 125;\n  var FARM_YIELD_L20 = 2014;\n  var GOLD_PER_TAX_POP = 0.04;\n  var CLAIM_RP_PER_LEVEL_DISTANCE = 10;\n  var CLAIM_GOLD_PER_LEVEL_DISTANCE = 100;\n  var CLAIM_GOLD_PER_RP = CLAIM_GOLD_PER_LEVEL_DISTANCE / CLAIM_RP_PER_LEVEL_DISTANCE;\n  var CLAIM_DISTANCE_DECIMALS = 2;\n  var CHANCERY_DISCOUNT_L20 = 0.4;\n  var FOOD_CLAIM_LEVEL = 5;\n  var MILSOV_UPKEEP_BY_LEVEL = { 1: 150, 2: 300, 3: 600, 4: 1200, 5: 2400 };\n  var MILSOV_UPKEEP_STEP = [1, 2, 3, 4, 5].map(\n    (level) => MILSOV_UPKEEP_BY_LEVEL[level] - (MILSOV_UPKEEP_BY_LEVEL[level - 1] ?? 0)\n  );\n  var MILSOV_MAX_LEVEL = 5;\n  var MAX_SOV_BUILDINGS = 20;\n  var MILSOV_BONUS_PER_LEVEL = 5;\n  var SOV_STRUCTURES = [\n    { key: "trainingGround", name: "Training Ground", type: "production", military: true, unit: "Spear" },\n    { key: "targetRange", name: "Target Range", type: "production", military: true, unit: "Ranged" },\n    { key: "militaryAcademy", name: "Military Academy", type: "production", military: true, unit: "Infantry" },\n    { key: "joustingYard", name: "Jousting Yard", type: "production", military: true, unit: "Cavalry" },\n    { key: "assemblyYard", name: "Assembly Yard", type: "production", military: true, unit: "Siege" },\n    // Crafting structures: not offered, but terrain descriptors name them.\n    { key: "cattleRancher", name: "Cattle Rancher", type: "production" },\n    { key: "bladesmith", name: "Bladesmith", type: "production" },\n    { key: "renderer", name: "Renderer", type: "production" },\n    { key: "farrier", name: "Farrier", type: "production" },\n    { key: "bowyer", name: "Bowyer", type: "production" },\n    { key: "poleturner", name: "Poleturner", type: "production" },\n    { key: "bridlemaker", name: "Bridlemaker", type: "production" },\n    { key: "plateForger", name: "Plate Forger", type: "production" },\n    { key: "armourer", name: "Armourer", type: "production" },\n    { key: "engineeringYard", name: "Engineering Yard", type: "production" },\n    { key: "papermill", name: "Papermill", type: "production" },\n    { key: "brewersYard", name: "Brewer\'s Yard", type: "production" },\n    { key: "finishingSchool", name: "Finishing School", type: "production" },\n    { key: "loggingCamp", name: "Logging Camp", type: "resource", boosts: "wood" },\n    { key: "earthworks", name: "Earthworks", type: "resource", boosts: "clay" },\n    { key: "mineshaft", name: "Mineshaft", type: "resource", boosts: "iron" },\n    { key: "gravelPit", name: "Gravel Pit", type: "resource", boosts: "stone" },\n    { key: "farmstead", name: "Farmstead", type: "resource", boosts: "food" },\n    { key: "fishery", name: "Fishery", type: "resource", boosts: "food" }\n  ];\n  var SOV_STRUCTURE_BY_KEY = Object.fromEntries(SOV_STRUCTURES.map((s) => [s.key, s]));\n  var MILSOV_STRUCTURES = SOV_STRUCTURES.filter((s) => s.military);\n  var DEFAULT_SOV_STRUCTURE = "trainingGround";\n  var TERRAIN_DESCRIPTORS = {\n    1: { name: "Plains" },\n    2: { name: "Plains" },\n    5: { name: "Plains" },\n    6: { name: "Rich Clay Seam", bonus: 3, product: "Books", building: "Papermill" },\n    7: { name: "Abundant Clay", bonus: 2, product: "Books", building: "Papermill" },\n    8: { name: "Exposed Clay", bonus: 1, product: "Leather Armour", building: "Renderer" },\n    9: { name: "Clay Seam", bonus: 3, product: "Leather Armour", building: "Renderer" },\n    10: { name: "Turned Clay", bonus: 2, product: "Saddles", building: "Bridlemaker" },\n    11: { name: "Heavy Clay Seam", bonus: 1, product: "Saddles", building: "Bridlemaker" },\n    12: { name: "Abundant Crops", bonus: 3, product: "Beer", building: "Brewer\'s Yard" },\n    13: { name: "Bountiful Land", bonus: 3, product: "Livestock", building: "Cattle Rancher" },\n    14: { name: "Fertile Pasture", bonus: 2, product: "Cavalry Units", building: "Jousting Yard" },\n    15: { name: "Fertile Orchard", bonus: 1, product: "Beer", building: "Brewer\'s Yard" },\n    16: { name: "Alluvial Plain", bonus: 1, product: "Livestock", building: "Cattle Rancher" },\n    17: { name: "Fertile Ground", bonus: 1, product: "Horses", building: "Farrier" },\n    18: { name: "Lake", water: true },\n    19: { name: "Loch", water: true },\n    20: { name: "Volcanic Peak", impassable: true },\n    21: { name: "Fiery Mountain", impassable: true },\n    22: { name: "Canyon", impassable: true },\n    23: { name: "Swampland", impassable: true },\n    24: { name: "Craggy Peaks", bonus: 3, product: "Chainmail", building: "Armourer" },\n    25: {\n      name: "Bleak Mountains",\n      bonus: 2,\n      product: "Diplomatic Units",\n      building: "Finishing School"\n    },\n    26: { name: "Lonely Peaks", bonus: 1, product: "Platesteel", building: "Plate Forger" },\n    27: { name: "Sharp Crags", bonus: 3, product: "Swords", building: "Bladesmith" },\n    28: { name: "Treacherous Mountains", bonus: 2, product: "Beer", building: "Brewer\'s Yard" },\n    29: { name: "Mountains", bonus: 1, product: "Swords", building: "Bladesmith" },\n    30: {\n      name: "Scrubland",\n      bonus: 1,\n      product: "Diplomatic Units",\n      building: "Finishing School"\n    },\n    31: { name: "Clearing", bonus: 1, product: "Ranged Units", building: "Target Range" },\n    32: { name: "Tundra", bonus: 1, product: "Spear Units", building: "Training Ground" },\n    33: { name: "Open Plains", bonus: 1, product: "Cavalry Units", building: "Jousting Yard" },\n    34: { name: "Moor", bonus: 1, product: "Infantry Units", building: "Military Academy" },\n    35: { name: "Plains" },\n    36: { name: "Plains" },\n    37: { name: "Plains" },\n    38: { name: "Plains" },\n    39: { name: "Plains" },\n    40: { name: "Standing Stones" },\n    42: { name: "Abandoned Mineshaft" },\n    43: { name: "Ruined Tower" },\n    44: { name: "Ancient Forest" },\n    45: { name: "Dolmen" },\n    46: { name: "Abundant Quarry", bonus: 3, product: "Platesteel", building: "Plate Forger" },\n    47: { name: "Rich Quarry", bonus: 2, product: "Infantry Units", building: "Military Academy" },\n    48: { name: "Wooded Quarry", bonus: 1, product: "Siege Units", building: "Assembly Yard" },\n    49: { name: "Rocky Outcrop", bonus: 3, product: "Horses", building: "Farrier" },\n    50: { name: "Landslip", bonus: 2, product: "Siege Units", building: "Assembly Yard" },\n    51: { name: "Stony Ground", bonus: 1, product: "Chainmail", building: "Armourer" },\n    52: { name: "Thick Forest", bonus: 3, product: "Bows", building: "Bowyer" },\n    53: { name: "Dense Forest", bonus: 2, product: "Ranged Units", building: "Target Range" },\n    54: { name: "Forested Hilltop", bonus: 1, product: "Bows", building: "Bowyer" },\n    55: { name: "Wooded Land", bonus: 3, product: "Spears", building: "Poleturner" },\n    56: { name: "Wooded Glade", bonus: 2, product: "Spear Units", building: "Training Ground" },\n    57: { name: "Light Woods", bonus: 1, product: "Spears", building: "Poleturner" },\n    58: { name: "Plains" },\n    59: { name: "Fresh Water", water: true },\n    66: { name: "Faction Hub", settlement: true },\n    67: { name: "Forbidden", impassable: true },\n    80: { name: "Drumlin" },\n    68: { name: "Barren Wastes", bonus: 3, product: "Spear Units", building: "Training Ground" },\n    69: { name: "Glacier" },\n    70: { name: "Frozen Ground" },\n    71: { name: "Nunatak", bonus: 3, product: "Siege Units", building: "Assembly Yard" },\n    72: {\n      name: "Scoured Bedrock",\n      bonus: 2,\n      product: "Infantry Units",\n      building: "Military Academy"\n    },\n    73: { name: "Icefield" },\n    74: { name: "Glacial Crevasse" },\n    75: { name: "Ice cave" },\n    77: {\n      name: "Rogen Moraine",\n      bonus: 1,\n      product: "Ranged Units",\n      building: "Target Range"\n    },\n    78: { name: "Moraine", bonus: 2, product: "Chainmail", building: "Armourer" },\n    79: { name: "Kame" },\n    81: {\n      name: "Roche Moutonnee",\n      bonus: 1,\n      product: "Chainmail",\n      building: "Armourer"\n    },\n    82: { name: "Ice Holes" },\n    83: { name: "Scrubland" },\n    84: { name: "Permafrost" },\n    85: { name: "Icy Moss" },\n    86: { name: "Frosty Heath" },\n    87: {\n      name: "Lichen",\n      bonus: 1,\n      product: "Livestock",\n      building: "Cattle Rancher"\n    },\n    89: { name: "Swamp", bonus: 2, product: "Bows", building: "Bowyer" },\n    90: { name: "Marsh", bonus: 3, product: "Spears", building: "Poleturner" },\n    91: { name: "Bog" },\n    92: { name: "Mire" },\n    41: { name: "Barrow" },\n    95: { name: "Playa" },\n    101: { name: "Cactus", bonus: 3, product: "Horses", building: "Farrier" },\n    103: { name: "Tropical Foliage", bonus: 1, product: "Bows", building: "Bowyer" },\n    104: { name: "Light Tropical Cover" },\n    105: { name: "Palm Trees", bonus: 1, product: "Spears", building: "Poleturner" },\n    106: { name: "Dense Foliage", bonus: 1, product: "Books", building: "Papermill" },\n    107: { name: "Dense Tropical Forest", bonus: 2, product: "Bows", building: "Bowyer" },\n    108: { name: "Tropical Hilltop" },\n    109: { name: "Monsoon Jungle", bonus: 2, product: "Spear Units", building: "Training Ground" },\n    110: { name: "Jungle" },\n    111: { name: "Damp Jungle" },\n    112: { name: "Dense Jungle", bonus: 2, product: "Spears", building: "Poleturner" },\n    113: { name: "Dense Monsoon Jungle", bonus: 2, product: "Books", building: "Papermill" },\n    114: { name: "Monsoon Hilltop" },\n    115: { name: "Light Rainforest" },\n    116: { name: "Rainforest Canopy", bonus: 3, product: "Bows", building: "Bowyer" },\n    117: { name: "Rainforest" },\n    118: { name: "Dense Rainforest" },\n    119: { name: "Thick Rainforest", bonus: 3, product: "Spears", building: "Poleturner" },\n    120: { name: "Rainforest Hilltop", bonus: 3, product: "Books", building: "Papermill" },\n    121: { name: "Succulents" },\n    122: { name: "Dry tundra" },\n    124: { name: "Faerie Ring" },\n    127: { name: "Stone Circle" },\n    128: { name: "Mountain Cave" },\n    129: { name: "Pyramids" },\n    130: { name: "Sphinx" },\n    139: { name: "Blessed Oak" },\n    142: { name: "Mausoleum" },\n    143: { name: "Dark Forest" },\n    144: { name: "Ancient Lair" },\n    146: { name: "Deserted Wayhouse" },\n    147: { name: "Rockhewn Monastery" },\n    150: { name: "Hidden Temple" },\n    151: { name: "Place of High Sacrifice" },\n    152: { name: "Crooked House" },\n    153: { name: "Deserted Monastery" },\n    156: { name: "Abandoned Campsite" },\n    205: { name: "Glassy Mountain" },\n    209: { name: "Ancient Graveyard" },\n    211: { name: "Dormant Portal" },\n    213: { name: "Fortified Hostel" },\n    214: { name: "Lawstones" },\n    215: { name: "Sacrificial Altar" },\n    217: { name: "Weeping Willow" },\n    222: { name: "Head Statue" },\n    223: { name: "Jungle Standing Stones" },\n    224: { name: "Shattered Head" },\n    // Every terrain the world contains has a row. The ids still missing are named\n    // by the client but appear nowhere in the world.\n    3: { name: "Plains" },\n    63: { name: "Light Woods", bonus: 1, product: "Spears", building: "Poleturner" },\n    64: { name: "Rocky Outcrop", bonus: 3, product: "Horses", building: "Farrier" },\n    65: { name: "Clay Seam", bonus: 3, product: "Leather Armour", building: "Renderer" },\n    76: { name: "Tarn" },\n    88: { name: "Petrified Forest" },\n    93: { name: "Sand Dune" },\n    94: { name: "Oasis", bonus: 3, product: "Livestock", building: "Cattle Rancher" },\n    96: { name: "Yardang" },\n    97: { name: "Mesa", bonus: 3, product: "Platesteel", building: "Plate Forger" },\n    98: { name: "Rocky Mountain" },\n    99: { name: "Hamada (Stone Plateau)" },\n    100: { name: "Reg (Gravel Plain)" },\n    102: { name: "Wadi" },\n    60: { name: "Tidal Water", water: true },\n    61: { name: "Shallow Salt Water", water: true },\n    62: { name: "Ocean", water: true },\n    172: { name: "Bankside" },\n    173: { name: "Beach" },\n    174: { name: "Shallow Coastline" },\n    175: { name: "Coast" },\n    198: { name: "Dead Water", water: true },\n    // Volcanic terrains: zero on every plot, but passable, unlike i:20-23.\n    199: { name: "Obsidian Mountain" },\n    200: { name: "Glassy Crag" },\n    201: { name: "Volcanic Mountain" },\n    202: { name: "Lava Peak" },\n    203: { name: "Active Peak" },\n    204: { name: "Emerging Mountaintop" },\n    206: { name: "Lava Pool" },\n    207: { name: "Magma Rift" },\n    194: { name: "Scorched Forest" },\n    195: { name: "Petrified Forest" },\n    196: { name: "Deadvlei Forest" },\n    123: { name: "Geyser" },\n    131: { name: "Obelisk" },\n    135: { name: "Heroic Human Statue" },\n    145: { name: "Abandoned Lodge" },\n    148: { name: "House of the Spirits" },\n    149: { name: "Forgotten Temple" },\n    155: { name: "Gypsy Campsite" },\n    157: { name: "Fortune Teller" },\n    158: { name: "Fortress of Shadows" },\n    161: { name: "Temple of Reason" },\n    162: { name: "Steamtastic Brewery" },\n    163: { name: "Brewery Outbuildings" },\n    164: { name: "Cylindroconical Vessels" },\n    167: { name: "Altar of Water" },\n    168: { name: "Altar of Fire" },\n    169: { name: "Altar of Air" },\n    170: { name: "Altar of Earth" },\n    197: { name: "Parched Bones" },\n    208: { name: "Abandoned Lair" },\n    210: { name: "Broken Tower" },\n    212: { name: "Fallen Dwarfhold" },\n    216: { name: "Tiki Pole" },\n    218: { name: "Crumbling Lighthouse" },\n    219: { name: "Fisherman\'s Hut" },\n    221: { name: "Ferry Post" }\n  };\n  var TERRAIN_NAMES = [\n    null,\n    // 0 - unused; the client\'s array starts at 1\n    ["Plains", "Plains"],\n    // 1\n    ["Plains", "Plains"],\n    // 2\n    ["Plains", "Plains"],\n    // 3\n    ["Town", "Buildings"],\n    // 4\n    ["Plains", "Plains"],\n    // 5\n    ["Rich Clay Seam", "Large Hill"],\n    // 6\n    ["Abundant Clay", "Large Hill"],\n    // 7\n    ["Exposed Clay", "Small Hill"],\n    // 8\n    ["Clay Seam", "Small Hill"],\n    // 9\n    ["Turned Clay", "Large Hill"],\n    // 10\n    ["Heavy Clay Seam", "Small Hill"],\n    // 11\n    ["Abundant Crops", "Plains"],\n    // 12\n    ["Bountiful Land", "Plains"],\n    // 13\n    ["Fertile Pasture", "Plains"],\n    // 14\n    ["Fertile Orchard", "Plains"],\n    // 15\n    ["Alluvial Plain", "Plains"],\n    // 16\n    ["Fertile Ground", "Plains"],\n    // 17\n    ["Lake", "Small Hill"],\n    // 18\n    ["Loch", "Small Hill"],\n    // 19\n    ["Volcanic Peak", "Impassable"],\n    // 20\n    ["Fiery Mountain", "Impassable"],\n    // 21\n    ["Canyon", "Impassable"],\n    // 22\n    ["Swampland", "Impassable"],\n    // 23\n    ["Craggy Peaks", "Large Mountain"],\n    // 24\n    ["Bleak Mountains", "Large Mountain"],\n    // 25\n    ["Lonely Peaks", "Large Mountain"],\n    // 26\n    ["Sharp Crags", "Small Mountain"],\n    // 27\n    ["Treacherous Mountains", "Small Mountain"],\n    // 28\n    ["Mountains", "Small Mountain"],\n    // 29\n    ["Scrubland", "Plains"],\n    // 30\n    ["Clearing", "Plains"],\n    // 31\n    ["Tundra", "Plains"],\n    // 32\n    ["Open Plains", "Plains"],\n    // 33\n    ["Moor", "Plains"],\n    // 34\n    ["Plains", "Plains"],\n    // 35\n    ["Plains", "Plains"],\n    // 36\n    ["Plains", "Plains"],\n    // 37\n    ["Plains", "Plains"],\n    // 38\n    ["Plains", "Plains"],\n    // 39\n    ["Standing Stones", "Plains"],\n    // 40\n    ["Barrow", "Small Hill"],\n    // 41\n    ["Abandoned Mineshaft", "Large Mountain"],\n    // 42\n    ["Ruined Tower", "Buildings"],\n    // 43\n    ["Ancient Forest", "Large Forest"],\n    // 44\n    ["Dolmen", "Plains"],\n    // 45\n    ["Abundant Quarry", "Small Mountain"],\n    // 46\n    ["Rich Quarry", "Small Mountain"],\n    // 47\n    ["Wooded Quarry", "Large Hill"],\n    // 48\n    ["Rocky Outcrop", "Large Hill"],\n    // 49\n    ["Landslip", "Small Hill"],\n    // 50\n    ["Stony Ground", "Large Hill"],\n    // 51\n    ["Thick Forest", "Large Forest"],\n    // 52\n    ["Dense Forest", "Large Forest"],\n    // 53\n    ["Forested Hilltop", "Large Forest"],\n    // 54\n    ["Wooded Land", "Small Forest"],\n    // 55\n    ["Wooded Glade", "Small Forest"],\n    // 56\n    ["Light Woods", "Small Forest"],\n    // 57\n    ["Plains", "Plains"],\n    // 58\n    ["Fresh Water", "Fresh Water"],\n    // 59\n    ["Tidal Water", "Tidal Water"],\n    // 60\n    ["Shallow Salt Water", "Shallow Salt Water"],\n    // 61\n    ["Ocean", "Ocean"],\n    // 62\n    ["Light Woods", "Small Forest"],\n    // 63\n    ["Rocky Outcrop", "Large Hill"],\n    // 64\n    ["Clay Seam", "Small Hill"],\n    // 65\n    ["Faction Hub", "Buildings"],\n    // 66\n    ["Forbidden", "Buildings"],\n    // 67\n    ["Barren Wastes", "Plains"],\n    // 68\n    ["Glacier", "Small Hill"],\n    // 69\n    ["Frozen Ground", "Plains"],\n    // 70\n    ["Nunatak", "Small Mountain"],\n    // 71\n    ["Scoured Bedrock", "Large Hill"],\n    // 72\n    ["Icefield", "Plains"],\n    // 73\n    ["Glacial Crevasse", "Large Hill"],\n    // 74\n    ["Ice cave", "Small Mountain"],\n    // 75\n    ["Tarn", "Small Hill"],\n    // 76\n    ["Rogen Moraine", "Large Hill"],\n    // 77\n    ["Moraine", "Small Mountain"],\n    // 78\n    ["Kame", "Small Hill"],\n    // 79\n    ["Drumlin", "Large Hill"],\n    // 80\n    ["Roche Moutonnee", "Small Mountain"],\n    // 81\n    ["Ice Holes", "Plains"],\n    // 82\n    ["Scrubland", "Plains"],\n    // 83\n    ["Permafrost", "Plains"],\n    // 84\n    ["Icy Moss", "Plains"],\n    // 85\n    ["Frosty Heath", "Plains"],\n    // 86\n    ["Lichen", "Plains"],\n    // 87\n    ["Petrified Forest", "Small Forest"],\n    // 88\n    ["Swamp", "Small Hill"],\n    // 89\n    ["Marsh", "Large Hill"],\n    // 90\n    ["Bog", "Small Mountain"],\n    // 91\n    ["Mire", "Large Mountain"],\n    // 92\n    ["Sand Dune", "Large Hill"],\n    // 93\n    ["Oasis", "Small Forest"],\n    // 94\n    ["Playa", "Plains"],\n    // 95\n    ["Yardang", "Small Hill"],\n    // 96\n    ["Mesa", "Large Mountain"],\n    // 97\n    ["Rocky Mountain", "Small Mountain"],\n    // 98\n    ["Hamada (Stone Plateau)", "Large Hill"],\n    // 99\n    ["Reg (Gravel Plain)", "Plains"],\n    // 100\n    ["Cactus", "Plains"],\n    // 101\n    ["Wadi", "Plains"],\n    // 102\n    ["Tropical Foliage", "Small Forest"],\n    // 103\n    ["Light Tropical Cover", "Small Forest"],\n    // 104\n    ["Palm Trees", "Small Forest"],\n    // 105\n    ["Dense Foliage", "Large Forest"],\n    // 106\n    ["Dense Tropical Forest", "Large Forest"],\n    // 107\n    ["Tropical Hilltop", "Large Forest"],\n    // 108\n    ["Monsoon Jungle", "Small Forest"],\n    // 109\n    ["Jungle", "Small Forest"],\n    // 110\n    ["Damp Jungle", "Small Forest"],\n    // 111\n    ["Dense Jungle", "Large Forest"],\n    // 112\n    ["Dense Monsoon Jungle", "Large Forest"],\n    // 113\n    ["Monsoon Hilltop", "Large Forest"],\n    // 114\n    ["Light Rainforest", "Small Forest"],\n    // 115\n    ["Rainforest Canopy", "Small Forest"],\n    // 116\n    ["Rainforest", "Small Forest"],\n    // 117\n    ["Dense Rainforest", "Large Forest"],\n    // 118\n    ["Thick Rainforest", "Large Forest"],\n    // 119\n    ["Rainforest Hilltop", "Large Forest"],\n    // 120\n    ["Succulents", "Plains"],\n    // 121\n    ["Dry tundra", "Plains"],\n    // 122\n    ["Geyser", "Plains"],\n    // 123\n    ["Faerie Ring", "Plains"],\n    // 124\n    ["Cairn", "Small Mountain"],\n    // 125\n    ["Lighthouse", "Buildings"],\n    // 126\n    ["Stone Circle", "Plains"],\n    // 127\n    ["Mountain Cave", "Large Mountain"],\n    // 128\n    ["Pyramids", "Buildings"],\n    // 129\n    ["Sphinx", "Plains"],\n    // 130\n    ["Obelisk", "Plains"],\n    // 131\n    ["Clock Tower", "Buildings"],\n    // 132\n    ["Column", "Plains"],\n    // 133\n    ["Dragon Monument", "Plains"],\n    // 134\n    ["Heroic Human Statue", "Plains"],\n    // 135\n    ["Elf Monument", "Plains"],\n    // 136\n    ["Dwarf Monument", "Plains"],\n    // 137\n    ["Orc Monument", "Plains"],\n    // 138\n    ["Blessed Oak", "Large Forest"],\n    // 139\n    ["Ornamental Gardens", "Plains"],\n    // 140\n    ["Ornamental Gardens", "Plains"],\n    // 141\n    ["Mausoleum", "Buildings"],\n    // 142\n    ["Dark Forest", "Large Forest"],\n    // 143\n    ["Ancient Lair", "Small Mountain"],\n    // 144\n    ["Abandoned Lodge", "Buildings"],\n    // 145\n    ["Deserted Wayhouse", "Buildings"],\n    // 146\n    ["Rockhewn Monastery", "Buildings"],\n    // 147\n    ["House of the Spirits", "Buildings"],\n    // 148\n    ["Forgotten Temple", "Buildings"],\n    // 149\n    ["Hidden Temple", "Buildings"],\n    // 150\n    ["Place of High Sacrifice", "Buildings"],\n    // 151\n    ["Crooked House", "Buildings"],\n    // 152\n    ["Deserted Monastery", "Buildings"],\n    // 153\n    ["Dark Temple", "Buildings"],\n    // 154\n    ["Gypsy Campsite", "Plains"],\n    // 155\n    ["Abandoned Campsite", "Plains"],\n    // 156\n    ["Fortune Teller", "Plains"],\n    // 157\n    ["Fortress of Shadows", "Buildings"],\n    // 158\n    ["Ancient Claws", "Buildings"],\n    // 159\n    ["Gathering Place", "Plains"],\n    // 160\n    ["Temple of Reason", "Buildings"],\n    // 161\n    ["Steamtastic Brewery", "Buildings"],\n    // 162\n    ["Brewery Outbuildings", "Buildings"],\n    // 163\n    ["Cylindroconical Vessels", "Buildings"],\n    // 164\n    ["Mystic Tomb", "Buildings"],\n    // 165\n    ["Corrupted Land", "Large Forest"],\n    // 166\n    ["Altar of Water", "Large Forest"],\n    // 167\n    ["Altar of Fire", "Plains"],\n    // 168\n    ["Altar of Air", "Large Hill"],\n    // 169\n    ["Altar of Earth", "Large Mountain"],\n    // 170\n    ["Activated Standing Stones", "Plains"],\n    // 171\n    ["Bankside", "Plains"],\n    // 172\n    ["Beach", "Plains"],\n    // 173\n    ["Shallow Coastline", "Plains"],\n    // 174\n    ["Coast", "Plains"],\n    // 175\n    ["Coniferous Thick Forest", "Large Forest"],\n    // 176\n    ["Coniferous Dense Forest", "Large Forest"],\n    // 177\n    ["Coniferous Forested Hilltop", "Large Forest"],\n    // 178\n    ["Coniferous Wooded Land", "Small Forest"],\n    // 179\n    ["Coniferous Wooded Glade", "Small Forest"],\n    // 180\n    ["Coniferous Light Woods", "Small Forest"],\n    // 181\n    ["Snowy Thick Forest", "Large Forest"],\n    // 182\n    ["Snowy Dense Forest", "Large Forest"],\n    // 183\n    ["Snowy Forested Hilltop", "Large Forest"],\n    // 184\n    ["Snowy Wooded Land", "Small Forest"],\n    // 185\n    ["Snowy Wooded Glade", "Small Forest"],\n    // 186\n    ["Snowy Light Woods", "Small Forest"],\n    // 187\n    ["Temperate Thick Forest", "Large Forest"],\n    // 188\n    ["Temperate Dense Forest", "Large Forest"],\n    // 189\n    ["Temperate Forested Hilltop", "Large Forest"],\n    // 190\n    ["Temperate Wooded Land", "Small Forest"],\n    // 191\n    ["Temperate Wooded Glade", "Small Forest"],\n    // 192\n    ["Temperate Light Woods", "Small Forest"],\n    // 193\n    ["Scorched Forest", "Large Forest"],\n    // 194\n    ["Petrified Forest", "Large Forest"],\n    // 195\n    ["Deadvlei Forest", "Large Forest"],\n    // 196\n    ["Parched Bones", "Plains"],\n    // 197\n    ["Dead Water", "Ocean"],\n    // 198\n    ["Obsidian Mountain", "Obsidian Mountains"],\n    // 199\n    ["Glassy Crag", "Obsidian Mountains"],\n    // 200\n    ["Volcanic Mountain", "Obsidian Mountains"],\n    // 201\n    ["Lava Peak", "Obsidian Mountains"],\n    // 202\n    ["Active Peak", "Obsidian Mountains"],\n    // 203\n    ["Emerging Mountaintop", "Obsidian Mountains"],\n    // 204\n    ["Glassy Mountain", "Obsidian Mountains"],\n    // 205\n    ["Lava Pool", "Obsidian Mountains"],\n    // 206\n    ["Magma Rift", "Obsidian Mountains"],\n    // 207\n    ["Abandoned Lair", "Buildings"],\n    // 208\n    ["Ancient Graveyard", "Buildings"],\n    // 209\n    ["Broken Tower", "Buildings"],\n    // 210\n    ["Dormant Portal", "Buildings"],\n    // 211\n    ["Fallen Dwarfhold", "Buildings"],\n    // 212\n    ["Fortified Hostel", "Buildings"],\n    // 213\n    ["Lawstones", "Buildings"],\n    // 214\n    ["Sacrificial Altar", "Buildings"],\n    // 215\n    ["Tiki Pole", "Small Forest"],\n    // 216\n    ["Weeping Willow", "Small Forest"],\n    // 217\n    ["Crumbling Lighthouse", "Buildings"],\n    // 218\n    ["Fisherman\'s Hut", "Buildings"],\n    // 219\n    ["Seahenge", "Buildings"],\n    // 220\n    ["Ferry Post", "Buildings"],\n    // 221\n    ["Head Statue", "Buildings"],\n    // 222\n    ["Jungle Standing Stones", "Buildings"],\n    // 223\n    ["Shattered Head", "Buildings"],\n    // 224\n    ["Shipwreck", "Buildings"],\n    // 225\n    ["Shipwreck", "Buildings"],\n    // 226\n    ["Shipwreck", "Buildings"],\n    // 227\n    ["Shipwreck", "Buildings"],\n    // 228\n    ["Shipwreck", "Buildings"]\n    // 229\n  ];\n  var IMPASSABLE_TERRAIN = /* @__PURE__ */ new Set([18, 19, 20, 21, 22, 23]);\n  var NODE_CLASS_TERRAIN = /* @__PURE__ */ new Set([40, 41, 42, 43, 44, 45]);\n  var SOV_STRUCTURE_BY_NAME = new Map(SOV_STRUCTURES.map((s) => [s.name, s]));\n  function descriptorFor(i) {\n    const named = TERRAIN_NAMES[i];\n    const entry = TERRAIN_DESCRIPTORS[i];\n    if (!named && !entry) return null;\n    const base = {\n      i,\n      name: named?.[0] ?? entry.name,\n      nodeClass: NODE_CLASS_TERRAIN.has(i) || void 0\n    };\n    if (!entry) return { ...base, bonusUnread: true, sovKey: null };\n    return {\n      ...entry,\n      ...base,\n      sovKey: SOV_STRUCTURE_BY_NAME.get(entry.building)?.key ?? null\n    };\n  }\n  var BASIC_RESOURCES = ["wood", "clay", "iron", "stone"];\n  var RESOURCE_BOOSTER_BONUS = 40;\n  var UPKEEP_BUILDINGS = [\n    { key: "spearmensBillets", group: "Military", name: "Spearmens\' Billets", milsov: "trainingGround", consumes: { clay: 2700, iron: 1100 } },\n    { key: "archersField", group: "Military", name: "Archers\' Field", milsov: "targetRange", consumes: { wood: 2700, iron: 1100 } },\n    { key: "infantryQuarters", group: "Military", name: "Infantry Quarters", milsov: "militaryAcademy", consumes: { iron: 1100, stone: 2700 } },\n    { key: "cavalryParadeGround", group: "Military", name: "Cavalry Parade Ground", milsov: "joustingYard", consumes: { wood: 1100, clay: 2700 } },\n    { key: "arcticWarfareCollege", group: "Military", name: "Arctic Warfare College", consumes: { iron: 1e3, stone: 2300 } },\n    { key: "desertWarfareCollege", group: "Military", name: "Desert Warfare College", consumes: { clay: 2300, stone: 1e3 } },\n    { key: "jungleWarfareCollege", group: "Military", name: "Jungle Warfare College", consumes: { wood: 2300, clay: 1e3 } },\n    { key: "scoutsLookout", group: "Diplomacy", name: "Scouts\' Lookout", consumes: { wood: 700, clay: 1500 } },\n    { key: "spiesHideout", group: "Diplomacy", name: "Spies\' Hideout", consumes: { wood: 700, clay: 1100, stone: 1100 } },\n    { key: "thievesDen", group: "Diplomacy", name: "Thieves\' Den", consumes: { wood: 1700, clay: 1100, iron: 1700 } },\n    { key: "saboteursSanctuary", group: "Diplomacy", name: "Saboteurs\' Sanctuary", consumes: { wood: 2700, clay: 1500 } },\n    { key: "assassinsAbode", group: "Diplomacy", name: "Assassins\' Abode", consumes: { iron: 3100, stone: 1900 } },\n    { key: "foreignOffice", group: "Diplomacy", name: "Foreign Office", consumes: { clay: 400, iron: 800, stone: 1600 } },\n    { key: "runemastersGrounding", group: "Magic", name: "Runemasters\' Grounding", consumes: { clay: 900, stone: 1700 } },\n    // Separate from geomancerRetreats: Nature\'s Bounty can be cast from another city.\n    { key: "geomancersRetreat", group: "Magic", name: "Geomancers\' Retreat", consumes: { wood: 700, clay: 2300, stone: 1500 } },\n    {\n      key: "chanceryOfEstates",\n      group: "Sovereignty",\n      name: "Chancery of Estates",\n      consumes: { wood: 800, clay: 3200, stone: 1600 },\n      hint: `Also takes ${CHANCERY_DISCOUNT_L20 * 100}% off the first level of every claim, and each further one half as much again.`\n    },\n    { key: "tradeOffice", group: "Trade", name: "Trade Office", consumes: { wood: 2800, clay: 690, stone: 1580 } }\n  ];\n  var CRAFTED_ITEMS = [\n    { key: "horses", name: "Horses", building: "Paddock", seconds: 4800, uses: { wood: 20, iron: 5, food: 60, gold: 7 } },\n    { key: "livestock", name: "Livestock", building: "Common Ground", seconds: 4200, uses: { wood: 20, food: 40, gold: 5 } },\n    { key: "beer", name: "Beer", building: "Brewery", seconds: 2400, uses: { wood: 10, clay: 5, iron: 5, food: 25, gold: 1 } },\n    { key: "books", name: "Books", building: "Book Binder", seconds: 6e3, uses: { wood: 30, research: 25, gold: 5 } },\n    { key: "spears", name: "Spears", building: "Spearmaker", seconds: 2700, uses: { wood: 30, clay: 5, iron: 20, gold: 1 } },\n    { key: "swords", name: "Swords", building: "Blacksmith", seconds: 3600, uses: { wood: 30, clay: 15, iron: 40, stone: 5, gold: 2 } },\n    { key: "bows", name: "Bows", building: "Fletcher", seconds: 4200, uses: { wood: 50, clay: 5, iron: 15, gold: 2 } },\n    { key: "saddles", name: "Saddles", building: "Saddlemaker", seconds: 4800, uses: { wood: 10, clay: 5, iron: 10, gold: 5, livestock: 2 } },\n    { key: "leatherArmour", name: "Leather Armour", building: "Tannery", seconds: 3300, uses: { wood: 10, clay: 5, iron: 15, gold: 3, livestock: 1 } },\n    { key: "chainmail", name: "Chainmail", building: "Blacksmith", seconds: 4800, uses: { wood: 50, clay: 15, iron: 60, gold: 4 } },\n    { key: "plateArmour", name: "Plate Armour", building: "Forge", seconds: 5400, uses: { wood: 60, clay: 20, iron: 80, gold: 7 } },\n    {\n      key: "siegeBlocks",\n      name: "Siege Blocks",\n      building: "Siege Workshop",\n      seconds: 14400,\n      uses: { wood: 100, clay: 40, iron: 70, stone: 100, gold: 12, livestock: 2, books: 1 }\n    }\n  ];\n  var CRAFTING_SPEED_L20 = 10;\n  var GNOME_BREW_FOOD = 5;\n  var BUILDING_POPULATION = Object.fromEntries([\n    [2e3, ["Trade Office"]],\n    [1796, ["Archers\' Field", "Cavalry Parade Ground", "Infantry Quarters", "Spearmens\' Billets"]],\n    [1510, ["Merchant\'s Guild"]],\n    [1497, [\n      "Carpentry",\n      "Foundry",\n      "Kiln",\n      "Stonemason",\n      "Blacksmith",\n      "Book Binder",\n      "Fletcher",\n      "Forge",\n      "Saddlemaker",\n      "Siege Workshop",\n      "Spearmaker",\n      "Tannery",\n      "Bowyer",\n      "Chain Armourer",\n      "Horse Trainer",\n      "Leather Armourer",\n      "Plate Armourer",\n      "Spearsmith",\n      "Swordsmith",\n      "Herbalist\'s Guild",\n      "Miner\'s Guild",\n      "Skinner\'s Guild",\n      "Common Ground",\n      "Consulate",\n      "Mage Tower",\n      "Paddock",\n      "Tavern"\n    ]],\n    [898, [\n      "Assassins\' Abode",\n      "Foreign Office",\n      "Saboteurs\' Sanctuary",\n      "Scouts\' Lookout",\n      "Spies\' Hideout",\n      "Thieves\' Den",\n      "Geomancers\' Retreat",\n      "Runemasters\' Grounding"\n    ]],\n    [449, ["Chancery of Estates"]],\n    [370, ["Warehouse"]],\n    [328, ["Architects\' Office"]],\n    [40, ["Brewery", "Arctic Warfare College", "Desert Warfare College", "Jungle Warfare College"]],\n    [37, [\n      "Barracks",\n      "Library",\n      "Marketplace",\n      "Storehouse",\n      "Vault",\n      "Lumberjack",\n      "Clay Pit",\n      "Iron Mine",\n      "Quarry",\n      "Farmyard"\n    ]],\n    [16, ["Flourmill"]],\n    [4, ["Cottage"]],\n    [0, ["Wall"]]\n  ].flatMap(([population, names]) => names.map((name) => [name, population])));\n  var BASIC_YIELD_L20 = 2538;\n  var PRESTIGE_PRODUCTION_BONUS = 20;\n  var PRESTIGE_KEYS = [...BASIC_RESOURCES, "food", "research"];\n  var MINIMUM_KEYS = [...BASIC_RESOURCES, "food", "research", "gold"];\n  var IMPORT_KEYS = [...BASIC_RESOURCES, "food"];\n  var DEFAULT_CITY_CONSUMPTION = 30800;\n  var FLOUR_MILL_L20 = 40;\n  var NATURES_BOUNTY_BY_RETREATS = [8, 16, 20, 22, 23];\n  var FAMINE_MANAGEMENT = 10;\n  var FAMINE_MANAGEMENT_CITIES = 10;\n  var SOIL_ENRICHMENT = 15;\n  var SOIL_ENRICHMENT_CITIES = 30;\n  var LIBRARY_BASE_RP_L20 = 1013;\n  var LIBRARY_LEVEL = 20;\n  var ALLEMBINE_RP_PER_LIBRARY_LEVEL = 5;\n  var ALLEMBINE_RP = ALLEMBINE_RP_PER_LIBRARY_LEVEL * LIBRARY_LEVEL;\n  var OVERFLOWING_INSIGHT_FRACTION = 0.5;\n  var OVERFLOWING_INSIGHT_RP = LIBRARY_BASE_RP_L20 * OVERFLOWING_INSIGHT_FRACTION;\n  var PLOT_KEYS = ["wood", "clay", "iron", "stone", "food"];\n  var PLOT_TOTAL = 25;\n  var DEFAULT_SETTINGS = {\n    tMin: 50,\n    plots: { wood: 5, clay: 5, iron: 5, stone: 3, food: 7 },\n    // must sum to 25\n    cityConsumption: DEFAULT_CITY_CONSUMPTION,\n    flourMill: true,\n    // Nature\'s Bounty at two retreats matches the 22,400 food baseline the model\n    // is calibrated against.\n    naturesBounty: true,\n    geomancerRetreats: 2,\n    // The x|y of the town profile casting Nature\'s Bounty, whose Geomancers\'\n    // Retreats then stand in for geomancerRetreats; null sets them by hand.\n    natureFrom: null,\n    cityCount: 1,\n    isCapital: false,\n    allembine: true,\n    overflowingInsight: false,\n    // { observedRpPerHour, atTax, prestige } back-solves the library base.\n    // `prestige` is whether the boost was running when the reading was taken.\n    rpCalibration: null,\n    resourceBoosters: { wood: false, clay: false, iron: false, stone: false },\n    upkeepBuildings: Object.fromEntries(UPKEEP_BUILDINGS.map((b) => [b.key, 0])),\n    // Surplus per hour the plan must leave free. Food is counted after what the\n    // city eats, research after what the claims cost.\n    resourceMinimums: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 },\n    // Which CRAFTED_ITEMS are in constant production.\n    craftedItems: Object.fromEntries(CRAFTED_ITEMS.map((i) => [i.key, false])),\n    gnomeBrew: false,\n    // On, what crafting uses and craftingExtra stand in for resourceMinimums. Off\n    // by default, or a profile saved without it would lose the minimums typed in.\n    keepFromCrafting: false,\n    craftingExtraAs: "amount",\n    // Kept on top of what crafting uses: per hour, or as a percentage of it.\n    craftingExtra: {\n      amount: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 },\n      percent: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 }\n    },\n    // Brought in per hour, by trade or from your other towns.\n    resourceImports: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0 },\n    prestige: {\n      wood: false,\n      clay: false,\n      iron: false,\n      stone: false,\n      food: false,\n      research: false\n    },\n    rClaim: 3,\n    dOther: 10,\n    dOwn: 3,\n    // Confederates are not allies here, and use dOther.\n    dAlliance: 3,\n    // Which of a site\'s own plots must already match `plots`: \'none\', \'all\' or \'food\'.\n    plotMatch: "none",\n    // SETTLE_TERRAINS a site must stand on; empty allows any.\n    siteTerrains: [],\n    // At least surroundMin of the eight tiles around a site must be on one of\n    // surroundTerrains; empty allows any.\n    surroundTerrains: [],\n    surroundMin: 8,\n    // Key into SOV_STRUCTURES; null plans food only.\n    milsovStructure: null,\n    // Sites below this military bonus are not listed; it never changes a plan.\n    milsovMinBonus: 0,\n    ownClaimsAvailable: false,\n    theme: "ink",\n    autoMinimizeOffMap: true,\n    mapOverlay: true\n  };\n\n  // src/scoring.js\n  var EPS = 1e-9;\n  function settableTax(t) {\n    return Number.isFinite(t) ? Math.floor(t) : t;\n  }\n  function computeK(foodPlots) {\n    return foodPlots * FARM_YIELD_L20 / 100;\n  }\n  function computeBOther(s) {\n    let b = prestigeBonus(s, "food");\n    if (s.flourMill) b += FLOUR_MILL_L20;\n    if (s.naturesBounty) {\n      const retreats = Math.min(s.geomancerRetreats ?? 0, 4);\n      b += NATURES_BOUNTY_BY_RETREATS[retreats];\n    }\n    if (s.isCapital) {\n      if ((s.cityCount ?? 1) >= FAMINE_MANAGEMENT_CITIES) b += FAMINE_MANAGEMENT;\n      if ((s.cityCount ?? 1) >= SOIL_ENRICHMENT_CITIES) b += SOIL_ENRICHMENT;\n    }\n    return b;\n  }\n  function computeConsumption(s) {\n    return Number.isFinite(s.cityConsumption) ? s.cityConsumption : DEFAULT_CITY_CONSUMPTION;\n  }\n  function computeResearch(s) {\n    const flat = (s.allembine ? ALLEMBINE_RP : 0) + (s.overflowingInsight ? OVERFLOWING_INSIGHT_RP : 0);\n    const cal = s.rpCalibration;\n    if (cal && cal.observedRpPerHour > 0) {\n      const m = PRODUCTION_BASE - cal.atTax + (cal.prestige ? PRESTIGE_PRODUCTION_BONUS : 0);\n      return { base: Math.max(0, (cal.observedRpPerHour - flat) * 100 / m), flat };\n    }\n    return { base: LIBRARY_BASE_RP_L20, flat };\n  }\n  function boosterBonus(s, resource) {\n    return s.resourceBoosters?.[resource] ? RESOURCE_BOOSTER_BONUS : 0;\n  }\n  function prestigeBonus(s, resource) {\n    return s.prestige?.[resource] ? PRESTIGE_PRODUCTION_BONUS : 0;\n  }\n  function resourceBonus(s, resource) {\n    return boosterBonus(s, resource) + prestigeBonus(s, resource);\n  }\n  function itemsPerHour(item) {\n    return 3600 * CRAFTING_SPEED_L20 / item.seconds;\n  }\n  function itemUses(s, item) {\n    const each = { ...item.uses };\n    if (item.key === "beer" && s.gnomeBrew) each.food -= GNOME_BREW_FOOD;\n    return Object.fromEntries(Object.entries(each).map(([res, n]) => [res, n * itemsPerHour(item)]));\n  }\n  function craftingUse(s, resource) {\n    return CRAFTED_ITEMS.filter((i) => s.craftedItems?.[i.key]).reduce((sum, i) => sum + (itemUses(s, i)[resource] ?? 0), 0);\n  }\n  var roundUp = (n) => Math.max(0, Math.ceil(n - EPS));\n  function craftingKeep(s, resource) {\n    const use = roundUp(craftingUse(s, resource));\n    const typed = s.craftingExtra?.[s.craftingExtraAs]?.[resource] ?? 0;\n    const extra = s.craftingExtraAs === "percent" ? roundUp(use * typed / 100) : typed;\n    return { use, keep: use + extra };\n  }\n  function resourceMinimum(s, resource) {\n    if (s.keepFromCrafting) return craftingKeep(s, resource).keep;\n    const v = s.resourceMinimums?.[resource];\n    return Number.isFinite(v) && v > 0 ? v : 0;\n  }\n  function resourceImport(s, resource) {\n    const v = s.resourceImports?.[resource];\n    return Number.isFinite(v) && v > 0 ? v : 0;\n  }\n  function ownNeed(s, resource) {\n    return resourceMinimum(s, resource) - resourceImport(s, resource);\n  }\n  function buildingUpkeep(s, resource) {\n    let sum = 0;\n    for (const b of UPKEEP_BUILDINGS) {\n      sum += (s.upkeepBuildings?.[b.key] ?? 0) * (b.consumes[resource] ?? 0);\n    }\n    return sum;\n  }\n  function researchAt({ research, rpBonus = 0, tax }) {\n    return research.base * (PRODUCTION_BASE - tax + rpBonus) / 100 + research.flat;\n  }\n  function basicProduction({ plots, yield: y, bonus, tax }) {\n    return plots * y * (PRODUCTION_BASE - tax + bonus) / 100;\n  }\n  function distance(dx, dy) {\n    const q = 10 ** CLAIM_DISTANCE_DECIMALS;\n    return Math.round(Math.sqrt(dx * dx + dy * dy) * q) / q;\n  }\n  function chanceryFactor(s) {\n    const n = s.upkeepBuildings?.chanceryOfEstates ?? 0;\n    return 1 - 2 * CHANCERY_DISCOUNT_L20 * (1 - 0.5 ** n);\n  }\n  function claimRp(d, level, chancery) {\n    if (level <= 0) return 0;\n    return CLAIM_RP_PER_LEVEL_DISTANCE * d * (level - 1 + chancery);\n  }\n  function claimUpkeep(d, level, chancery = 1, held) {\n    const from = held ?? 0;\n    const rp = level > from ? claimRp(d, level, chancery) - claimRp(d, from, chancery) : 0;\n    return { rp, gold: rp * CLAIM_GOLD_PER_RP };\n  }\n  var sumRp = (claims) => claims.reduce((sum, c) => sum + c.rp, 0);\n  function sovStructure(entry) {\n    return SOV_STRUCTURE_BY_KEY[entry?.structure] ?? SOV_STRUCTURE_BY_KEY[DEFAULT_SOV_STRUCTURE];\n  }\n  function isProductionStructure(entry) {\n    return sovStructure(entry).type === "production";\n  }\n  function structureUpkeep(entry) {\n    return isProductionStructure(entry) ? MILSOV_UPKEEP_BY_LEVEL[entry?.buildingLevel] ?? 0 : 0;\n  }\n  function milsovUpkeep(entries) {\n    return (entries ?? []).reduce((sum, e) => sum + structureUpkeep(e), 0);\n  }\n  function tFood({ bOther, sFood, consumption, k, minimum = 0 }) {\n    return PRODUCTION_BASE + bOther + sFood - (consumption + minimum) / k;\n  }\n  function tRp({ uRp, research, rpBonus = 0, minimum = 0 }) {\n    return PRODUCTION_BASE + rpBonus - 100 * (uRp + minimum - research.flat) / research.base;\n  }\n  function tRes({ milsovAssignments, plots, settings = {} }) {\n    const none = { ceiling: Infinity, binding: null, impossible: false };\n    const upkeep = milsovUpkeep(milsovAssignments ?? []);\n    const fixed = (res) => ownNeed(settings, res) + buildingUpkeep(settings, res);\n    if (upkeep <= 0 && !BASIC_RESOURCES.some((res) => fixed(res) > 0)) return none;\n    let worst = Infinity;\n    let binding = null;\n    for (const res of BASIC_RESOURCES) {\n      const need = upkeep + fixed(res);\n      const perPoint = plots[res] * BASIC_YIELD_L20;\n      const ceiling = perPoint > 0 ? PRODUCTION_BASE + resourceBonus(settings, res) - 100 * need / perPoint : need > 0 ? -Infinity : Infinity;\n      if (ceiling < worst) {\n        worst = ceiling;\n        binding = res;\n      }\n    }\n    return { ceiling: worst, binding, impossible: worst === -Infinity };\n  }\n  function surplusAt({ tax, settings, sFood, uRp, uGold, milsovAssignments }) {\n    const s = settings;\n    const k = computeK(s.plots.food);\n    const upkeep = milsovUpkeep(milsovAssignments ?? []);\n    const consumption = computeConsumption(s);\n    const base = {\n      food: k * (PRODUCTION_BASE - tax + computeBOther(s) + (sFood ?? 0)),\n      rp: researchAt({ research: computeResearch(s), rpBonus: prestigeBonus(s, "research"), tax }),\n      gold: GOLD_PER_TAX_POP * tax * consumption\n    };\n    const out = {\n      tax,\n      food: base.food - consumption + resourceImport(s, "food"),\n      rp: base.rp - (uRp ?? 0) - (s.keptClaimRp ?? 0),\n      gold: base.gold - (uGold ?? 0),\n      upkeep,\n      buildingUpkeep: {}\n    };\n    for (const res of BASIC_RESOURCES) {\n      base[res] = basicProduction({\n        plots: s.plots[res],\n        yield: BASIC_YIELD_L20,\n        bonus: resourceBonus(s, res),\n        tax\n      });\n      out.buildingUpkeep[res] = buildingUpkeep(s, res);\n      out[res] = base[res] + resourceImport(s, res) - upkeep - out.buildingUpkeep[res];\n    }\n    out.base = base;\n    return out;\n  }\n  function tMax({ food, rp, res }) {\n    const candidates = [\n      { name: "cap", value: 100 },\n      { name: "food", value: food },\n      { name: "rp", value: rp },\n      { name: "res", value: res }\n    ];\n    let best = candidates[0];\n    for (const c of candidates) if (c.value < best.value) best = c;\n    return { value: best.value, binding: best.name };\n  }\n  function claimGold(uRp, s) {\n    return (uRp + (s?.keptClaimRp ?? 0)) * CLAIM_GOLD_PER_RP;\n  }\n  function goldNet({ tax, consumption, uGold }) {\n    return GOLD_PER_TAX_POP * tax * consumption - uGold;\n  }\n  var SAVE_EVERY = 3;\n  function runningTotal(xs) {\n    const out = [0];\n    for (const x of xs) out.push(out.at(-1) + x);\n    return out;\n  }\n  function knapsack(candidates, budget, maxItems = Infinity, memo = null) {\n    const needCountDim = candidates.filter((c) => c.slot !== false).length > maxItems;\n    const width = budget + 1;\n    const best = new Float64Array(width);\n    if (!needCountDim) {\n      const bytesPerItem = width;\n      const took = new Uint8Array(candidates.length * bytesPerItem);\n      for (let i = 0; i < candidates.length; i++) {\n        const w = candidates[i].weight;\n        const v = candidates[i].food;\n        if (w > budget) continue;\n        for (let cap = budget; cap >= w; cap--) {\n          const alt = best[cap - w] + v;\n          if (alt > best[cap]) {\n            best[cap] = alt;\n            took[i * bytesPerItem + cap] = 1;\n          }\n        }\n      }\n      return { best, took, bytesPerItem, countLimited: false };\n    }\n    const dp = new Float64Array((maxItems + 1) * width).fill(-Infinity);\n    dp.fill(0, 0, width);\n    let reached = 0;\n    const { items = [], choice = [], saves = [] } = memo ?? {};\n    let same = 0;\n    while (same < items.length && same < candidates.length && items[same].weight === candidates[same].weight && items[same].food === candidates[same].food && items[same].slot === candidates[same].slot) same++;\n    saves.length = Math.min(saves.length, Math.floor(same / SAVE_EVERY) + 1);\n    const from = Math.max(0, saves.length - 1) * SAVE_EVERY;\n    if (saves.length) {\n      dp.set(saves.at(-1).dp);\n      reached = saves.at(-1).reached;\n    }\n    const weights = candidates.slice(0, from).filter((c) => c.slot !== false).map((c) => c.weight).sort((a, b) => a - b);\n    let uncounted = candidates.slice(0, from).reduce((sum, c) => sum + (c.slot === false ? c.weight : 0), 0);\n    for (let i = from; i < candidates.length; i++) {\n      if (memo && i % SAVE_EVERY === 0 && i / SAVE_EVERY === saves.length) {\n        saves.push({ dp: dp.slice(0, (reached + 1) * width), reached });\n      }\n      const w = candidates[i].weight;\n      const v = candidates[i].food;\n      const used = candidates[i].slot === false ? 0 : 1;\n      const marks = choice[i]?.fill(0) ?? new Uint8Array(dp.length);\n      choice[i] = marks;\n      reached = Math.min(maxItems, reached + used);\n      const lightest = runningTotal(weights);\n      if (used) weights.push(w);\n      else uncounted += w;\n      weights.sort((a, b) => a - b);\n      const heaviest = runningTotal([...weights].reverse());\n      for (let c = reached; c >= used; c--) {\n        const row = dp.subarray(c * width, (c + 1) * width);\n        const below = dp.subarray((c - used) * width, (c - used + 1) * width);\n        const at = c * width;\n        const low = w + lightest[c - used];\n        const high = Math.min(budget, heaviest[c] + uncounted);\n        if (high < low) continue;\n        const improves = below[high - w] + v > row[high];\n        for (let cap = high; cap >= low; cap--) {\n          const alt = below[cap - w] + v;\n          if (alt > row[cap]) {\n            row[cap] = alt;\n            marks[at + cap] = 1;\n          }\n        }\n        if (improves) {\n          row.fill(row[high], high + 1);\n          marks.fill(1, at + high + 1, at + width);\n        }\n      }\n    }\n    if (memo) Object.assign(memo, { items: candidates, choice, saves });\n    const bestCount = new Int32Array(width);\n    for (let cap = 0; cap <= budget; cap++) {\n      let m = 0;\n      let mc = 0;\n      for (let c = 0; c <= reached; c++) {\n        if (dp[c * width + cap] > m) {\n          m = dp[c * width + cap];\n          mc = c;\n        }\n      }\n      best[cap] = m;\n      bestCount[cap] = mc;\n    }\n    return { best, choice, bestCount, width, countLimited: true };\n  }\n  function recoverSet(candidates, dpResult, spend) {\n    const chosen = [];\n    let cap = spend;\n    if (dpResult.countLimited) {\n      const { choice, bestCount, width } = dpResult;\n      let count = bestCount[cap];\n      for (let i = candidates.length - 1; i >= 0; i--) {\n        if (choice[i][count * width + cap] === 1) {\n          chosen.push(i);\n          cap -= candidates[i].weight;\n          if (candidates[i].slot !== false) count--;\n        }\n      }\n      return chosen.reverse();\n    }\n    for (let i = candidates.length - 1; i >= 0; i--) {\n      if (dpResult.took[i * dpResult.bytesPerItem + cap] === 1) {\n        chosen.push(i);\n        cap -= candidates[i].weight;\n      }\n    }\n    return chosen.reverse();\n  }\n  function milsovHeadroom({\n    tax,\n    settings,\n    uRp = 0,\n    buildingsUsed = 0,\n    upkeepUsed = 0\n  }) {\n    const s = settings;\n    const slots = Math.max(0, (s.maxBuildings ?? MAX_SOV_BUILDINGS) - buildingsUsed);\n    if (!Number.isFinite(tax)) return { rp: 0, upkeep: 0, slots };\n    let upkeep = Infinity;\n    for (const res of BASIC_RESOURCES) {\n      const produced = basicProduction({\n        plots: s.plots[res],\n        yield: BASIC_YIELD_L20,\n        bonus: resourceBonus(s, res),\n        tax\n      });\n      upkeep = Math.min(\n        upkeep,\n        produced - ownNeed(s, res) - buildingUpkeep(s, res) - upkeepUsed\n      );\n    }\n    return {\n      rp: Math.max(0, researchAt({\n        research: computeResearch(s),\n        rpBonus: prestigeBonus(s, "research"),\n        tax\n      }) - uRp - resourceMinimum(s, "research")),\n      upkeep: Math.max(0, upkeep),\n      slots\n    };\n  }\n  function descriptorBonus(tile, structure) {\n    const d = tile?.descriptor;\n    return d && structure && d.sovKey === structure ? d.bonus ?? 0 : 0;\n  }\n  function planMilsov({\n    tiles,\n    headroom,\n    chancery = 1,\n    structure,\n    kept = [],\n    enough = null\n  }) {\n    const slots = Math.max(Math.floor(headroom.slots), kept.length);\n    const RATE = [chancery, 1, 1, 1, 1];\n    const worth = (t) => MILSOV_BONUS_PER_LEVEL + descriptorBonus(t, structure);\n    const groups = [];\n    const add = (t, minLevel) => {\n      let g = groups.find((x) => x.worth === worth(t));\n      if (!g) {\n        g = { worth: worth(t), tiles: [], floor: new Array(MILSOV_MAX_LEVEL).fill(0) };\n        groups.push(g);\n      }\n      g.tiles.push(t);\n      for (let j = 0; j < minLevel; j++) g.floor[j] += 1;\n    };\n    [...kept].sort((a, b) => b.buildingLevel - a.buildingLevel || a.d - b.d).forEach((t) => add(t, t.buildingLevel));\n    tiles.forEach((t) => add(t, 0));\n    groups.sort((a, b) => b.worth - a.worth);\n    for (const g of groups) {\n      g.D = [];\n      for (let j = 0; j < MILSOV_MAX_LEVEL; j++) {\n        const pre = [0];\n        g.tiles.forEach((t, i) => pre.push(pre[i] + ((t.held ?? 0) > j ? 0 : t.d)));\n        g.D.push(pre);\n      }\n      g.rpOf = (j, m2) => CLAIM_RP_PER_LEVEL_DISTANCE * RATE[j] * g.D[j][m2];\n    }\n    const finish = (counts) => {\n      const placed = [];\n      const levels = [];\n      let bonus = 0;\n      let rp = 0;\n      let upkeep = 0;\n      groups.forEach((g, c) => {\n        g.tiles.forEach((t, i) => {\n          const level = counts[c].filter((m2) => m2 > i).length;\n          if (level === 0) return;\n          placed.push(t);\n          levels.push(level);\n          bonus += level * g.worth;\n        });\n        counts[c].forEach((m2, j) => {\n          rp += g.rpOf(j, m2);\n          upkeep += MILSOV_UPKEEP_STEP[j] * m2;\n        });\n      });\n      return { placed, levels, bonus, rp, upkeep, buildings: placed.length };\n    };\n    const all = groups.reduce((sum, g) => sum + g.tiles.length, 0);\n    const layerTotal = MILSOV_UPKEEP_STEP.reduce((a, b) => a + b, 0);\n    const topRp = groups.reduce((sum, g) => sum + g.D.reduce((s, _, j) => s + g.rpOf(j, g.tiles.length), 0), 0);\n    if (all <= slots && topRp <= headroom.rp + EPS && layerTotal * all <= headroom.upkeep + EPS) {\n      const most = finish(groups.map((g) => new Array(MILSOV_MAX_LEVEL).fill(g.tiles.length)));\n      return enough === null || most.bonus >= enough ? most : null;\n    }\n    const restBound = (c, free) => {\n      let bound = 0;\n      let left = free;\n      for (let i = c; i < groups.length; i++) {\n        const n = Math.min(groups[i].floor[0] + left, groups[i].tiles.length);\n        bound += MILSOV_MAX_LEVEL * n * groups[i].worth;\n        left -= n - groups[i].floor[0];\n      }\n      return bound;\n    };\n    const byValue = (steps) => steps.map((s) => ({ ...s, ratio: s.cost > 0 ? groups[s.c].worth / s.cost : Infinity })).sort((a, b) => b.ratio - a.ratio || a.c - b.c);\n    const upkeepSteps = [];\n    const rpSteps = [];\n    groups.forEach((g, c) => {\n      for (let k = 0; k < MILSOV_MAX_LEVEL; k++) {\n        upkeepSteps.push({ c, k, cost: MILSOV_UPKEEP_STEP[k], cap: Infinity });\n        const bare = g.tiles.filter((t) => (t.held ?? 0) <= k);\n        rpSteps.push({ c, k, cost: 0, cap: g.tiles.length - bare.length });\n        if (bare.length) {\n          const nearest = Math.min(...bare.map((t) => t.d));\n          rpSteps.push({ c, k, cost: CLAIM_RP_PER_LEVEL_DISTANCE * RATE[k] * nearest, cap: Infinity });\n        }\n      }\n      g.floorFrom = [0];\n      for (let k = MILSOV_MAX_LEVEL - 1; k >= 0; k--) {\n        g.floorFrom.unshift(g.floorFrom[0] + g.floor[k] * g.worth);\n      }\n    });\n    const upkeepOrder = byValue(upkeepSteps);\n    const rpOrder = byValue(rpSteps);\n    const budgetBound = (order, c, j, v, free, budget) => {\n      let bound = groups[c].floorFrom[j + 1];\n      for (let i = c + 1; i < groups.length; i++) bound += groups[i].floorFrom[0];\n      let left = Math.max(0, budget);\n      for (const s of order) {\n        let n = 0;\n        if (s.c === c) n = s.k > j ? v : 0;\n        else if (s.c > c) n = Math.min(groups[s.c].floor[0] + free, groups[s.c].tiles.length);\n        n = Math.min(n, s.cap);\n        if (n <= 0) continue;\n        const perLevel = groups[s.c].worth;\n        if (s.cost === 0) {\n          bound += n * perLevel;\n          continue;\n        }\n        const take = Math.min(n, left / s.cost);\n        bound += take * perLevel;\n        left -= take * s.cost;\n        if (left <= 0) break;\n      }\n      return bound;\n    };\n    const leastGain = groups.every((g) => Number.isInteger(g.worth)) ? 1 : 0;\n    const m = groups.map(() => new Array(MILSOV_MAX_LEVEL).fill(0));\n    let best = enough === null ? null : { counts: null, bonus: enough, rp: Infinity };\n    const search = (c, j, bonus, rp, upkeep, used) => {\n      if (enough !== null && best.counts) return;\n      if (c === groups.length) {\n        if (!best || bonus > best.bonus + EPS || bonus > best.bonus - EPS && rp < best.rp - EPS) {\n          best = { counts: m.map((x) => [...x]), bonus, rp };\n        }\n        return;\n      }\n      if (j === MILSOV_MAX_LEVEL) {\n        search(c + 1, 0, bonus, rp, upkeep, used);\n        return;\n      }\n      const g = groups[c];\n      const floor = g.floor[j];\n      const rpAbove = (v) => g.rpOf(j, v) - g.rpOf(j, floor);\n      const upkeepAbove = (v) => MILSOV_UPKEEP_STEP[j] * (v - floor);\n      const cap = j === 0 ? Math.min(g.tiles.length, floor + slots - used) : m[c][j - 1];\n      let vMax = floor;\n      while (vMax < cap && rp + rpAbove(vMax + 1) <= headroom.rp + EPS && upkeep + upkeepAbove(vMax + 1) <= headroom.upkeep + EPS) vMax++;\n      for (let v = vMax; v >= floor; v--) {\n        const free = slots - used - (j === 0 ? v - floor : 0);\n        if (best) {\n          const bound = bonus + (MILSOV_MAX_LEVEL - j) * v * g.worth + restBound(c + 1, free);\n          if (bound < best.bonus - EPS) break;\n          if (bound < best.bonus + EPS && rp >= best.rp - EPS) break;\n          const reached = bonus + v * g.worth;\n          const byBudget = reached + Math.min(\n            budgetBound(upkeepOrder, c, j, v, free, headroom.upkeep - upkeep - upkeepAbove(v)),\n            budgetBound(rpOrder, c, j, v, free, headroom.rp - rp - rpAbove(v))\n          );\n          if (byBudget < best.bonus - EPS) continue;\n          if (byBudget < best.bonus + leastGain - EPS && reached + budgetBound(rpOrder, c, j, v, free, best.rp - rp - rpAbove(v)) < best.bonus - EPS) continue;\n        }\n        m[c][j] = v;\n        search(\n          c,\n          j + 1,\n          bonus + v * g.worth,\n          rp + rpAbove(v),\n          upkeep + upkeepAbove(v),\n          used + (j === 0 ? v - floor : 0)\n        );\n      }\n      m[c][j] = 0;\n    };\n    let floorRp = 0;\n    let floorUpkeep = 0;\n    for (const g of groups) {\n      g.floor.forEach((n, j) => {\n        floorRp += g.rpOf(j, n);\n        floorUpkeep += MILSOV_UPKEEP_STEP[j] * n;\n      });\n    }\n    search(0, 0, 0, floorRp, floorUpkeep, kept.length);\n    return best.counts && finish(best.counts);\n  }\n  function milsovClaims({ placed, levels, structure, chancery }) {\n    return levels.map((level, i) => {\n      const held = placed[i].held ?? 0;\n      return {\n        ...placed[i],\n        structure,\n        // A standing claim keeps its level.\n        sovLevel: Math.max(level, held),\n        buildingLevel: level,\n        ...claimUpkeep(placed[i].d, level, chancery, held)\n      };\n    });\n  }\n  function milsovBlockedBy({ hosts, free, headroom, chancery }) {\n    if (free.length === 0) return "tiles";\n    if (hosts.length === 0) return "water";\n    if (headroom.slots < 1) return "slots";\n    if (headroom.upkeep + EPS < MILSOV_UPKEEP_BY_LEVEL[1]) return "upkeep";\n    const nearest = hosts.reduce((d, t) => Math.min(d, (t.held ?? 0) > 0 ? 0 : t.d), Infinity);\n    const cheapest = claimUpkeep(nearest, 1, chancery).rp;\n    if (headroom.rp + EPS < cheapest) return "rp";\n    return null;\n  }\n  function prepareSite({ neighbours, settings, foodMemo }) {\n    const s = settings;\n    const chancery = chanceryFactor(s);\n    const maxBuildings = s.maxBuildings ?? MAX_SOV_BUILDINGS;\n    const structure = s.milsovStructure || null;\n    const tiles = neighbours.map((n, idx) => ({ ...n, idx, d: distance(n.dx, n.dy) })).sort((a, b) => a.d - b.d || a.food - b.food);\n    const isKept = (t) => t.held > 0 && !!t.heldStructure;\n    const isFood = (t) => SOV_STRUCTURE_BY_KEY[t.heldStructure].boosts === "food";\n    const keptStructures = tiles.filter((t) => isKept(t) && !isFood(t)).map((t) => ({\n      ...t,\n      structure: t.heldStructure,\n      sovLevel: t.held,\n      buildingLevel: t.heldBuilding,\n      rp: 0,\n      gold: 0\n    }));\n    const byDistance = tiles.filter((t) => !isKept(t) || isFood(t));\n    const keptFood = byDistance.filter(isKept).map((t) => ({ ...t, level: t.held, rp: 0, gold: 0 }));\n    const keptHosts = keptStructures.filter((k) => k.structure === structure);\n    const foodAtLevel = (t) => t.food * t.heldBuilding / FOOD_CLAIM_LEVEL;\n    const foodClaim = (t) => {\n      const up = claimUpkeep(t.d, FOOD_CLAIM_LEVEL, chancery, t.held);\n      return { ...t, level: FOOD_CLAIM_LEVEL, ...up, weight: Math.ceil(Math.max(0, up.rp - EPS)) };\n    };\n    const foodCandidates = [\n      ...byDistance.filter((t) => t.food > 0 && !isKept(t)).map(foodClaim),\n      // Raising a kept claim adds the rest of its food, in the slot it already has.\n      ...keptFood.filter((t) => foodAtLevel(t) < t.food).map((t) => ({\n        ...foodClaim(t),\n        food: t.food - foodAtLevel(t),\n        slot: false,\n        raises: true\n      }))\n    ];\n    const rpBonus = prestigeBonus(s, "research");\n    const budget = Math.max(0, Math.round(researchAt({ research: computeResearch(s), rpBonus, tax: 0 })));\n    const dp = knapsack(\n      foodCandidates,\n      budget,\n      Math.max(0, maxBuildings - keptFood.length - keptStructures.length),\n      foodMemo\n    );\n    const keptFoodTotal = keptFood.reduce((sum, t) => sum + foodAtLevel(t), 0);\n    for (let spend = 0; spend <= budget; spend++) dp.best[spend] += keptFoodTotal;\n    return {\n      settings: s,\n      chancery,\n      structure,\n      k: computeK(s.plots.food),\n      bOther: computeBOther(s),\n      consumption: computeConsumption(s),\n      research: computeResearch(s),\n      rpBonus,\n      minFood: ownNeed(s, "food"),\n      minRp: resourceMinimum(s, "research"),\n      byDistance,\n      keptFood,\n      keptStructures,\n      keptHosts,\n      keptFixed: keptStructures.filter((k) => !keptHosts.includes(k)),\n      foodCandidates,\n      budget,\n      dp\n    };\n  }\n  function foodClaims(ctx, spend) {\n    const chosen = recoverSet(ctx.foodCandidates, ctx.dp, spend).map((i) => ctx.foodCandidates[i]);\n    const raised = new Map(chosen.filter((c) => c.raises).map((c) => [c.idx, c]));\n    const tiles = [\n      // A raising candidate carries only the food it adds; the claim gives it all.\n      ...ctx.keptFood.map((t) => raised.has(t.idx) ? { ...raised.get(t.idx), food: t.food } : t),\n      ...chosen.filter((c) => !c.raises)\n    ];\n    return { spend, tiles, rp: sumRp(tiles) };\n  }\n  function foodSpendFor(ctx, tax) {\n    const needed = tax - PRODUCTION_BASE - ctx.bOther + (ctx.consumption + ctx.minFood) / ctx.k;\n    if (!(ctx.dp.best[ctx.budget] >= needed - EPS)) return null;\n    let lo = 0;\n    let hi = ctx.budget;\n    while (lo < hi) {\n      const mid = lo + hi >> 1;\n      if (ctx.dp.best[mid] >= needed - EPS) hi = mid;\n      else lo = mid + 1;\n    }\n    return lo;\n  }\n  function bestFoodSpend(ctx, tax) {\n    const produced = researchAt({ research: ctx.research, rpBonus: ctx.rpBonus, tax });\n    const affordable = Math.max(0, Math.min(ctx.budget, Math.floor(produced - ctx.minRp)));\n    const target = ctx.dp.best[affordable];\n    let lo = 0;\n    let hi = affordable;\n    while (lo < hi) {\n      const mid = lo + hi >> 1;\n      if (ctx.dp.best[mid] >= target - EPS) hi = mid;\n      else lo = mid + 1;\n    }\n    return lo;\n  }\n  function planSiteAt(ctx, tax, { bestEffort = false, enough = null } = {}) {\n    const s = ctx.settings;\n    if (!Number.isFinite(tax)) return null;\n    const cheapest = foodSpendFor(ctx, tax);\n    let food = cheapest === null ? null : foodClaims(ctx, cheapest);\n    const produced = researchAt({ research: ctx.research, rpBonus: ctx.rpBonus, tax });\n    const holds = !!food && produced - food.rp - ctx.minRp >= -EPS;\n    if (!holds) {\n      if (!bestEffort) return null;\n      food = foodClaims(ctx, bestFoodSpend(ctx, tax));\n    }\n    const { spend, tiles, rp: foodRp } = food;\n    const claimed = new Set(tiles.map((t) => t.idx));\n    const free = ctx.byDistance.filter((t) => !claimed.has(t.idx));\n    const hosts = free.filter((t) => !t.water);\n    const fixedUpkeep = milsovUpkeep(ctx.keptFixed);\n    const headroom = milsovHeadroom({\n      tax,\n      settings: s,\n      uRp: foodRp,\n      buildingsUsed: tiles.length + ctx.keptFixed.length,\n      upkeepUsed: fixedUpkeep\n    });\n    const military = planMilsov({\n      tiles: ctx.structure ? hosts : [],\n      headroom,\n      chancery: ctx.chancery,\n      structure: ctx.structure,\n      kept: ctx.keptHosts,\n      enough\n    });\n    if (!military) return null;\n    const placed = milsovClaims({\n      placed: military.placed,\n      levels: military.levels,\n      structure: ctx.structure,\n      chancery: ctx.chancery\n    });\n    const milsov = [...ctx.keptFixed, ...placed];\n    const sFood = ctx.dp.best[spend];\n    const milsovRp = sumRp(milsov);\n    const uRp = foodRp + milsovRp;\n    const uGold = claimGold(uRp, s);\n    const resCeiling = tRes({ milsovAssignments: milsov, plots: s.plots, settings: s });\n    const ceiling = tMax({\n      food: tFood({\n        bOther: ctx.bOther,\n        sFood,\n        consumption: ctx.consumption,\n        k: ctx.k,\n        minimum: ctx.minFood\n      }),\n      rp: tRp({ uRp, research: ctx.research, rpBonus: ctx.rpBonus, minimum: ctx.minRp }),\n      res: resCeiling.ceiling\n    });\n    const goldLeft = goldNet({ tax, consumption: ctx.consumption, uGold });\n    return {\n      tax,\n      // False when anything falls short at this tax: food, research, gold or a\n      // basic resource below its minimum.\n      runs: tax <= ceiling.value + EPS && goldLeft >= resourceMinimum(s, "gold") - EPS,\n      tMax: ceiling.value,\n      binding: ceiling.binding,\n      sFood,\n      spend,\n      uRp,\n      uGold,\n      goldNet: goldLeft,\n      surplus: surplusAt({ tax, settings: s, sFood, uRp, uGold, milsovAssignments: milsov }),\n      tiles,\n      free,\n      headroom,\n      milsov,\n      milsovBonus: military.bonus,\n      milsovUpkeep: military.upkeep + fixedUpkeep,\n      milsovRp,\n      milsovGold: milsov.reduce((sum, a) => sum + a.gold, 0),\n      milsovBlocked: ctx.structure && placed.length === 0 ? milsovBlockedBy({ hosts, free, headroom, chancery: ctx.chancery }) : null,\n      resCeiling: resCeiling.ceiling,\n      resBinding: resCeiling.binding,\n      resImpossible: resCeiling.impossible\n    };\n  }\n  function milsovAtFloor(ctx, { required, floor, ceiling }) {\n    const reaches = (tax) => planSiteAt(ctx, tax, { enough: required }) !== null;\n    let lo = Math.ceil(floor);\n    if (!reaches(lo)) return null;\n    let hi = Math.floor(ceiling);\n    while (hi - lo > 1) {\n      const mid = Math.floor((lo + hi) / 2);\n      if (reaches(mid)) lo = mid;\n      else hi = mid;\n    }\n    return planSiteAt(ctx, lo);\n  }\n  function siteCeiling(ctx) {\n    const res = tRes({\n      milsovAssignments: ctx.keptStructures,\n      plots: ctx.settings.plots,\n      settings: ctx.settings\n    }).ceiling;\n    const ceilingAt = (sFood, uRp) => tMax({\n      food: tFood({\n        bOther: ctx.bOther,\n        sFood,\n        consumption: ctx.consumption,\n        k: ctx.k,\n        minimum: ctx.minFood\n      }),\n      rp: tRp({ uRp, research: ctx.research, rpBonus: ctx.rpBonus, minimum: ctx.minRp }),\n      res\n    });\n    let winner = null;\n    for (let spend = 0; spend <= ctx.budget; spend++) {\n      const sFood = ctx.dp.best[spend];\n      const t = ceilingAt(sFood, spend);\n      const net = goldNet({\n        tax: t.value,\n        consumption: ctx.consumption,\n        uGold: claimGold(spend, ctx.settings)\n      });\n      if (!winner || betterPlan({ tMax: t.value, uRp: spend, goldNet: net }, winner)) {\n        winner = { tMax: t.value, binding: t.binding, sFood, spend };\n      }\n    }\n    const exact = ceilingAt(winner.sFood, foodClaims(ctx, winner.spend).rp);\n    return { ...winner, tMax: exact.value, binding: exact.binding };\n  }\n  function scoreSite({ neighbours, settings }) {\n    return scoreSiteFrom(prepareSite({ neighbours, settings }));\n  }\n  function scoreSiteFrom(ctx) {\n    const s = ctx.settings;\n    const winner = siteCeiling(ctx);\n    const plan = planSiteAt(ctx, settableTax(winner.tMax)) ?? fallbackPlan(ctx, winner);\n    const required = ctx.structure ? Math.max(0, s.milsovMinBonus ?? 0) : 0;\n    const floor = Math.min(s.tMin ?? 0, plan.tax);\n    const reach = required > 0 && plan.milsovBonus < required && Number.isFinite(plan.tax) ? milsovAtFloor(ctx, { required, floor, ceiling: plan.tax }) : null;\n    return {\n      ...plan,\n      // Ranked at the whole-number rate; `tMaxExact` is the unrounded ceiling.\n      tMax: plan.tax,\n      tMaxExact: winner.tMax,\n      // Named from the exact ceiling.\n      binding: winner.binding,\n      // The highest tax reaching the minimum bonus, when it is not met for free.\n      milsovMinTax: reach ? reach.tax : null,\n      milsovMinBonusAt: reach ? reach.milsovBonus : null,\n      // Not reachable at any tax the user accepts.\n      milsovShortfall: required > 0 && plan.milsovBonus < required && !reach\n    };\n  }\n  function fallbackPlan(ctx, winner) {\n    const { tiles } = foodClaims(ctx, winner.spend);\n    const claimed = new Set(tiles.map((t) => t.idx));\n    const free = ctx.byDistance.filter((t) => !claimed.has(t.idx));\n    const keptUpkeep = milsovUpkeep(ctx.keptStructures);\n    const headroom = milsovHeadroom({\n      tax: winner.tMax,\n      settings: ctx.settings,\n      uRp: winner.spend,\n      buildingsUsed: tiles.length + ctx.keptStructures.length,\n      upkeepUsed: keptUpkeep\n    });\n    return {\n      tax: winner.tMax,\n      tMax: winner.tMax,\n      binding: "food",\n      sFood: winner.sFood,\n      spend: winner.spend,\n      uRp: winner.spend,\n      uGold: claimGold(winner.spend, ctx.settings),\n      goldNet: goldNet({\n        tax: winner.tMax,\n        consumption: ctx.consumption,\n        uGold: claimGold(winner.spend, ctx.settings)\n      }),\n      surplus: null,\n      tiles,\n      free,\n      headroom,\n      milsov: ctx.keptStructures,\n      milsovBonus: ctx.keptHosts.reduce((sum, k) => sum + k.buildingLevel * (MILSOV_BONUS_PER_LEVEL + descriptorBonus(k, ctx.structure)), 0),\n      milsovUpkeep: keptUpkeep,\n      milsovRp: 0,\n      milsovGold: 0,\n      milsovBlocked: ctx.structure ? milsovBlockedBy({\n        hosts: free.filter((t) => !t.water),\n        free,\n        headroom,\n        chancery: ctx.chancery\n      }) : null,\n      resCeiling: Infinity,\n      resBinding: null,\n      resImpossible: false\n    };\n  }\n  function betterPlan(a, b) {\n    if (a.tMax > b.tMax + EPS) return true;\n    if (a.tMax < b.tMax - EPS) return false;\n    if (a.uRp < b.uRp - EPS) return true;\n    if (a.uRp > b.uRp + EPS) return false;\n    return a.goldNet > b.goldNet;\n  }\n\n  // src/settings.js\n  var SETTINGS_FIELDS = [\n    { key: "plots", group: "Settle Tile", label: "Settle Plot Allocation", type: "plots" },\n    {\n      key: "cityConsumption",\n      group: "City Food",\n      label: "Food Consumed per Hour",\n      type: "number",\n      min: 1,\n      max: 1e6,\n      integer: true,\n      fallback: DEFAULT_CITY_CONSUMPTION\n    },\n    { key: "naturesBounty", group: "City Food", label: "Nature\'s Bounty", type: "checkbox" },\n    {\n      key: "natureFrom",\n      group: "City Food",\n      label: "Cast From",\n      type: "caster",\n      hint: `The town that casts Nature\\u2019s Bounty here; the Geomancers\\u2019 Retreats in its profile set the bonus. Lists towns with a profile and a retreat; at most ${NATURES_BOUNTY_BY_RETREATS.length - 1} retreats count.`,\n      enabledWhen: (s) => !!s.naturesBounty\n    },\n    {\n      key: "geomancerRetreats",\n      group: "City Food",\n      label: "Geomancer Retreats",\n      type: "select",\n      parse: "number",\n      options: NATURES_BOUNTY_BY_RETREATS.map((bonus, n) => ({ value: n, label: `${n} (+${bonus}%)` })),\n      enabledWhen: (s) => !!s.naturesBounty && !s.natureFrom\n    },\n    {\n      key: "cityCount",\n      group: "City Food",\n      label: "Number of Cities",\n      type: "number",\n      min: 1,\n      max: 999,\n      integer: true,\n      fallback: 1,\n      shared: true\n    },\n    { key: "isCapital", group: "City Food", label: "This City is the Capital", short: "Capital", type: "checkbox" },\n    // Both are flat additions the research reading contains, so it does not\n    // override them.\n    {\n      key: "allembine",\n      group: "Research",\n      label: `Allembine Research (+${ALLEMBINE_RP}/hr)`,\n      type: "checkbox"\n    },\n    {\n      key: "overflowingInsight",\n      group: "Research",\n      label: `Overflowing Insight (+${OVERFLOWING_INSIGHT_RP}/hr)`,\n      type: "checkbox"\n    },\n    {\n      key: "rpCalibration",\n      group: "Research",\n      label: "Measured Research Output",\n      type: "calibration"\n    },\n    // Drawn as one table, a row per production. The Flourmill is food\'s booster.\n    {\n      key: "resourceBoosters",\n      group: "Production",\n      label: "Booster Buildings at Level 20",\n      type: "boosters"\n    },\n    {\n      key: "flourMill",\n      group: "Production",\n      label: `Flourmill at Level 20 (+${FLOUR_MILL_L20}%)`,\n      type: "checkbox"\n    },\n    {\n      key: "prestige",\n      group: "Production",\n      label: "Prestige Production Boost",\n      type: "prestige"\n    },\n    {\n      key: "resourceMinimums",\n      group: "Production",\n      label: "Minimum Surplus per Hour",\n      type: "minimums"\n    },\n    {\n      key: "resourceImports",\n      group: "Production",\n      label: "Brought In per Hour",\n      type: "imports"\n    },\n    { key: "craftedItems", group: "Crafting", label: "In Constant Production", type: "craftedItems" },\n    {\n      key: "gnomeBrew",\n      group: "Crafting",\n      label: `Gnome Brew (\\u2212${GNOME_BREW_FOOD} food per Beer)`,\n      type: "checkbox",\n      hint: "A discovery each city earns for itself."\n    },\n    {\n      key: "keepFromCrafting",\n      group: "Crafting",\n      label: "Set from Crafting",\n      type: "checkbox",\n      hint: "Fills in Production\\u2019s Keep per hour from what you ticked above, plus any extra. Turn it off to type your own."\n    },\n    {\n      key: "craftingExtraAs",\n      group: "Crafting",\n      label: "Extra As",\n      type: "select",\n      options: [{ value: "amount", label: "Amount per hour" }, { value: "percent", label: "% of crafting use" }],\n      hint: "Amount per hour adds a fixed number. % of crafting use adds a share of what crafting uses."\n    },\n    { key: "craftingExtra", group: "Crafting", label: "Extra", type: "craftingExtra" },\n    {\n      key: "upkeepBuildings",\n      group: "City Buildings",\n      label: "How many of each at level 20",\n      type: "upkeepBuildings"\n    },\n    { key: "rClaim", group: "Sovereignty", label: "Claim Radius", type: "number", min: 1, max: 6, integer: true, fallback: 3 },\n    { key: "milsovStructure", group: "Sovereignty", label: "Military Structure", type: "milsov" },\n    {\n      key: "ownClaimsAvailable",\n      group: "Sovereignty",\n      label: "Treat Your Own Claims as Available",\n      type: "checkbox",\n      shared: true,\n      hint: "On: tiles you claim count as free ground. Off: only the town that holds them can use them. Site Search always leaves them alone."\n    },\n    { key: "tMin", group: "Site Filters", label: "Minimum Tax (%)", type: "number", min: 0, max: 100 },\n    {\n      key: "milsovMinBonus",\n      group: "Site Filters",\n      label: "Minimum Military Bonus (%)",\n      type: "number",\n      min: 0,\n      max: 1e3,\n      integer: true,\n      fallback: 0,\n      hint: "Only sites that can reach this at your Minimum Tax or above. Needs a Military Structure in the Site Search profile.",\n      enabledWhen: (s) => !!s.milsovStructure\n    },\n    { key: "dOther", group: "Site Filters", label: "Minimum Distance to Other Players", type: "number", min: 0, max: 100 },\n    { key: "dOwn", group: "Site Filters", label: "Minimum Distance to Your Cities", type: "number", min: 0, max: 100 },\n    { key: "dAlliance", group: "Site Filters", label: "Minimum Distance to Alliance Towns", type: "number", min: 0, max: 100 },\n    {\n      key: "plotMatch",\n      group: "Site Filters",\n      label: "Match Your Plot Allocation",\n      type: "select",\n      options: [\n        { value: "none", label: "None" },\n        { value: "all", label: "All Plots" },\n        { value: "food", label: "Food Only" }\n      ],\n      hint: "Lists only sites that already have the plots in Site Search\\u2019s Settle Tile: all five, or just the food. Food Only plans each site on its own plots, not the allocation."\n    },\n    {\n      key: "siteTerrains",\n      group: "Site Filters",\n      subsection: "Terrain",\n      label: "Site Tile",\n      type: "terrains",\n      hint: "Only sites on the ticked terrain. None ticked: any terrain."\n    },\n    {\n      key: "surroundTerrains",\n      group: "Site Filters",\n      label: "Surrounding Tiles",\n      type: "terrains",\n      hint: "Only sites with enough of the 8 tiles around them on the ticked terrain. River banks count as Plains. None ticked: any site."\n    },\n    {\n      key: "surroundMin",\n      group: "Site Filters",\n      label: "Minimum on Ticked Terrain (of 8)",\n      type: "number",\n      min: 0,\n      max: 8,\n      integer: true,\n      fallback: 8,\n      hint: "Tiles past the edge of the world don\\u2019t count."\n    },\n    {\n      key: "theme",\n      group: "Display",\n      label: "Theme",\n      type: "select",\n      menu: true,\n      options: [{ value: "ink", label: "Ink" }, { value: "parchment", label: "Parchment" }]\n    },\n    {\n      key: "autoMinimizeOffMap",\n      group: "Display",\n      label: "Minimise when off the World Map",\n      type: "checkbox",\n      menu: true,\n      hint: "Folds the panel to its icon off the World Map, the only page with map data."\n    },\n    {\n      key: "mapOverlay",\n      group: "Display",\n      label: "Mark sites on the World Map",\n      type: "checkbox",\n      menu: true,\n      hint: "Numbers the top ten after a Scan and draws the plan after Optimise, on the game\\u2019s own map."\n    }\n  ];\n  var TOWN_KEYS = SETTINGS_FIELDS.filter((f) => !f.menu && !f.shared && f.group !== "Site Filters").map((f) => f.key);\n  function sitePlanSettings(settings, rs) {\n    return settings.plotMatch === "food" ? { ...settings, plots: rs } : settings;\n  }\n\n  // src/payload.js\n  function tileKey(y, x) {\n    return `${y}|${x}`;\n  }\n  function parseKey(key) {\n    const [y, x] = key.split("|").map(Number);\n    return { x, y };\n  }\n  function parseRs(tile) {\n    if (!tile || typeof tile.rs !== "string") return null;\n    const parts = tile.rs.split("|").map(Number);\n    if (parts.length !== 5 || parts.some(Number.isNaN)) return null;\n    return { wood: parts[0], clay: parts[1], iron: parts[2], stone: parts[3], food: parts[4] };\n  }\n  function foodOf(tile) {\n    const rs = parseRs(tile);\n    return rs ? rs.food : 0;\n  }\n  function basicPlots(rs) {\n    return rs.wood + rs.clay + rs.iron + rs.stone;\n  }\n  var FRESH_WATER = 59;\n  var BANKSIDE = 172;\n  function terrainId(tile) {\n    return tile?.i === FRESH_WATER && foodOf(tile) > 0 ? BANKSIDE : tile?.i;\n  }\n  var WATER_BIOME = 20;\n  function isWaterTile(tile) {\n    if (Number.isFinite(tile?.b)) return tile.b === WATER_BIOME;\n    const rs = parseRs(tile);\n    return !!rs && basicPlots(rs) === 0;\n  }\n  function indexPayload(payload) {\n    const claims = /* @__PURE__ */ new Map();\n    const towns = /* @__PURE__ */ new Map();\n    for (const [key, claim] of Object.entries(payload.s ?? {})) {\n      claims.set(key, claim);\n    }\n    for (const [key, town] of Object.entries(payload.t ?? {})) {\n      towns.set(key, town);\n    }\n    return { claims, towns };\n  }\n  function claimLevel(claim) {\n    const n = Number(claim?.sl);\n    return Number.isInteger(n) && n >= 1 && n <= 5 ? n : null;\n  }\n  function townIdentity(town) {\n    const rec = townRecord(town);\n    return rec ? [rec.TownName, rec.TownId].map((v) => String(v ?? "").trim()).filter(Boolean) : [];\n  }\n  function townPlayer(town) {\n    return String(townRecord(town)?.Player ?? "").trim();\n  }\n  function isTownsClaim(claim, town) {\n    if (!claim || !town) return false;\n    const player = townPlayer(town);\n    if (!player || String(claim.pn ?? "").trim() !== player) return false;\n    const own = townIdentity(town);\n    const names = claim.t && typeof claim.t === "object" ? townIdentity(claim.t) : [String(claim.t ?? "").trim()].filter(Boolean);\n    return names.some((n) => own.includes(n));\n  }\n  function isClaimable(tile, key, idx, settings) {\n    if (!tile || tile.sov !== 1) return false;\n    if (tile.imp || tile.brg) return false;\n    const claim = idx.claims.get(key);\n    if (claim) {\n      return isTownsClaim(claim, settings?.homeTown) || claim.rd === "Yours" && !!settings.ownClaimsAvailable;\n    }\n    return true;\n  }\n  var STRUCTURE_KEY_BY_NAME = new Map(SOV_STRUCTURES.map((s) => [s.name, s.key]));\n  function heldClaim(key, idx, settings) {\n    const claim = idx.claims.get(key);\n    if (!isTownsClaim(claim, settings?.preserveTown)) return { level: 0, structure: null, building: 0 };\n    const level = claimLevel(claim) ?? 0;\n    const building = Number(claim.ss);\n    return {\n      level,\n      structure: level > 0 ? STRUCTURE_KEY_BY_NAME.get(claim.b) ?? null : null,\n      // An unreadable building level is taken to match the claim\'s.\n      building: Number.isInteger(building) && building >= 1 && building <= 5 ? building : level\n    };\n  }\n  function isSettleable(tile) {\n    if (!tile) return false;\n    if (tile.set !== void 0) return tile.set === 1;\n    if (tile.imp || tile.brg || tile.npc || IMPASSABLE_TERRAIN.has(tile.i)) return false;\n    const rs = parseRs(tile);\n    if (isWaterTile(tile) || !rs?.food || !basicPlots(rs)) return false;\n    return tile.sov === 1 && tile.hos === 1;\n  }\n  function matchesPlots(tile, { plotMatch, plots }) {\n    if (plotMatch === "none") return true;\n    const rs = parseRs(tile);\n    const keys = plotMatch === "food" ? ["food"] : PLOT_KEYS;\n    return !!rs && keys.every((p) => rs[p] === plots[p]);\n  }\n  function isCandidateSite(tile, key, idx, settings, towns) {\n    if (!isSettleable(tile)) return { ok: false, reason: "not-settleable" };\n    const terrains = settings.siteTerrains ?? [];\n    if (terrains.length && !terrains.includes(TERRAIN_NAMES[terrainId(tile)]?.[1])) {\n      return { ok: false, reason: "terrain" };\n    }\n    if (!matchesPlots(tile, settings)) return { ok: false, reason: "plots" };\n    if (idx.claims.has(key)) return { ok: false, reason: "already-claimed" };\n    if (idx.towns.has(key)) return { ok: false, reason: "town-tile" };\n    const { x, y } = parseKey(key);\n    for (const t of towns) {\n      const d = Math.sqrt((t.x - x) ** 2 + (t.y - y) ** 2);\n      if (t.own) {\n        if (d < settings.dOwn) return { ok: false, reason: "too-close-own" };\n      } else if (t.ally) {\n        if (d < settings.dAlliance) return { ok: false, reason: "too-close-alliance" };\n      } else if (d < settings.dOther) {\n        return { ok: false, reason: "too-close-other" };\n      }\n    }\n    return { ok: true };\n  }\n  function meetsSurroundings(payload, key, settings) {\n    const terrains = settings.surroundTerrains ?? [];\n    if (!terrains.length) return true;\n    const { x, y } = parseKey(key);\n    let matched = 0;\n    for (let dy = -1; dy <= 1; dy++) {\n      for (let dx = -1; dx <= 1; dx++) {\n        if (dx === 0 && dy === 0) continue;\n        const tile = payload.data[tileKey(y + dy, x + dx)];\n        if (terrains.includes(TERRAIN_NAMES[terrainId(tile)]?.[1])) matched += 1;\n      }\n    }\n    return matched >= settings.surroundMin;\n  }\n  function townRecord(town) {\n    if (!town || typeof town !== "object") return null;\n    const isRecord = (o) => !!o && typeof o === "object" && typeof o.TownName === "string" && o.X !== "" && Number.isFinite(Number(o.X)) && o.Y !== "" && Number.isFinite(Number(o.Y));\n    if (isRecord(town)) return town;\n    for (const v of Object.values(town)) if (isRecord(v)) return v;\n    return null;\n  }\n  function extractTowns(payload) {\n    const out = [];\n    for (const [key, town] of Object.entries(payload.t ?? {})) {\n      const rec = townRecord(town);\n      out.push({\n        ...rec ? { x: Number(rec.X), y: Number(rec.Y) } : parseKey(key),\n        name: rec?.TownName ?? "",\n        own: town && town.rd === "Yours",\n        // Confederates ("Confed ") are kept at a stranger\'s distance.\n        ally: town && town.rd === "Alliance",\n        rd: town && town.rd,\n        key\n      });\n    }\n    return out;\n  }\n  function inWorld(x, y) {\n    return x >= WORLD_MIN_X && x <= WORLD_MAX_X && y >= WORLD_MIN_Y && y <= WORLD_MAX_Y;\n  }\n  function collectNeighbourhood(payload, key, rClaim, idx, settings) {\n    const { x, y } = parseKey(key);\n    const neighbours = [];\n    const missing = [];\n    let ring = 0;\n    for (let dy = -rClaim; dy <= rClaim; dy++) {\n      for (let dx = -rClaim; dx <= rClaim; dx++) {\n        if (dx === 0 && dy === 0) continue;\n        if (!inWorld(x + dx, y + dy)) continue;\n        ring += 1;\n        const nKey = tileKey(y + dy, x + dx);\n        const tile = payload.data[nKey];\n        if (!tile) {\n          missing.push(nKey);\n          continue;\n        }\n        if (!isClaimable(tile, nKey, idx, settings)) continue;\n        const { level: held, structure: heldStructure, building: heldBuilding } = heldClaim(\n          nKey,\n          idx,\n          settings\n        );\n        const claim = idx.claims.get(nKey);\n        neighbours.push({\n          dx,\n          dy,\n          food: foodOf(tile),\n          key: nKey,\n          i: terrainId(tile),\n          water: isWaterTile(tile),\n          // Costs downstream are for the levels above this.\n          held,\n          heldStructure,\n          heldBuilding,\n          // A claim stands here that the plan does not keep and prices as bare\n          // ground.\n          relaid: held === 0 && !!claim,\n          descriptor: descriptorFor(terrainId(tile))\n        });\n      }\n    }\n    return { neighbours, missing, ring };\n  }\n  function neighbourhood(payload, key, rClaim, idx, settings) {\n    const { neighbours, missing } = collectNeighbourhood(payload, key, rClaim, idx, settings);\n    return missing.length ? null : neighbours;\n  }\n\n  // src/focus.js\n  function focusRadius(focus, settings) {\n    return focus?.radius ?? Math.round(settings?.rClaim ?? DEFAULT_SETTINGS.rClaim);\n  }\n  function plotsFromRs(rs) {\n    if (!rs) return null;\n    const plots = {};\n    let total = 0;\n    for (const key of PLOT_KEYS) {\n      const v = rs[key];\n      if (!Number.isFinite(v) || v < 0) return null;\n      plots[key] = Math.round(v);\n      total += plots[key];\n    }\n    return total === PLOT_TOTAL ? plots : null;\n  }\n  function resolvePlots(focus, settings, rs) {\n    const configured = settings.plots;\n    if (focus.useConfiguredPlots) {\n      return {\n        plots: configured,\n        source: "config",\n        note: "Planned on City Configuration\\u2019s plot allocation, not this tile\\u2019s ratings."\n      };\n    }\n    const own = plotsFromRs(rs);\n    if (own) {\n      return {\n        plots: own,\n        source: "tile",\n        note: `Planned on this tile\\u2019s own ratings \\u2014 ${PLOT_KEYS.map((p) => own[p]).join("|")}.`\n      };\n    }\n    return {\n      plots: configured,\n      source: "fallback",\n      note: rs ? `This tile\\u2019s ratings do not total ${PLOT_TOTAL} plots, so the City Configuration allocation was used instead.` : "The payload carries no resource ratings for this tile, so the City Configuration allocation was used instead."\n    };\n  }\n  function keptClaims({ centre, radius, idx, chancery, town }) {\n    const claims = [];\n    let rp = 0;\n    let unknownLevel = 0;\n    let otherTown = 0;\n    for (let dy = -radius; dy <= radius; dy++) {\n      for (let dx = -radius; dx <= radius; dx++) {\n        if (dx === 0 && dy === 0) continue;\n        const key = tileKey(centre.y + dy, centre.x + dx);\n        const claim = idx.claims.get(key);\n        if (!claim) continue;\n        if (!isTownsClaim(claim, town)) {\n          if (claim.rd === "Yours") otherTown += 1;\n          continue;\n        }\n        const level = claimLevel(claim);\n        if (level === null) {\n          unknownLevel += 1;\n          continue;\n        }\n        const d = distance(dx, dy);\n        const up = claimUpkeep(d, level, chancery);\n        claims.push({ dx, dy, d, level, key, rp: up.rp, gold: up.gold });\n        rp += up.rp;\n      }\n    }\n    return { claims, rp, unknownLevel, otherTown };\n  }\n  function centreFacts(tile, key, idx) {\n    const claim = idx.claims.get(key);\n    return {\n      settleable: isSettleable(tile),\n      claimedBy: claim ? claim.rd ?? "someone" : null,\n      isTown: idx.towns.has(key)\n    };\n  }\n  function focusSite({ payload, focus, settings }) {\n    if (!payload || !payload.data) {\n      return {\n        ok: false,\n        reason: "no-payload",\n        message: "No map data on screen yet. Pan or zoom the map, then try again."\n      };\n    }\n    const radius = focusRadius(focus, settings);\n    const key = tileKey(focus.y, focus.x);\n    const centre = payload.data[key];\n    if (!centre) {\n      return {\n        ok: false,\n        reason: "centre-missing",\n        message: `${focus.x}|${focus.y} is off screen. Pan the map over that tile, then try again.`\n      };\n    }\n    const idx = indexPayload(payload);\n    const rs = parseRs(centre);\n    const { plots, source: plotSource, note: plotNote } = resolvePlots(focus, settings, rs);\n    let effective = { ...settings, plots, rClaim: radius };\n    const centreTown = idx.towns.get(key);\n    const homeName = centreTown ? townIdentity(centreTown)[0] : void 0;\n    const homeTown = homeName ? centreTown : null;\n    const preserveTown = focus.preserveSovereignty ? homeTown : null;\n    if (homeTown) effective = { ...effective, homeTown };\n    const kept = preserveTown ? keptClaims({\n      centre: focus,\n      radius,\n      idx,\n      chancery: chanceryFactor(settings),\n      town: preserveTown\n    }) : { claims: [], rp: 0, unknownLevel: 0, otherTown: 0 };\n    const released = homeTown && !preserveTown ? keptClaims({\n      centre: focus,\n      radius,\n      idx,\n      chancery: chanceryFactor(settings),\n      town: homeTown\n    }) : null;\n    if (preserveTown) {\n      const minimums = Object.fromEntries(MINIMUM_KEYS.map((k) => [k, resourceMinimum(effective, k)]));\n      effective = {\n        ...effective,\n        preserveTown,\n        keptClaimRp: kept.rp,\n        keepFromCrafting: false,\n        resourceMinimums: { ...minimums, research: minimums.research + kept.rp }\n      };\n    }\n    const { neighbours, missing, ring } = collectNeighbourhood(payload, key, radius, idx, effective);\n    if (missing.length) {\n      return {\n        ok: false,\n        reason: "incomplete",\n        message: `${missing.length} of the ${ring} tiles within radius ${radius} of ${focus.x}|${focus.y} are off screen. Zoom out or pan so the whole area is on screen, then try again.`,\n        missing: missing.length,\n        ring\n      };\n    }\n    const ctx = prepareSite({ neighbours, settings: effective });\n    const base = scoreSiteFrom(ctx);\n    const plan = planSiteAt(ctx, Math.max(0, base.tMax), { bestEffort: true });\n    return {\n      ok: true,\n      x: focus.x,\n      y: focus.y,\n      key,\n      radius,\n      radiusFromConfig: focus.radius == null,\n      rs,\n      plots,\n      plotSource,\n      plotNote,\n      centre: centreFacts(centre, key, idx),\n      preserving: !!focus.preserveSovereignty,\n      // The centre town\'s name, null where there is none. preserveTown is also\n      // null when not preserving.\n      preserveTown: preserveTown ? homeName : null,\n      homeTown: homeTown ? homeName : null,\n      // The town\'s own claims laid out afresh because preserving was off.\n      released: released ? released.claims.length + released.unknownLevel : 0,\n      neighbours,\n      // The settings this plan was made with, which differ from the form\'s.\n      settings: effective,\n      kept,\n      claimable: neighbours.length,\n      ring,\n      ctx,\n      base,\n      plan,\n      // No tax runs this site; the plan is at 0% with a deficit.\n      holdsNoTax: base.tMax < 0\n    };\n  }\n\n  // src/together.js\n  var EPS2 = 1e-9;\n  var MAX_PASSES = 20;\n  function weakestFirst(a, b) {\n    const av = [...a].sort((x, y) => x - y);\n    const bv = [...b].sort((x, y) => x - y);\n    for (let i = 0; i < av.length; i++) {\n      if (av[i] > bv[i] + EPS2) return 1;\n      if (av[i] < bv[i] - EPS2) return -1;\n    }\n    return 0;\n  }\n  function byTotal(a, b) {\n    const sa = a.reduce((sum, v) => sum + v, 0);\n    const sb = b.reduce((sum, v) => sum + v, 0);\n    return sa > sb + EPS2 ? 1 : sa < sb - EPS2 ? -1 : 0;\n  }\n  function betterTogether(a, b) {\n    const tax = (xs) => xs.filter((s) => s.goal !== "military");\n    const mil = (xs) => xs.filter((s) => s.goal === "military");\n    const steps = [\n      () => byTotal(a.map((s) => Number(s.holds)), b.map((s) => Number(s.holds))),\n      () => weakestFirst(a.map((s) => -s.short), b.map((s) => -s.short)),\n      () => weakestFirst(tax(a).map((s) => s.tax), tax(b).map((s) => s.tax)),\n      () => weakestFirst(tax(a).map((s) => s.taxExact), tax(b).map((s) => s.taxExact)),\n      () => weakestFirst(mil(a).map((s) => s.milsovBonus), mil(b).map((s) => s.milsovBonus)),\n      () => byTotal(tax(a).map((s) => s.milsovBonus), tax(b).map((s) => s.milsovBonus)),\n      () => byTotal(a.map((s) => s.goldNet), b.map((s) => s.goldNet))\n    ];\n    for (const step of steps) {\n      const c = step();\n      if (c) return c > 0;\n    }\n    return false;\n  }\n  function firstRunning(ctx, taxes) {\n    for (const tax of taxes) {\n      const plan = planSiteAt(ctx, tax);\n      if (plan?.runs) return plan;\n    }\n    return null;\n  }\n  function taxRange(from, to, step) {\n    const length = Math.floor((to - from) / step) + 1;\n    return Array.from({ length: length > 0 ? length : 0 }, (_, i) => from + i * step);\n  }\n  function townPlan(town, neighbours, foodMemo) {\n    const ctx = prepareSite({ neighbours, settings: town.settings, foodMemo });\n    const base = scoreSiteFrom(ctx);\n    const { floor } = town;\n    const top = Math.min(100, base.tMax);\n    const gold = resourceMinimum(ctx.settings, "gold") / (GOLD_PER_TAX_POP * ctx.consumption);\n    const lowest = Math.max(0, Math.ceil(gold - EPS2));\n    const military = town.goal === "military";\n    let plan;\n    let closest;\n    if (military) {\n      plan = firstRunning(ctx, taxRange(Math.max(lowest, floor), top, 1));\n      closest = plan ?? firstRunning(ctx, taxRange(top, lowest, -1));\n    } else {\n      const keeps = base.milsovBonus >= floor ? base : lowest <= top ? milsovAtFloor(ctx, { required: floor, floor: lowest, ceiling: top }) : null;\n      plan = !keeps || keeps.runs ? keeps : firstRunning(ctx, taxRange(keeps.tax - 1, lowest, -1));\n      closest = plan ?? firstRunning(ctx, taxRange(lowest, top, 1));\n    }\n    const shown = plan ?? closest ?? base;\n    return {\n      neighbours,\n      ctx,\n      base,\n      plan: shown,\n      score: {\n        goal: town.goal,\n        holds: !!plan,\n        short: plan ? 0 : closest ? floor - (military ? closest.tax : closest.milsovBonus) : Infinity,\n        tax: shown.tax,\n        taxExact: shown === base ? base.tMaxExact : shown.tax,\n        milsovBonus: shown.milsovBonus,\n        structure: ctx.settings.milsovStructure,\n        goldNet: shown.goldNet\n      }\n    };\n  }\n  function eligibility(towns) {\n    const centres = new Set(towns.map((t) => t.key));\n    const kept = /* @__PURE__ */ new Map();\n    towns.forEach((t, i) => {\n      for (const n of t.neighbours) if (n.held > 0) kept.set(n.key, i);\n    });\n    const eligible = /* @__PURE__ */ new Map();\n    towns.forEach((t, i) => {\n      for (const n of t.neighbours) {\n        if (centres.has(n.key)) continue;\n        if (kept.has(n.key) && kept.get(n.key) !== i) continue;\n        if (!eligible.has(n.key)) eligible.set(n.key, []);\n        eligible.get(n.key).push(i);\n      }\n    });\n    return eligible;\n  }\n  function nearestOwners(towns, eligible) {\n    const owner = /* @__PURE__ */ new Map();\n    for (const [key, who] of eligible) {\n      const { x, y } = parseKey(key);\n      const d = (i) => distance(x - towns[i].x, y - towns[i].y);\n      owner.set(key, who.reduce((best, i) => d(i) < d(best) - EPS2 ? i : best));\n    }\n    return owner;\n  }\n  function shareOf(towns, owner, i) {\n    return towns[i].neighbours.filter((n) => owner.get(n.key) === i);\n  }\n  function shareScorer(towns) {\n    const seen = towns.map(() => /* @__PURE__ */ new Map());\n    const memos = towns.map(() => ({}));\n    return (owner, i) => {\n      const neighbours = shareOf(towns, owner, i);\n      const id = neighbours.map((n) => n.key).join(",");\n      if (!seen[i].has(id)) seen[i].set(id, townPlan(towns[i], neighbours, memos[i]).score);\n      return seen[i].get(id);\n    };\n  }\n  var UNBEATABLE = {\n    holds: true,\n    short: 0,\n    tax: 1e15,\n    taxExact: 1e15,\n    milsovBonus: 1e15,\n    goldNet: 1e15\n  };\n  function improve({ score, count, eligible, owner, pairs, onTry }) {\n    const contested = [...eligible.keys()].filter((k) => eligible.get(k).length > 1);\n    let scores = Array.from({ length: count }, (_, i) => score(owner, i));\n    const attempt = (changes) => {\n      onTry?.(contested.map((k) => owner.get(k)));\n      const before = changes.map(([k]) => [k, owner.get(k)]);\n      const touched = /* @__PURE__ */ new Set([...before.map(([, i]) => i), ...changes.map(([, j]) => j)]);\n      for (const [k, j] of changes) owner.set(k, j);\n      const next = scores.slice();\n      for (const i of touched) next[i] = { ...scores[i], ...UNBEATABLE };\n      for (const i of touched) {\n        next[i] = score(owner, i);\n        if (betterTogether(next, scores)) continue;\n        for (const [k, was] of before) owner.set(k, was);\n        return false;\n      }\n      scores = next;\n      return true;\n    };\n    for (let pass = 0, improved = true; improved && pass < MAX_PASSES; pass++) {\n      improved = false;\n      for (const k of contested) {\n        for (const j of eligible.get(k)) {\n          if (j !== owner.get(k) && attempt([[k, j]])) improved = true;\n        }\n      }\n      if (improved || !pairs) continue;\n      const others = (k) => eligible.get(k).filter((j) => j !== owner.get(k));\n      for (let a = 0; a < contested.length; a++) {\n        for (let b = a + 1; b < contested.length; b++) {\n          const [ka, kb] = [contested[a], contested[b]];\n          for (const ja of others(ka)) {\n            for (const jb of others(kb)) {\n              if (attempt([[ka, ja], [kb, jb]])) improved = true;\n            }\n          }\n        }\n      }\n    }\n    return scores;\n  }\n  function planTogether({ payload, towns, focus, onTry }) {\n    const alone = [];\n    for (const t of towns) {\n      const r = focusSite({ payload, focus: { ...focus, x: t.x, y: t.y }, settings: t.settings });\n      if (!r.ok) return { ...r, message: `${t.x}|${t.y}: ${r.message}` };\n      alone.push({ ...r, goal: t.goal ?? "tax", floor: t.floor ?? 0 });\n    }\n    const eligible = eligibility(alone);\n    const nearest = nearestOwners(alone, eligible);\n    const score = shareScorer(alone);\n    const count = alone.length;\n    const starts = [nearest, ...alone.map((_, i) => new Map(\n      [...nearest].map(([k, j]) => [k, eligible.get(k).includes(i) ? i : j])\n    ))];\n    let best = null;\n    for (const start of starts) {\n      const owner2 = new Map(start);\n      const scores = improve({ score, count, eligible, owner: owner2, pairs: false, onTry });\n      if (!best || betterTogether(scores, best.scores)) best = { owner: owner2, scores };\n    }\n    const { owner } = best;\n    improve({ score, count, eligible, owner, pairs: true, onTry });\n    const plans = alone.map((t, i) => townPlan(t, shareOf(alone, owner, i)));\n    const planned = alone.map((r, i) => ({\n      ...r,\n      ...plans[i],\n      alone: townPlan(r, r.neighbours).score,\n      split: score(nearest, i)\n    }));\n    const claimant = /* @__PURE__ */ new Map();\n    plans.forEach((p, i) => {\n      for (const t of [...p.plan.tiles, ...p.plan.milsov]) claimant.set(t.key, i);\n    });\n    const contested = [...eligible].filter(([, who]) => who.length > 1).map(([key]) => ({\n      key,\n      ...parseKey(key),\n      nearest: nearest.get(key),\n      to: claimant.get(key) ?? null\n    }));\n    return { ok: true, towns: planned, contested };\n  }\n\n  // src/worker.js\n  self.onmessage = (e) => {\n    if (e.data.type === "together") together(e.data);\n    else scan(e.data);\n  };\n  var PROGRESS_MS = 100;\n  function together(request) {\n    let tried = 0;\n    let last = -Infinity;\n    const result = planTogether({\n      ...request,\n      onTry(holders) {\n        tried += 1;\n        if (performance.now() - last < PROGRESS_MS) return;\n        last = performance.now();\n        self.postMessage({ type: "progress", tried, holders });\n      }\n    });\n    self.postMessage({ type: "done", result });\n  }\n  function scan({ payload, settings }) {\n    const idx = indexPayload(payload);\n    const towns = extractTowns(payload);\n    const keys = Object.keys(payload.data ?? {});\n    const results = [];\n    let incomplete = 0;\n    let milsovShort = 0;\n    let done = 0;\n    for (const key of keys) {\n      const tile = payload.data[key];\n      if (isCandidateSite(tile, key, idx, settings, towns).ok) {\n        const neighbours = neighbourhood(payload, key, settings.rClaim, idx, settings);\n        if (neighbours === null) {\n          incomplete += 1;\n        } else if (meetsSurroundings(payload, key, settings)) {\n          const rs = parseRs(tile);\n          const plan = scoreSite({ neighbours, settings: sitePlanSettings(settings, rs) });\n          const taxed = plan.tMax >= settings.tMin;\n          if (taxed && plan.milsovShortfall) {\n            milsovShort += 1;\n          } else if (taxed) {\n            results.push({ key, ...parseKey(key), rs, neighbours, ...plan });\n          }\n        }\n      }\n      if (++done % 100 === 0) {\n        self.postMessage({ type: "progress", done, total: keys.length });\n      }\n    }\n    results.sort((a, b) => b.tMax - a.tMax || b.goldNet - a.goldNet);\n    self.postMessage({\n      type: "done",\n      results,\n      incomplete,\n      milsovShort,\n      scanned: keys.length\n    });\n  }\n})();\n'], { type: "text/javascript" })
   );
-  var MILSOV_MAX_LEVEL = 5;
-  var MILSOV_BONUS_PER_LEVEL = 5;
-  var SOV_STRUCTURES = [
-    { key: "trainingGround", name: "Training Ground", type: "production", military: true, unit: "Spear" },
-    { key: "targetRange", name: "Target Range", type: "production", military: true, unit: "Ranged" },
-    { key: "militaryAcademy", name: "Military Academy", type: "production", military: true, unit: "Infantry" },
-    { key: "joustingYard", name: "Jousting Yard", type: "production", military: true, unit: "Cavalry" },
-    { key: "assemblyYard", name: "Assembly Yard", type: "production", military: true, unit: "Siege" },
-    // Crafting structures: not offered, but terrain descriptors name them.
-    { key: "cattleRancher", name: "Cattle Rancher", type: "production" },
-    { key: "bladesmith", name: "Bladesmith", type: "production" },
-    { key: "renderer", name: "Renderer", type: "production" },
-    { key: "farrier", name: "Farrier", type: "production" },
-    { key: "bowyer", name: "Bowyer", type: "production" },
-    { key: "poleturner", name: "Poleturner", type: "production" },
-    { key: "bridlemaker", name: "Bridlemaker", type: "production" },
-    { key: "plateForger", name: "Plate Forger", type: "production" },
-    { key: "armourer", name: "Armourer", type: "production" },
-    { key: "engineeringYard", name: "Engineering Yard", type: "production" },
-    { key: "papermill", name: "Papermill", type: "production" },
-    { key: "brewersYard", name: "Brewer's Yard", type: "production" },
-    { key: "finishingSchool", name: "Finishing School", type: "production" },
-    { key: "loggingCamp", name: "Logging Camp", type: "resource", boosts: "wood" },
-    { key: "earthworks", name: "Earthworks", type: "resource", boosts: "clay" },
-    { key: "mineshaft", name: "Mineshaft", type: "resource", boosts: "iron" },
-    { key: "gravelPit", name: "Gravel Pit", type: "resource", boosts: "stone" },
-    { key: "farmstead", name: "Farmstead", type: "resource", boosts: "food" },
-    { key: "fishery", name: "Fishery", type: "resource", boosts: "food" }
-  ];
-  var SOV_STRUCTURE_BY_KEY = Object.fromEntries(SOV_STRUCTURES.map((s) => [s.key, s]));
-  var MILSOV_STRUCTURES = SOV_STRUCTURES.filter((s) => s.military);
-  var DEFAULT_SOV_STRUCTURE = "trainingGround";
-  var TERRAIN_DESCRIPTORS = {
-    1: { name: "Plains" },
-    2: { name: "Plains" },
-    5: { name: "Plains" },
-    6: { name: "Rich Clay Seam", bonus: 3, product: "Books", building: "Papermill" },
-    7: { name: "Abundant Clay", bonus: 2, product: "Books", building: "Papermill" },
-    8: { name: "Exposed Clay", bonus: 1, product: "Leather Armour", building: "Renderer" },
-    9: { name: "Clay Seam", bonus: 3, product: "Leather Armour", building: "Renderer" },
-    10: { name: "Turned Clay", bonus: 2, product: "Saddles", building: "Bridlemaker" },
-    11: { name: "Heavy Clay Seam", bonus: 1, product: "Saddles", building: "Bridlemaker" },
-    12: { name: "Abundant Crops", bonus: 3, product: "Beer", building: "Brewer's Yard" },
-    13: { name: "Bountiful Land", bonus: 3, product: "Livestock", building: "Cattle Rancher" },
-    14: { name: "Fertile Pasture", bonus: 2, product: "Cavalry Units", building: "Jousting Yard" },
-    15: { name: "Fertile Orchard", bonus: 1, product: "Beer", building: "Brewer's Yard" },
-    16: { name: "Alluvial Plain", bonus: 1, product: "Livestock", building: "Cattle Rancher" },
-    17: { name: "Fertile Ground", bonus: 1, product: "Horses", building: "Farrier" },
-    18: { name: "Lake", water: true },
-    19: { name: "Loch", water: true },
-    20: { name: "Volcanic Peak", impassable: true },
-    21: { name: "Fiery Mountain", impassable: true },
-    22: { name: "Canyon", impassable: true },
-    23: { name: "Swampland", impassable: true },
-    24: { name: "Craggy Peaks", bonus: 3, product: "Chainmail", building: "Armourer" },
-    25: {
-      name: "Bleak Mountains",
-      bonus: 2,
-      product: "Diplomatic Units",
-      building: "Finishing School"
-    },
-    26: { name: "Lonely Peaks", bonus: 1, product: "Platesteel", building: "Plate Forger" },
-    27: { name: "Sharp Crags", bonus: 3, product: "Swords", building: "Bladesmith" },
-    28: { name: "Treacherous Mountains", bonus: 2, product: "Beer", building: "Brewer's Yard" },
-    29: { name: "Mountains", bonus: 1, product: "Swords", building: "Bladesmith" },
-    30: {
-      name: "Scrubland",
-      bonus: 1,
-      product: "Diplomatic Units",
-      building: "Finishing School"
-    },
-    31: { name: "Clearing", bonus: 1, product: "Ranged Units", building: "Target Range" },
-    32: { name: "Tundra", bonus: 1, product: "Spear Units", building: "Training Ground" },
-    33: { name: "Open Plains", bonus: 1, product: "Cavalry Units", building: "Jousting Yard" },
-    34: { name: "Moor", bonus: 1, product: "Infantry Units", building: "Military Academy" },
-    35: { name: "Plains" },
-    36: { name: "Plains" },
-    37: { name: "Plains" },
-    38: { name: "Plains" },
-    39: { name: "Plains" },
-    40: { name: "Standing Stones" },
-    42: { name: "Abandoned Mineshaft" },
-    43: { name: "Ruined Tower" },
-    44: { name: "Ancient Forest" },
-    45: { name: "Dolmen" },
-    46: { name: "Abundant Quarry", bonus: 3, product: "Platesteel", building: "Plate Forger" },
-    47: { name: "Rich Quarry", bonus: 2, product: "Infantry Units", building: "Military Academy" },
-    48: { name: "Wooded Quarry", bonus: 1, product: "Siege Units", building: "Assembly Yard" },
-    49: { name: "Rocky Outcrop", bonus: 3, product: "Horses", building: "Farrier" },
-    50: { name: "Landslip", bonus: 2, product: "Siege Units", building: "Assembly Yard" },
-    51: { name: "Stony Ground", bonus: 1, product: "Chainmail", building: "Armourer" },
-    52: { name: "Thick Forest", bonus: 3, product: "Bows", building: "Bowyer" },
-    53: { name: "Dense Forest", bonus: 2, product: "Ranged Units", building: "Target Range" },
-    54: { name: "Forested Hilltop", bonus: 1, product: "Bows", building: "Bowyer" },
-    55: { name: "Wooded Land", bonus: 3, product: "Spears", building: "Poleturner" },
-    56: { name: "Wooded Glade", bonus: 2, product: "Spear Units", building: "Training Ground" },
-    57: { name: "Light Woods", bonus: 1, product: "Spears", building: "Poleturner" },
-    58: { name: "Plains" },
-    59: { name: "Fresh Water", water: true },
-    66: { name: "Faction Hub", settlement: true },
-    67: { name: "Forbidden", impassable: true },
-    80: { name: "Drumlin" },
-    68: { name: "Barren Wastes", bonus: 3, product: "Spear Units", building: "Training Ground" },
-    69: { name: "Glacier" },
-    70: { name: "Frozen Ground" },
-    71: { name: "Nunatak", bonus: 3, product: "Siege Units", building: "Assembly Yard" },
-    72: {
-      name: "Scoured Bedrock",
-      bonus: 2,
-      product: "Infantry Units",
-      building: "Military Academy"
-    },
-    73: { name: "Icefield" },
-    74: { name: "Glacial Crevasse" },
-    75: { name: "Ice cave" },
-    77: {
-      name: "Rogen Moraine",
-      bonus: 1,
-      product: "Ranged Units",
-      building: "Target Range"
-    },
-    78: { name: "Moraine", bonus: 2, product: "Chainmail", building: "Armourer" },
-    79: { name: "Kame" },
-    81: {
-      name: "Roche Moutonnee",
-      bonus: 1,
-      product: "Chainmail",
-      building: "Armourer"
-    },
-    82: { name: "Ice Holes" },
-    83: { name: "Scrubland" },
-    84: { name: "Permafrost" },
-    85: { name: "Icy Moss" },
-    86: { name: "Frosty Heath" },
-    87: {
-      name: "Lichen",
-      bonus: 1,
-      product: "Livestock",
-      building: "Cattle Rancher"
-    },
-    89: { name: "Swamp", bonus: 2, product: "Bows", building: "Bowyer" },
-    90: { name: "Marsh", bonus: 3, product: "Spears", building: "Poleturner" },
-    91: { name: "Bog" },
-    92: { name: "Mire" },
-    41: { name: "Barrow" },
-    95: { name: "Playa" },
-    101: { name: "Cactus", bonus: 3, product: "Horses", building: "Farrier" },
-    103: { name: "Tropical Foliage", bonus: 1, product: "Bows", building: "Bowyer" },
-    104: { name: "Light Tropical Cover" },
-    105: { name: "Palm Trees", bonus: 1, product: "Spears", building: "Poleturner" },
-    106: { name: "Dense Foliage", bonus: 1, product: "Books", building: "Papermill" },
-    107: { name: "Dense Tropical Forest", bonus: 2, product: "Bows", building: "Bowyer" },
-    108: { name: "Tropical Hilltop" },
-    109: { name: "Monsoon Jungle", bonus: 2, product: "Spear Units", building: "Training Ground" },
-    110: { name: "Jungle" },
-    111: { name: "Damp Jungle" },
-    112: { name: "Dense Jungle", bonus: 2, product: "Spears", building: "Poleturner" },
-    113: { name: "Dense Monsoon Jungle", bonus: 2, product: "Books", building: "Papermill" },
-    114: { name: "Monsoon Hilltop" },
-    115: { name: "Light Rainforest" },
-    116: { name: "Rainforest Canopy", bonus: 3, product: "Bows", building: "Bowyer" },
-    117: { name: "Rainforest" },
-    118: { name: "Dense Rainforest" },
-    119: { name: "Thick Rainforest", bonus: 3, product: "Spears", building: "Poleturner" },
-    120: { name: "Rainforest Hilltop", bonus: 3, product: "Books", building: "Papermill" },
-    121: { name: "Succulents" },
-    122: { name: "Dry tundra" },
-    124: { name: "Faerie Ring" },
-    127: { name: "Stone Circle" },
-    128: { name: "Mountain Cave" },
-    129: { name: "Pyramids" },
-    130: { name: "Sphinx" },
-    139: { name: "Blessed Oak" },
-    142: { name: "Mausoleum" },
-    143: { name: "Dark Forest" },
-    144: { name: "Ancient Lair" },
-    146: { name: "Deserted Wayhouse" },
-    147: { name: "Rockhewn Monastery" },
-    150: { name: "Hidden Temple" },
-    151: { name: "Place of High Sacrifice" },
-    152: { name: "Crooked House" },
-    153: { name: "Deserted Monastery" },
-    156: { name: "Abandoned Campsite" },
-    205: { name: "Glassy Mountain" },
-    209: { name: "Ancient Graveyard" },
-    211: { name: "Dormant Portal" },
-    213: { name: "Fortified Hostel" },
-    214: { name: "Lawstones" },
-    215: { name: "Sacrificial Altar" },
-    217: { name: "Weeping Willow" },
-    222: { name: "Head Statue" },
-    223: { name: "Jungle Standing Stones" },
-    224: { name: "Shattered Head" },
-    // Every terrain the world contains has a row. The ids still missing are named
-    // by the client but appear nowhere in the world.
-    3: { name: "Plains" },
-    63: { name: "Light Woods", bonus: 1, product: "Spears", building: "Poleturner" },
-    64: { name: "Rocky Outcrop", bonus: 3, product: "Horses", building: "Farrier" },
-    65: { name: "Clay Seam", bonus: 3, product: "Leather Armour", building: "Renderer" },
-    76: { name: "Tarn" },
-    88: { name: "Petrified Forest" },
-    93: { name: "Sand Dune" },
-    94: { name: "Oasis", bonus: 3, product: "Livestock", building: "Cattle Rancher" },
-    96: { name: "Yardang" },
-    97: { name: "Mesa", bonus: 3, product: "Platesteel", building: "Plate Forger" },
-    98: { name: "Rocky Mountain" },
-    99: { name: "Hamada (Stone Plateau)" },
-    100: { name: "Reg (Gravel Plain)" },
-    102: { name: "Wadi" },
-    60: { name: "Tidal Water", water: true },
-    61: { name: "Shallow Salt Water", water: true },
-    62: { name: "Ocean", water: true },
-    172: { name: "Bankside" },
-    173: { name: "Beach" },
-    174: { name: "Shallow Coastline" },
-    175: { name: "Coast" },
-    198: { name: "Dead Water", water: true },
-    // Volcanic terrains: zero on every plot, but passable, unlike i:20-23.
-    199: { name: "Obsidian Mountain" },
-    200: { name: "Glassy Crag" },
-    201: { name: "Volcanic Mountain" },
-    202: { name: "Lava Peak" },
-    203: { name: "Active Peak" },
-    204: { name: "Emerging Mountaintop" },
-    206: { name: "Lava Pool" },
-    207: { name: "Magma Rift" },
-    194: { name: "Scorched Forest" },
-    195: { name: "Petrified Forest" },
-    196: { name: "Deadvlei Forest" },
-    123: { name: "Geyser" },
-    131: { name: "Obelisk" },
-    135: { name: "Heroic Human Statue" },
-    145: { name: "Abandoned Lodge" },
-    148: { name: "House of the Spirits" },
-    149: { name: "Forgotten Temple" },
-    155: { name: "Gypsy Campsite" },
-    157: { name: "Fortune Teller" },
-    158: { name: "Fortress of Shadows" },
-    161: { name: "Temple of Reason" },
-    162: { name: "Steamtastic Brewery" },
-    163: { name: "Brewery Outbuildings" },
-    164: { name: "Cylindroconical Vessels" },
-    167: { name: "Altar of Water" },
-    168: { name: "Altar of Fire" },
-    169: { name: "Altar of Air" },
-    170: { name: "Altar of Earth" },
-    197: { name: "Parched Bones" },
-    208: { name: "Abandoned Lair" },
-    210: { name: "Broken Tower" },
-    212: { name: "Fallen Dwarfhold" },
-    216: { name: "Tiki Pole" },
-    218: { name: "Crumbling Lighthouse" },
-    219: { name: "Fisherman's Hut" },
-    221: { name: "Ferry Post" }
-  };
-  var TERRAIN_NAMES = [
-    null,
-    // 0 - unused; the client's array starts at 1
-    ["Plains", "Plains"],
-    // 1
-    ["Plains", "Plains"],
-    // 2
-    ["Plains", "Plains"],
-    // 3
-    ["Town", "Buildings"],
-    // 4
-    ["Plains", "Plains"],
-    // 5
-    ["Rich Clay Seam", "Large Hill"],
-    // 6
-    ["Abundant Clay", "Large Hill"],
-    // 7
-    ["Exposed Clay", "Small Hill"],
-    // 8
-    ["Clay Seam", "Small Hill"],
-    // 9
-    ["Turned Clay", "Large Hill"],
-    // 10
-    ["Heavy Clay Seam", "Small Hill"],
-    // 11
-    ["Abundant Crops", "Plains"],
-    // 12
-    ["Bountiful Land", "Plains"],
-    // 13
-    ["Fertile Pasture", "Plains"],
-    // 14
-    ["Fertile Orchard", "Plains"],
-    // 15
-    ["Alluvial Plain", "Plains"],
-    // 16
-    ["Fertile Ground", "Plains"],
-    // 17
-    ["Lake", "Small Hill"],
-    // 18
-    ["Loch", "Small Hill"],
-    // 19
-    ["Volcanic Peak", "Impassable"],
-    // 20
-    ["Fiery Mountain", "Impassable"],
-    // 21
-    ["Canyon", "Impassable"],
-    // 22
-    ["Swampland", "Impassable"],
-    // 23
-    ["Craggy Peaks", "Large Mountain"],
-    // 24
-    ["Bleak Mountains", "Large Mountain"],
-    // 25
-    ["Lonely Peaks", "Large Mountain"],
-    // 26
-    ["Sharp Crags", "Small Mountain"],
-    // 27
-    ["Treacherous Mountains", "Small Mountain"],
-    // 28
-    ["Mountains", "Small Mountain"],
-    // 29
-    ["Scrubland", "Plains"],
-    // 30
-    ["Clearing", "Plains"],
-    // 31
-    ["Tundra", "Plains"],
-    // 32
-    ["Open Plains", "Plains"],
-    // 33
-    ["Moor", "Plains"],
-    // 34
-    ["Plains", "Plains"],
-    // 35
-    ["Plains", "Plains"],
-    // 36
-    ["Plains", "Plains"],
-    // 37
-    ["Plains", "Plains"],
-    // 38
-    ["Plains", "Plains"],
-    // 39
-    ["Standing Stones", "Plains"],
-    // 40
-    ["Barrow", "Small Hill"],
-    // 41
-    ["Abandoned Mineshaft", "Large Mountain"],
-    // 42
-    ["Ruined Tower", "Buildings"],
-    // 43
-    ["Ancient Forest", "Large Forest"],
-    // 44
-    ["Dolmen", "Plains"],
-    // 45
-    ["Abundant Quarry", "Small Mountain"],
-    // 46
-    ["Rich Quarry", "Small Mountain"],
-    // 47
-    ["Wooded Quarry", "Large Hill"],
-    // 48
-    ["Rocky Outcrop", "Large Hill"],
-    // 49
-    ["Landslip", "Small Hill"],
-    // 50
-    ["Stony Ground", "Large Hill"],
-    // 51
-    ["Thick Forest", "Large Forest"],
-    // 52
-    ["Dense Forest", "Large Forest"],
-    // 53
-    ["Forested Hilltop", "Large Forest"],
-    // 54
-    ["Wooded Land", "Small Forest"],
-    // 55
-    ["Wooded Glade", "Small Forest"],
-    // 56
-    ["Light Woods", "Small Forest"],
-    // 57
-    ["Plains", "Plains"],
-    // 58
-    ["Fresh Water", "Fresh Water"],
-    // 59
-    ["Tidal Water", "Tidal Water"],
-    // 60
-    ["Shallow Salt Water", "Shallow Salt Water"],
-    // 61
-    ["Ocean", "Ocean"],
-    // 62
-    ["Light Woods", "Small Forest"],
-    // 63
-    ["Rocky Outcrop", "Large Hill"],
-    // 64
-    ["Clay Seam", "Small Hill"],
-    // 65
-    ["Faction Hub", "Buildings"],
-    // 66
-    ["Forbidden", "Buildings"],
-    // 67
-    ["Barren Wastes", "Plains"],
-    // 68
-    ["Glacier", "Small Hill"],
-    // 69
-    ["Frozen Ground", "Plains"],
-    // 70
-    ["Nunatak", "Small Mountain"],
-    // 71
-    ["Scoured Bedrock", "Large Hill"],
-    // 72
-    ["Icefield", "Plains"],
-    // 73
-    ["Glacial Crevasse", "Large Hill"],
-    // 74
-    ["Ice cave", "Small Mountain"],
-    // 75
-    ["Tarn", "Small Hill"],
-    // 76
-    ["Rogen Moraine", "Large Hill"],
-    // 77
-    ["Moraine", "Small Mountain"],
-    // 78
-    ["Kame", "Small Hill"],
-    // 79
-    ["Drumlin", "Large Hill"],
-    // 80
-    ["Roche Moutonnee", "Small Mountain"],
-    // 81
-    ["Ice Holes", "Plains"],
-    // 82
-    ["Scrubland", "Plains"],
-    // 83
-    ["Permafrost", "Plains"],
-    // 84
-    ["Icy Moss", "Plains"],
-    // 85
-    ["Frosty Heath", "Plains"],
-    // 86
-    ["Lichen", "Plains"],
-    // 87
-    ["Petrified Forest", "Small Forest"],
-    // 88
-    ["Swamp", "Small Hill"],
-    // 89
-    ["Marsh", "Large Hill"],
-    // 90
-    ["Bog", "Small Mountain"],
-    // 91
-    ["Mire", "Large Mountain"],
-    // 92
-    ["Sand Dune", "Large Hill"],
-    // 93
-    ["Oasis", "Small Forest"],
-    // 94
-    ["Playa", "Plains"],
-    // 95
-    ["Yardang", "Small Hill"],
-    // 96
-    ["Mesa", "Large Mountain"],
-    // 97
-    ["Rocky Mountain", "Small Mountain"],
-    // 98
-    ["Hamada (Stone Plateau)", "Large Hill"],
-    // 99
-    ["Reg (Gravel Plain)", "Plains"],
-    // 100
-    ["Cactus", "Plains"],
-    // 101
-    ["Wadi", "Plains"],
-    // 102
-    ["Tropical Foliage", "Small Forest"],
-    // 103
-    ["Light Tropical Cover", "Small Forest"],
-    // 104
-    ["Palm Trees", "Small Forest"],
-    // 105
-    ["Dense Foliage", "Large Forest"],
-    // 106
-    ["Dense Tropical Forest", "Large Forest"],
-    // 107
-    ["Tropical Hilltop", "Large Forest"],
-    // 108
-    ["Monsoon Jungle", "Small Forest"],
-    // 109
-    ["Jungle", "Small Forest"],
-    // 110
-    ["Damp Jungle", "Small Forest"],
-    // 111
-    ["Dense Jungle", "Large Forest"],
-    // 112
-    ["Dense Monsoon Jungle", "Large Forest"],
-    // 113
-    ["Monsoon Hilltop", "Large Forest"],
-    // 114
-    ["Light Rainforest", "Small Forest"],
-    // 115
-    ["Rainforest Canopy", "Small Forest"],
-    // 116
-    ["Rainforest", "Small Forest"],
-    // 117
-    ["Dense Rainforest", "Large Forest"],
-    // 118
-    ["Thick Rainforest", "Large Forest"],
-    // 119
-    ["Rainforest Hilltop", "Large Forest"],
-    // 120
-    ["Succulents", "Plains"],
-    // 121
-    ["Dry tundra", "Plains"],
-    // 122
-    ["Geyser", "Plains"],
-    // 123
-    ["Faerie Ring", "Plains"],
-    // 124
-    ["Cairn", "Small Mountain"],
-    // 125
-    ["Lighthouse", "Buildings"],
-    // 126
-    ["Stone Circle", "Plains"],
-    // 127
-    ["Mountain Cave", "Large Mountain"],
-    // 128
-    ["Pyramids", "Buildings"],
-    // 129
-    ["Sphinx", "Plains"],
-    // 130
-    ["Obelisk", "Plains"],
-    // 131
-    ["Clock Tower", "Buildings"],
-    // 132
-    ["Column", "Plains"],
-    // 133
-    ["Dragon Monument", "Plains"],
-    // 134
-    ["Heroic Human Statue", "Plains"],
-    // 135
-    ["Elf Monument", "Plains"],
-    // 136
-    ["Dwarf Monument", "Plains"],
-    // 137
-    ["Orc Monument", "Plains"],
-    // 138
-    ["Blessed Oak", "Large Forest"],
-    // 139
-    ["Ornamental Gardens", "Plains"],
-    // 140
-    ["Ornamental Gardens", "Plains"],
-    // 141
-    ["Mausoleum", "Buildings"],
-    // 142
-    ["Dark Forest", "Large Forest"],
-    // 143
-    ["Ancient Lair", "Small Mountain"],
-    // 144
-    ["Abandoned Lodge", "Buildings"],
-    // 145
-    ["Deserted Wayhouse", "Buildings"],
-    // 146
-    ["Rockhewn Monastery", "Buildings"],
-    // 147
-    ["House of the Spirits", "Buildings"],
-    // 148
-    ["Forgotten Temple", "Buildings"],
-    // 149
-    ["Hidden Temple", "Buildings"],
-    // 150
-    ["Place of High Sacrifice", "Buildings"],
-    // 151
-    ["Crooked House", "Buildings"],
-    // 152
-    ["Deserted Monastery", "Buildings"],
-    // 153
-    ["Dark Temple", "Buildings"],
-    // 154
-    ["Gypsy Campsite", "Plains"],
-    // 155
-    ["Abandoned Campsite", "Plains"],
-    // 156
-    ["Fortune Teller", "Plains"],
-    // 157
-    ["Fortress of Shadows", "Buildings"],
-    // 158
-    ["Ancient Claws", "Buildings"],
-    // 159
-    ["Gathering Place", "Plains"],
-    // 160
-    ["Temple of Reason", "Buildings"],
-    // 161
-    ["Steamtastic Brewery", "Buildings"],
-    // 162
-    ["Brewery Outbuildings", "Buildings"],
-    // 163
-    ["Cylindroconical Vessels", "Buildings"],
-    // 164
-    ["Mystic Tomb", "Buildings"],
-    // 165
-    ["Corrupted Land", "Large Forest"],
-    // 166
-    ["Altar of Water", "Large Forest"],
-    // 167
-    ["Altar of Fire", "Plains"],
-    // 168
-    ["Altar of Air", "Large Hill"],
-    // 169
-    ["Altar of Earth", "Large Mountain"],
-    // 170
-    ["Activated Standing Stones", "Plains"],
-    // 171
-    ["Bankside", "Plains"],
-    // 172
-    ["Beach", "Plains"],
-    // 173
-    ["Shallow Coastline", "Plains"],
-    // 174
-    ["Coast", "Plains"],
-    // 175
-    ["Coniferous Thick Forest", "Large Forest"],
-    // 176
-    ["Coniferous Dense Forest", "Large Forest"],
-    // 177
-    ["Coniferous Forested Hilltop", "Large Forest"],
-    // 178
-    ["Coniferous Wooded Land", "Small Forest"],
-    // 179
-    ["Coniferous Wooded Glade", "Small Forest"],
-    // 180
-    ["Coniferous Light Woods", "Small Forest"],
-    // 181
-    ["Snowy Thick Forest", "Large Forest"],
-    // 182
-    ["Snowy Dense Forest", "Large Forest"],
-    // 183
-    ["Snowy Forested Hilltop", "Large Forest"],
-    // 184
-    ["Snowy Wooded Land", "Small Forest"],
-    // 185
-    ["Snowy Wooded Glade", "Small Forest"],
-    // 186
-    ["Snowy Light Woods", "Small Forest"],
-    // 187
-    ["Temperate Thick Forest", "Large Forest"],
-    // 188
-    ["Temperate Dense Forest", "Large Forest"],
-    // 189
-    ["Temperate Forested Hilltop", "Large Forest"],
-    // 190
-    ["Temperate Wooded Land", "Small Forest"],
-    // 191
-    ["Temperate Wooded Glade", "Small Forest"],
-    // 192
-    ["Temperate Light Woods", "Small Forest"],
-    // 193
-    ["Scorched Forest", "Large Forest"],
-    // 194
-    ["Petrified Forest", "Large Forest"],
-    // 195
-    ["Deadvlei Forest", "Large Forest"],
-    // 196
-    ["Parched Bones", "Plains"],
-    // 197
-    ["Dead Water", "Ocean"],
-    // 198
-    ["Obsidian Mountain", "Obsidian Mountains"],
-    // 199
-    ["Glassy Crag", "Obsidian Mountains"],
-    // 200
-    ["Volcanic Mountain", "Obsidian Mountains"],
-    // 201
-    ["Lava Peak", "Obsidian Mountains"],
-    // 202
-    ["Active Peak", "Obsidian Mountains"],
-    // 203
-    ["Emerging Mountaintop", "Obsidian Mountains"],
-    // 204
-    ["Glassy Mountain", "Obsidian Mountains"],
-    // 205
-    ["Lava Pool", "Obsidian Mountains"],
-    // 206
-    ["Magma Rift", "Obsidian Mountains"],
-    // 207
-    ["Abandoned Lair", "Buildings"],
-    // 208
-    ["Ancient Graveyard", "Buildings"],
-    // 209
-    ["Broken Tower", "Buildings"],
-    // 210
-    ["Dormant Portal", "Buildings"],
-    // 211
-    ["Fallen Dwarfhold", "Buildings"],
-    // 212
-    ["Fortified Hostel", "Buildings"],
-    // 213
-    ["Lawstones", "Buildings"],
-    // 214
-    ["Sacrificial Altar", "Buildings"],
-    // 215
-    ["Tiki Pole", "Small Forest"],
-    // 216
-    ["Weeping Willow", "Small Forest"],
-    // 217
-    ["Crumbling Lighthouse", "Buildings"],
-    // 218
-    ["Fisherman's Hut", "Buildings"],
-    // 219
-    ["Seahenge", "Buildings"],
-    // 220
-    ["Ferry Post", "Buildings"],
-    // 221
-    ["Head Statue", "Buildings"],
-    // 222
-    ["Jungle Standing Stones", "Buildings"],
-    // 223
-    ["Shattered Head", "Buildings"],
-    // 224
-    ["Shipwreck", "Buildings"],
-    // 225
-    ["Shipwreck", "Buildings"],
-    // 226
-    ["Shipwreck", "Buildings"],
-    // 227
-    ["Shipwreck", "Buildings"],
-    // 228
-    ["Shipwreck", "Buildings"]
-    // 229
-  ];
-  var IMPASSABLE_TERRAIN = /* @__PURE__ */ new Set([18, 19, 20, 21, 22, 23]);
-  var NODE_CLASS_TERRAIN = /* @__PURE__ */ new Set([40, 41, 42, 43, 44, 45]);
-  var SOV_STRUCTURE_BY_NAME = new Map(SOV_STRUCTURES.map((s) => [s.name, s]));
-  function descriptorFor(i) {
-    const named = TERRAIN_NAMES[i];
-    const entry = TERRAIN_DESCRIPTORS[i];
-    if (!named && !entry) return null;
-    const base = {
-      i,
-      name: named?.[0] ?? entry.name,
-      nodeClass: NODE_CLASS_TERRAIN.has(i) || void 0
-    };
-    if (!entry) return { ...base, bonusUnread: true, sovKey: null };
-    return {
-      ...entry,
-      ...base,
-      sovKey: SOV_STRUCTURE_BY_NAME.get(entry.building)?.key ?? null
-    };
+  function startWorker(message, onReply, onError) {
+    const started = new Worker(workerUrl);
+    started.onmessage = (e) => onReply(e.data);
+    started.onerror = onError;
+    started.postMessage(message);
+    return started;
   }
-  var BASIC_RESOURCES = ["wood", "clay", "iron", "stone"];
-  var RESOURCE_BOOSTER_BONUS = 40;
-  var UPKEEP_BUILDINGS = [
-    { key: "spearmensBillets", group: "Military", name: "Spearmens' Billets", consumes: { clay: 2700, iron: 1100 } },
-    { key: "archersField", group: "Military", name: "Archers' Field", consumes: { wood: 2700, iron: 1100 } },
-    { key: "infantryQuarters", group: "Military", name: "Infantry Quarters", consumes: { iron: 1100, stone: 2700 } },
-    { key: "cavalryParadeGround", group: "Military", name: "Cavalry Parade Ground", consumes: { wood: 1100, clay: 2700 } },
-    { key: "arcticWarfareCollege", group: "Military", name: "Arctic Warfare College", consumes: { iron: 1e3, stone: 2300 } },
-    { key: "desertWarfareCollege", group: "Military", name: "Desert Warfare College", consumes: { clay: 2300, stone: 1e3 } },
-    { key: "jungleWarfareCollege", group: "Military", name: "Jungle Warfare College", consumes: { wood: 2300, clay: 1e3 } },
-    { key: "scoutsLookout", group: "Diplomacy", name: "Scouts' Lookout", consumes: { wood: 700, clay: 1500 } },
-    { key: "spiesHideout", group: "Diplomacy", name: "Spies' Hideout", consumes: { wood: 700, clay: 1100, stone: 1100 } },
-    { key: "thievesDen", group: "Diplomacy", name: "Thieves' Den", consumes: { wood: 1700, clay: 1100, iron: 1700 } },
-    { key: "saboteursSanctuary", group: "Diplomacy", name: "Saboteurs' Sanctuary", consumes: { wood: 2700, clay: 1500 } },
-    { key: "assassinsAbode", group: "Diplomacy", name: "Assassins' Abode", consumes: { iron: 3100, stone: 1900 } },
-    { key: "foreignOffice", group: "Diplomacy", name: "Foreign Office", consumes: { clay: 400, iron: 800, stone: 1600 } },
-    { key: "runemastersGrounding", group: "Magic", name: "Runemasters' Grounding", consumes: { clay: 900, stone: 1700 } },
-    // Separate from geomancerRetreats: Nature's Bounty can be cast from another city.
-    { key: "geomancersRetreat", group: "Magic", name: "Geomancers' Retreat", consumes: { wood: 700, clay: 2300, stone: 1500 } },
-    {
-      key: "chanceryOfEstates",
-      group: "Sovereignty",
-      name: "Chancery of Estates",
-      consumes: { wood: 800, clay: 3200, stone: 1600 },
-      hint: \`Also takes \${CHANCERY_DISCOUNT_L20 * 100}% off the first level of every claim, and each further one half as much again.\`
-    },
-    { key: "tradeOffice", group: "Trade", name: "Trade Office", consumes: { wood: 2800, clay: 690, stone: 1580 } }
-  ];
-  var CRAFTED_ITEMS = [
-    { key: "horses", name: "Horses", building: "Paddock", seconds: 4800, uses: { wood: 20, iron: 5, food: 60, gold: 7 } },
-    { key: "livestock", name: "Livestock", building: "Common Ground", seconds: 4200, uses: { wood: 20, food: 40, gold: 5 } },
-    { key: "beer", name: "Beer", building: "Brewery", seconds: 2400, uses: { wood: 10, clay: 5, iron: 5, food: 25, gold: 1 } },
-    { key: "books", name: "Books", building: "Book Binder", seconds: 6e3, uses: { wood: 30, research: 25, gold: 5 } },
-    { key: "spears", name: "Spears", building: "Spearmaker", seconds: 2700, uses: { wood: 30, clay: 5, iron: 20, gold: 1 } },
-    { key: "swords", name: "Swords", building: "Blacksmith", seconds: 3600, uses: { wood: 30, clay: 15, iron: 40, stone: 5, gold: 2 } },
-    { key: "bows", name: "Bows", building: "Fletcher", seconds: 4200, uses: { wood: 50, clay: 5, iron: 15, gold: 2 } },
-    { key: "saddles", name: "Saddles", building: "Saddlemaker", seconds: 4800, uses: { wood: 10, clay: 5, iron: 10, gold: 5, livestock: 2 } },
-    { key: "leatherArmour", name: "Leather Armour", building: "Tannery", seconds: 3300, uses: { wood: 10, clay: 5, iron: 15, gold: 3, livestock: 1 } },
-    { key: "chainmail", name: "Chainmail", building: "Blacksmith", seconds: 4800, uses: { wood: 50, clay: 15, iron: 60, gold: 4 } },
-    { key: "plateArmour", name: "Plate Armour", building: "Forge", seconds: 5400, uses: { wood: 60, clay: 20, iron: 80, gold: 7 } },
-    {
-      key: "siegeBlocks",
-      name: "Siege Blocks",
-      building: "Siege Workshop",
-      seconds: 14400,
-      uses: { wood: 100, clay: 40, iron: 70, stone: 100, gold: 12, livestock: 2, books: 1 }
-    }
-  ];
-  var CRAFTING_SPEED_L20 = 10;
-  var GNOME_BREW_FOOD = 5;
-  var BUILDING_POPULATION = Object.fromEntries([
-    [2e3, ["Trade Office"]],
-    [1796, ["Archers' Field", "Cavalry Parade Ground", "Infantry Quarters", "Spearmens' Billets"]],
-    [1510, ["Merchant's Guild"]],
-    [1497, [
-      "Carpentry",
-      "Foundry",
-      "Kiln",
-      "Stonemason",
-      "Blacksmith",
-      "Book Binder",
-      "Fletcher",
-      "Forge",
-      "Saddlemaker",
-      "Siege Workshop",
-      "Spearmaker",
-      "Tannery",
-      "Bowyer",
-      "Chain Armourer",
-      "Horse Trainer",
-      "Leather Armourer",
-      "Plate Armourer",
-      "Spearsmith",
-      "Swordsmith",
-      "Herbalist's Guild",
-      "Miner's Guild",
-      "Skinner's Guild",
-      "Common Ground",
-      "Consulate",
-      "Mage Tower",
-      "Paddock",
-      "Tavern"
-    ]],
-    [898, [
-      "Assassins' Abode",
-      "Foreign Office",
-      "Saboteurs' Sanctuary",
-      "Scouts' Lookout",
-      "Spies' Hideout",
-      "Thieves' Den",
-      "Geomancers' Retreat",
-      "Runemasters' Grounding"
-    ]],
-    [449, ["Chancery of Estates"]],
-    [370, ["Warehouse"]],
-    [328, ["Architects' Office"]],
-    [40, ["Brewery", "Arctic Warfare College", "Desert Warfare College", "Jungle Warfare College"]],
-    [37, [
-      "Barracks",
-      "Library",
-      "Marketplace",
-      "Storehouse",
-      "Vault",
-      "Lumberjack",
-      "Clay Pit",
-      "Iron Mine",
-      "Quarry",
-      "Farmyard"
-    ]],
-    [16, ["Flourmill"]],
-    [4, ["Cottage"]],
-    [0, ["Wall"]]
-  ].flatMap(([population, names]) => names.map((name) => [name, population])));
-  var BASIC_YIELD_L20 = 2538;
-  var PRESTIGE_PRODUCTION_BONUS = 20;
-  var PRESTIGE_KEYS = [...BASIC_RESOURCES, "food", "research"];
-  var MINIMUM_KEYS = [...BASIC_RESOURCES, "food", "research", "gold"];
-  var IMPORT_KEYS = [...BASIC_RESOURCES, "food"];
-  var DEFAULT_CITY_CONSUMPTION = 30800;
-  var FLOUR_MILL_L20 = 40;
-  var NATURES_BOUNTY_BY_RETREATS = [8, 16, 20, 22, 23];
-  var FAMINE_MANAGEMENT = 10;
-  var SOIL_ENRICHMENT = 15;
-  var LIBRARY_BASE_RP_L20 = 1013;
-  var LIBRARY_LEVEL = 20;
-  var ALLEMBINE_RP_PER_LIBRARY_LEVEL = 5;
-  var ALLEMBINE_RP = ALLEMBINE_RP_PER_LIBRARY_LEVEL * LIBRARY_LEVEL;
-  var OVERFLOWING_INSIGHT_FRACTION = 0.5;
-  var OVERFLOWING_INSIGHT_RP = LIBRARY_BASE_RP_L20 * OVERFLOWING_INSIGHT_FRACTION;
-  var PLOT_KEYS = ["wood", "clay", "iron", "stone", "food"];
-  var DEFAULT_SETTINGS = {
-    tMin: 50,
-    plots: { wood: 5, clay: 5, iron: 5, stone: 3, food: 7 },
-    // must sum to 25
-    cityConsumption: DEFAULT_CITY_CONSUMPTION,
-    flourMill: true,
-    // Nature's Bounty at two retreats matches the 22,400 food baseline the model
-    // is calibrated against.
-    naturesBounty: true,
-    geomancerRetreats: 2,
-    // The x|y of the town profile casting Nature's Bounty, whose Geomancers'
-    // Retreats then stand in for geomancerRetreats; null sets them by hand.
-    natureFrom: null,
-    cityCount: 1,
-    isCapital: false,
-    allembine: true,
-    overflowingInsight: false,
-    // { observedRpPerHour, atTax, prestige } back-solves the library base.
-    // \`prestige\` is whether the boost was running when the reading was taken.
-    rpCalibration: null,
-    resourceBoosters: { wood: false, clay: false, iron: false, stone: false },
-    upkeepBuildings: Object.fromEntries(UPKEEP_BUILDINGS.map((b) => [b.key, 0])),
-    // Surplus per hour the plan must leave free. Food is counted after what the
-    // city eats, research after what the claims cost.
-    resourceMinimums: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 },
-    // Which CRAFTED_ITEMS are in constant production.
-    craftedItems: Object.fromEntries(CRAFTED_ITEMS.map((i) => [i.key, false])),
-    gnomeBrew: false,
-    // On, what crafting uses and craftingExtra stand in for resourceMinimums. Off
-    // by default, or a profile saved without it would lose the minimums typed in.
-    keepFromCrafting: false,
-    craftingExtraAs: "amount",
-    // Kept on top of what crafting uses: per hour, or as a percentage of it.
-    craftingExtra: {
-      amount: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 },
-      percent: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0, research: 0, gold: 0 }
-    },
-    // Brought in per hour, by trade or from your other towns.
-    resourceImports: { wood: 0, clay: 0, iron: 0, stone: 0, food: 0 },
-    prestige: {
-      wood: false,
-      clay: false,
-      iron: false,
-      stone: false,
-      food: false,
-      research: false
-    },
-    rClaim: 2,
-    maxBuildings: 20,
-    dOther: 10,
-    dOwn: 3,
-    // Confederates are not allies here, and use dOther.
-    dAlliance: 3,
-    // Which of a site's own plots must already match \`plots\`: 'none', 'all' or 'food'.
-    plotMatch: "none",
-    // SETTLE_TERRAINS a site must stand on; empty allows any.
-    siteTerrains: [],
-    // At least surroundMin of the eight tiles around a site must be on one of
-    // surroundTerrains; empty allows any.
-    surroundTerrains: [],
-    surroundMin: 8,
-    // Key into SOV_STRUCTURES; null plans food only.
-    milsovStructure: null,
-    // Sites below this military bonus are not listed; it never changes a plan.
-    milsovMinBonus: 0,
-    ownClaimsAvailable: false,
-    theme: "ink",
-    autoMinimizeOffMap: true,
-    mapOverlay: true
-  };
-
-  // src/scoring.js
-  var EPS = 1e-9;
-  function settableTax(t) {
-    return Number.isFinite(t) ? Math.floor(t) : t;
-  }
-  function computeK(foodPlots) {
-    return foodPlots * FARM_YIELD_L20 / 100;
-  }
-  function computeBOther(s) {
-    let b = prestigeBonus(s, "food");
-    if (s.flourMill) b += FLOUR_MILL_L20;
-    if (s.naturesBounty) {
-      const retreats = Math.min(s.geomancerRetreats ?? 0, 4);
-      b += NATURES_BOUNTY_BY_RETREATS[retreats];
-    }
-    if (s.isCapital) {
-      if ((s.cityCount ?? 1) >= 10) b += FAMINE_MANAGEMENT;
-      if ((s.cityCount ?? 1) >= 30) b += SOIL_ENRICHMENT;
-    }
-    return b;
-  }
-  function computeConsumption(s) {
-    return Number.isFinite(s.cityConsumption) ? s.cityConsumption : DEFAULT_CITY_CONSUMPTION;
-  }
-  function computeResearch(s) {
-    const flat = (s.allembine ? ALLEMBINE_RP : 0) + (s.overflowingInsight ? OVERFLOWING_INSIGHT_RP : 0);
-    const cal = s.rpCalibration;
-    if (cal && cal.observedRpPerHour > 0) {
-      const m = PRODUCTION_BASE - cal.atTax + (cal.prestige ? PRESTIGE_PRODUCTION_BONUS : 0);
-      return { base: Math.max(0, (cal.observedRpPerHour - flat) * 100 / m), flat };
-    }
-    return { base: LIBRARY_BASE_RP_L20, flat };
-  }
-  function boosterBonus(s, resource) {
-    return s.resourceBoosters?.[resource] ? RESOURCE_BOOSTER_BONUS : 0;
-  }
-  function prestigeBonus(s, resource) {
-    return s.prestige?.[resource] ? PRESTIGE_PRODUCTION_BONUS : 0;
-  }
-  function resourceBonus(s, resource) {
-    return boosterBonus(s, resource) + prestigeBonus(s, resource);
-  }
-  function itemsPerHour(item) {
-    return 3600 * CRAFTING_SPEED_L20 / item.seconds;
-  }
-  function itemUses(s, item) {
-    const each = { ...item.uses };
-    if (item.key === "beer" && s.gnomeBrew) each.food -= GNOME_BREW_FOOD;
-    return Object.fromEntries(Object.entries(each).map(([res, n]) => [res, n * itemsPerHour(item)]));
-  }
-  function craftingUse(s, resource) {
-    return CRAFTED_ITEMS.filter((i) => s.craftedItems?.[i.key]).reduce((sum, i) => sum + (itemUses(s, i)[resource] ?? 0), 0);
-  }
-  var roundUp = (n) => Math.max(0, Math.ceil(n - EPS));
-  function craftingKeep(s, resource) {
-    const use = roundUp(craftingUse(s, resource));
-    const typed = s.craftingExtra?.[s.craftingExtraAs]?.[resource] ?? 0;
-    const extra = s.craftingExtraAs === "percent" ? roundUp(use * typed / 100) : typed;
-    return { use, keep: use + extra };
-  }
-  function resourceMinimum(s, resource) {
-    if (s.keepFromCrafting) return craftingKeep(s, resource).keep;
-    const v = s.resourceMinimums?.[resource];
-    return Number.isFinite(v) && v > 0 ? v : 0;
-  }
-  function resourceImport(s, resource) {
-    const v = s.resourceImports?.[resource];
-    return Number.isFinite(v) && v > 0 ? v : 0;
-  }
-  function ownNeed(s, resource) {
-    return resourceMinimum(s, resource) - resourceImport(s, resource);
-  }
-  function buildingUpkeep(s, resource) {
-    let sum = 0;
-    for (const b of UPKEEP_BUILDINGS) {
-      sum += (s.upkeepBuildings?.[b.key] ?? 0) * (b.consumes[resource] ?? 0);
-    }
-    return sum;
-  }
-  function researchAt({ research, rpBonus = 0, tax }) {
-    return research.base * (PRODUCTION_BASE - tax + rpBonus) / 100 + research.flat;
-  }
-  function basicProduction({ plots, yield: y, bonus, tax }) {
-    return plots * y * (PRODUCTION_BASE - tax + bonus) / 100;
-  }
-  function distance(dx, dy) {
-    const q = 10 ** CLAIM_DISTANCE_DECIMALS;
-    return Math.round(Math.sqrt(dx * dx + dy * dy) * q) / q;
-  }
-  function chanceryFactor(s) {
-    const n = s.upkeepBuildings?.chanceryOfEstates ?? 0;
-    return 1 - 2 * CHANCERY_DISCOUNT_L20 * (1 - 0.5 ** n);
-  }
-  function claimRp(d, level, chancery) {
-    if (level <= 0) return 0;
-    return CLAIM_RP_PER_LEVEL_DISTANCE * d * (level - 1 + chancery);
-  }
-  function claimUpkeep(d, level, chancery = 1, held) {
-    const from = held ?? 0;
-    const rp = level > from ? claimRp(d, level, chancery) - claimRp(d, from, chancery) : 0;
-    return { rp, gold: rp * CLAIM_GOLD_PER_RP };
-  }
-  var sumRp = (claims) => claims.reduce((sum, c) => sum + c.rp, 0);
-  function sovStructure(entry) {
-    return SOV_STRUCTURE_BY_KEY[entry?.structure] ?? SOV_STRUCTURE_BY_KEY[DEFAULT_SOV_STRUCTURE];
-  }
-  function isProductionStructure(entry) {
-    return sovStructure(entry).type === "production";
-  }
-  function structureUpkeep(entry) {
-    return isProductionStructure(entry) ? MILSOV_UPKEEP_BY_LEVEL[entry?.buildingLevel] ?? 0 : 0;
-  }
-  function milsovUpkeep(entries) {
-    return (entries ?? []).reduce((sum, e) => sum + structureUpkeep(e), 0);
-  }
-  function tFood({ bOther, sFood, consumption, k, minimum = 0 }) {
-    return PRODUCTION_BASE + bOther + sFood - (consumption + minimum) / k;
-  }
-  function tRp({ uRp, research, rpBonus = 0, minimum = 0 }) {
-    return PRODUCTION_BASE + rpBonus - 100 * (uRp + minimum - research.flat) / research.base;
-  }
-  function tRes({ milsovAssignments, plots, settings = {} }) {
-    const none = { ceiling: Infinity, binding: null, impossible: false };
-    const upkeep = milsovUpkeep(milsovAssignments ?? []);
-    const fixed = (res) => ownNeed(settings, res) + buildingUpkeep(settings, res);
-    if (upkeep <= 0 && !BASIC_RESOURCES.some((res) => fixed(res) > 0)) return none;
-    let worst = Infinity;
-    let binding = null;
-    for (const res of BASIC_RESOURCES) {
-      const need = upkeep + fixed(res);
-      const perPoint = plots[res] * BASIC_YIELD_L20;
-      const ceiling = perPoint > 0 ? PRODUCTION_BASE + resourceBonus(settings, res) - 100 * need / perPoint : need > 0 ? -Infinity : Infinity;
-      if (ceiling < worst) {
-        worst = ceiling;
-        binding = res;
-      }
-    }
-    return { ceiling: worst, binding, impossible: worst === -Infinity };
-  }
-  function surplusAt({ tax, settings, sFood, uRp, uGold, milsovAssignments }) {
-    const s = settings;
-    const k = computeK(s.plots.food);
-    const upkeep = milsovUpkeep(milsovAssignments ?? []);
-    const consumption = computeConsumption(s);
-    const base = {
-      food: k * (PRODUCTION_BASE - tax + computeBOther(s) + (sFood ?? 0)),
-      rp: researchAt({ research: computeResearch(s), rpBonus: prestigeBonus(s, "research"), tax }),
-      gold: GOLD_PER_TAX_POP * tax * consumption
-    };
-    const out = {
-      tax,
-      food: base.food - consumption + resourceImport(s, "food"),
-      rp: base.rp - (uRp ?? 0) - (s.keptClaimRp ?? 0),
-      gold: base.gold - (uGold ?? 0),
-      upkeep,
-      buildingUpkeep: {}
-    };
-    for (const res of BASIC_RESOURCES) {
-      base[res] = basicProduction({
-        plots: s.plots[res],
-        yield: BASIC_YIELD_L20,
-        bonus: resourceBonus(s, res),
-        tax
-      });
-      out.buildingUpkeep[res] = buildingUpkeep(s, res);
-      out[res] = base[res] + resourceImport(s, res) - upkeep - out.buildingUpkeep[res];
-    }
-    out.base = base;
-    return out;
-  }
-  function tMax({ food, rp, res }) {
-    const candidates = [
-      { name: "cap", value: 100 },
-      { name: "food", value: food },
-      { name: "rp", value: rp },
-      { name: "res", value: res }
-    ];
-    let best = candidates[0];
-    for (const c of candidates) if (c.value < best.value) best = c;
-    return { value: best.value, binding: best.name };
-  }
-  function claimGold(uRp, s) {
-    return (uRp + (s?.keptClaimRp ?? 0)) * CLAIM_GOLD_PER_RP;
-  }
-  function goldNet({ tax, consumption, uGold }) {
-    return GOLD_PER_TAX_POP * tax * consumption - uGold;
-  }
-  function knapsack(candidates, budget, maxItems = Infinity) {
-    const needCountDim = candidates.filter((c) => c.slot !== false).length > maxItems;
-    const width = budget + 1;
-    const best = new Float64Array(width);
-    if (!needCountDim) {
-      const bytesPerItem = width;
-      const took = new Uint8Array(candidates.length * bytesPerItem);
-      for (let i = 0; i < candidates.length; i++) {
-        const w = candidates[i].weight;
-        const v = candidates[i].food;
-        if (w > budget) continue;
-        for (let cap = budget; cap >= w; cap--) {
-          const alt = best[cap - w] + v;
-          if (alt > best[cap]) {
-            best[cap] = alt;
-            took[i * bytesPerItem + cap] = 1;
-          }
-        }
-      }
-      return { best, took, bytesPerItem, countLimited: false };
-    }
-    const dp = [];
-    for (let c = 0; c <= maxItems; c++) dp.push(new Float64Array(width).fill(-Infinity));
-    dp[0].fill(0);
-    const choice = [];
-    for (let i = 0; i < candidates.length; i++) {
-      choice.push(new Uint8Array((maxItems + 1) * width));
-    }
-    for (let i = 0; i < candidates.length; i++) {
-      const w = candidates[i].weight;
-      const v = candidates[i].food;
-      const used = candidates[i].slot === false ? 0 : 1;
-      for (let c = maxItems; c >= used; c--) {
-        for (let cap = budget; cap >= w; cap--) {
-          const prev = dp[c - used][cap - w];
-          if (prev === -Infinity) continue;
-          const alt = prev + v;
-          if (alt > dp[c][cap]) {
-            dp[c][cap] = alt;
-            choice[i][c * width + cap] = 1;
-          }
-        }
-      }
-    }
-    const bestCount = new Int32Array(width);
-    for (let cap = 0; cap <= budget; cap++) {
-      let m = 0;
-      let mc = 0;
-      for (let c = 0; c <= maxItems; c++) {
-        if (dp[c][cap] > m) {
-          m = dp[c][cap];
-          mc = c;
-        }
-      }
-      best[cap] = m;
-      bestCount[cap] = mc;
-    }
-    return { best, took: null, dp, choice, bestCount, width, maxItems, countLimited: true };
-  }
-  function recoverSet(candidates, dpResult, spend) {
-    const chosen = [];
-    let cap = spend;
-    if (dpResult.countLimited) {
-      const { choice, bestCount, width } = dpResult;
-      let count = bestCount[cap];
-      for (let i = candidates.length - 1; i >= 0; i--) {
-        if (choice[i][count * width + cap] === 1) {
-          chosen.push(i);
-          cap -= candidates[i].weight;
-          if (candidates[i].slot !== false) count--;
-        }
-      }
-      return chosen.reverse();
-    }
-    for (let i = candidates.length - 1; i >= 0; i--) {
-      if (dpResult.took[i * dpResult.bytesPerItem + cap] === 1) {
-        chosen.push(i);
-        cap -= candidates[i].weight;
-      }
-    }
-    return chosen.reverse();
-  }
-  function milsovHeadroom({
-    tax,
-    settings,
-    uRp = 0,
-    buildingsUsed = 0,
-    upkeepUsed = 0
-  }) {
-    const s = settings;
-    const slots = Math.max(0, (s.maxBuildings ?? 20) - buildingsUsed);
-    if (!Number.isFinite(tax)) return { rp: 0, upkeep: 0, slots };
-    let upkeep = Infinity;
-    for (const res of BASIC_RESOURCES) {
-      const produced = basicProduction({
-        plots: s.plots[res],
-        yield: BASIC_YIELD_L20,
-        bonus: resourceBonus(s, res),
-        tax
-      });
-      upkeep = Math.min(
-        upkeep,
-        produced - ownNeed(s, res) - buildingUpkeep(s, res) - upkeepUsed
-      );
-    }
-    return {
-      rp: Math.max(0, researchAt({
-        research: computeResearch(s),
-        rpBonus: prestigeBonus(s, "research"),
-        tax
-      }) - uRp - resourceMinimum(s, "research")),
-      upkeep: Math.max(0, upkeep),
-      slots
-    };
-  }
-  function descriptorBonus(tile, structure) {
-    const d = tile?.descriptor;
-    return d && structure && d.sovKey === structure ? d.bonus ?? 0 : 0;
-  }
-  function planMilsov({
-    tiles,
-    headroom,
-    chancery = 1,
-    structure,
-    kept = []
-  }) {
-    const slots = Math.max(Math.floor(headroom.slots), kept.length);
-    const RATE = [chancery, 1, 1, 1, 1];
-    const worth = (t) => MILSOV_BONUS_PER_LEVEL + descriptorBonus(t, structure);
-    const groups = [];
-    const add = (t, minLevel) => {
-      let g = groups.find((x) => x.worth === worth(t));
-      if (!g) {
-        g = { worth: worth(t), tiles: [], floor: new Array(MILSOV_MAX_LEVEL).fill(0) };
-        groups.push(g);
-      }
-      g.tiles.push(t);
-      for (let j = 0; j < minLevel; j++) g.floor[j] += 1;
-    };
-    [...kept].sort((a, b) => b.buildingLevel - a.buildingLevel || a.d - b.d).forEach((t) => add(t, t.buildingLevel));
-    tiles.forEach((t) => add(t, 0));
-    groups.sort((a, b) => b.worth - a.worth);
-    for (const g of groups) {
-      g.D = [];
-      for (let j = 0; j < MILSOV_MAX_LEVEL; j++) {
-        const pre = [0];
-        g.tiles.forEach((t, i) => pre.push(pre[i] + ((t.held ?? 0) > j ? 0 : t.d)));
-        g.D.push(pre);
-      }
-      g.rpOf = (j, m2) => CLAIM_RP_PER_LEVEL_DISTANCE * RATE[j] * g.D[j][m2];
-    }
-    const finish = (counts) => {
-      const placed = [];
-      const levels = [];
-      let bonus = 0;
-      let rp = 0;
-      let upkeep = 0;
-      groups.forEach((g, c) => {
-        g.tiles.forEach((t, i) => {
-          const level = counts[c].filter((m2) => m2 > i).length;
-          if (level === 0) return;
-          placed.push(t);
-          levels.push(level);
-          bonus += level * g.worth;
-        });
-        counts[c].forEach((m2, j) => {
-          rp += g.rpOf(j, m2);
-          upkeep += MILSOV_UPKEEP_STEP[j] * m2;
-        });
-      });
-      return { placed, levels, bonus, rp, upkeep, buildings: placed.length };
-    };
-    const all = groups.reduce((sum, g) => sum + g.tiles.length, 0);
-    const layerTotal = MILSOV_UPKEEP_STEP.reduce((a, b) => a + b, 0);
-    const topRp = groups.reduce((sum, g) => sum + g.D.reduce((s, _, j) => s + g.rpOf(j, g.tiles.length), 0), 0);
-    if (all <= slots && topRp <= headroom.rp + EPS && layerTotal * all <= headroom.upkeep + EPS) {
-      return finish(groups.map((g) => new Array(MILSOV_MAX_LEVEL).fill(g.tiles.length)));
-    }
-    const restBound = (c, free) => {
-      let bound = 0;
-      let left = free;
-      for (let i = c; i < groups.length; i++) {
-        const n = Math.min(groups[i].floor[0] + left, groups[i].tiles.length);
-        bound += MILSOV_MAX_LEVEL * n * groups[i].worth;
-        left -= n - groups[i].floor[0];
-      }
-      return bound;
-    };
-    const byValue = (steps) => steps.map((s) => ({ ...s, ratio: s.cost > 0 ? groups[s.c].worth / s.cost : Infinity })).sort((a, b) => b.ratio - a.ratio || a.c - b.c);
-    const upkeepSteps = [];
-    const rpSteps = [];
-    groups.forEach((g, c) => {
-      for (let k = 0; k < MILSOV_MAX_LEVEL; k++) {
-        upkeepSteps.push({ c, k, cost: MILSOV_UPKEEP_STEP[k], cap: Infinity });
-        const bare = g.tiles.filter((t) => (t.held ?? 0) <= k);
-        rpSteps.push({ c, k, cost: 0, cap: g.tiles.length - bare.length });
-        if (bare.length) {
-          const nearest = Math.min(...bare.map((t) => t.d));
-          rpSteps.push({ c, k, cost: CLAIM_RP_PER_LEVEL_DISTANCE * RATE[k] * nearest, cap: Infinity });
-        }
-      }
-      g.floorFrom = [0];
-      for (let k = MILSOV_MAX_LEVEL - 1; k >= 0; k--) {
-        g.floorFrom.unshift(g.floorFrom[0] + g.floor[k] * g.worth);
-      }
-    });
-    const upkeepOrder = byValue(upkeepSteps);
-    const rpOrder = byValue(rpSteps);
-    const budgetBound = (order, c, j, v, free, budget) => {
-      let bound = groups[c].floorFrom[j + 1];
-      for (let i = c + 1; i < groups.length; i++) bound += groups[i].floorFrom[0];
-      let left = Math.max(0, budget);
-      for (const s of order) {
-        let n = 0;
-        if (s.c === c) n = s.k > j ? v : 0;
-        else if (s.c > c) n = Math.min(groups[s.c].floor[0] + free, groups[s.c].tiles.length);
-        n = Math.min(n, s.cap);
-        if (n <= 0) continue;
-        const perLevel = groups[s.c].worth;
-        if (s.cost === 0) {
-          bound += n * perLevel;
-          continue;
-        }
-        const take = Math.min(n, left / s.cost);
-        bound += take * perLevel;
-        left -= take * s.cost;
-        if (left <= 0) break;
-      }
-      return bound;
-    };
-    const m = groups.map(() => new Array(MILSOV_MAX_LEVEL).fill(0));
-    let best = null;
-    const search = (c, j, bonus, rp, upkeep, used) => {
-      if (c === groups.length) {
-        if (!best || bonus > best.bonus + EPS || bonus > best.bonus - EPS && rp < best.rp - EPS) {
-          best = { counts: m.map((x) => [...x]), bonus, rp };
-        }
-        return;
-      }
-      if (j === MILSOV_MAX_LEVEL) {
-        search(c + 1, 0, bonus, rp, upkeep, used);
-        return;
-      }
-      const g = groups[c];
-      const floor = g.floor[j];
-      const rpAbove = (v) => g.rpOf(j, v) - g.rpOf(j, floor);
-      const upkeepAbove = (v) => MILSOV_UPKEEP_STEP[j] * (v - floor);
-      const cap = j === 0 ? Math.min(g.tiles.length, floor + slots - used) : m[c][j - 1];
-      let vMax = floor;
-      while (vMax < cap && rp + rpAbove(vMax + 1) <= headroom.rp + EPS && upkeep + upkeepAbove(vMax + 1) <= headroom.upkeep + EPS) vMax++;
-      for (let v = vMax; v >= floor; v--) {
-        const free = slots - used - (j === 0 ? v - floor : 0);
-        if (best) {
-          const bound = bonus + (MILSOV_MAX_LEVEL - j) * v * g.worth + restBound(c + 1, free);
-          if (bound < best.bonus - EPS) break;
-          if (bound < best.bonus + EPS && rp >= best.rp - EPS) break;
-          const byBudget = bonus + v * g.worth + Math.min(
-            budgetBound(upkeepOrder, c, j, v, free, headroom.upkeep - upkeep - upkeepAbove(v)),
-            budgetBound(rpOrder, c, j, v, free, headroom.rp - rp - rpAbove(v))
-          );
-          if (byBudget < best.bonus - EPS) continue;
-          if (byBudget < best.bonus + EPS && rp >= best.rp - EPS) continue;
-        }
-        m[c][j] = v;
-        search(
-          c,
-          j + 1,
-          bonus + v * g.worth,
-          rp + rpAbove(v),
-          upkeep + upkeepAbove(v),
-          used + (j === 0 ? v - floor : 0)
-        );
-      }
-      m[c][j] = 0;
-    };
-    let floorRp = 0;
-    let floorUpkeep = 0;
-    for (const g of groups) {
-      g.floor.forEach((n, j) => {
-        floorRp += g.rpOf(j, n);
-        floorUpkeep += MILSOV_UPKEEP_STEP[j] * n;
-      });
-    }
-    search(0, 0, 0, floorRp, floorUpkeep, kept.length);
-    return finish(best.counts);
-  }
-  function milsovClaims({ placed, levels, structure, chancery }) {
-    return levels.map((level, i) => {
-      const held = placed[i].held ?? 0;
-      return {
-        ...placed[i],
-        structure,
-        // A standing claim keeps its level.
-        sovLevel: Math.max(level, held),
-        buildingLevel: level,
-        ...claimUpkeep(placed[i].d, level, chancery, held)
-      };
-    });
-  }
-  function milsovBlockedBy({ hosts, free, headroom, chancery }) {
-    if (free.length === 0) return "tiles";
-    if (hosts.length === 0) return "water";
-    if (headroom.slots < 1) return "slots";
-    if (headroom.upkeep + EPS < MILSOV_UPKEEP_BY_LEVEL[1]) return "upkeep";
-    const nearest = hosts.reduce((d, t) => Math.min(d, (t.held ?? 0) > 0 ? 0 : t.d), Infinity);
-    const cheapest = claimUpkeep(nearest, 1, chancery).rp;
-    if (headroom.rp + EPS < cheapest) return "rp";
-    return null;
-  }
-  function prepareSite({ neighbours, settings }) {
-    const s = settings;
-    const chancery = chanceryFactor(s);
-    const maxBuildings = s.maxBuildings ?? 20;
-    const structure = s.milsovStructure || null;
-    const tiles = neighbours.map((n, idx) => ({ ...n, idx, d: distance(n.dx, n.dy) })).sort((a, b) => a.d - b.d || a.food - b.food);
-    const isKept = (t) => t.held > 0 && !!t.heldStructure;
-    const isFood = (t) => SOV_STRUCTURE_BY_KEY[t.heldStructure].boosts === "food";
-    const keptStructures = tiles.filter((t) => isKept(t) && !isFood(t)).map((t) => ({
-      ...t,
-      structure: t.heldStructure,
-      sovLevel: t.held,
-      buildingLevel: t.heldBuilding,
-      rp: 0,
-      gold: 0
-    }));
-    const byDistance = tiles.filter((t) => !isKept(t) || isFood(t));
-    const keptFood = byDistance.filter(isKept).map((t) => ({ ...t, level: t.held, rp: 0, gold: 0 }));
-    const keptHosts = keptStructures.filter((k) => k.structure === structure);
-    const foodAtLevel = (t) => t.food * t.heldBuilding / FOOD_CLAIM_LEVEL;
-    const foodClaim = (t) => {
-      const up = claimUpkeep(t.d, FOOD_CLAIM_LEVEL, chancery, t.held);
-      return { ...t, level: FOOD_CLAIM_LEVEL, ...up, weight: Math.ceil(Math.max(0, up.rp - EPS)) };
-    };
-    const foodCandidates = [
-      ...byDistance.filter((t) => t.food > 0 && !isKept(t)).map(foodClaim),
-      // Raising a kept claim adds the rest of its food, in the slot it already has.
-      ...keptFood.filter((t) => foodAtLevel(t) < t.food).map((t) => ({
-        ...foodClaim(t),
-        food: t.food - foodAtLevel(t),
-        slot: false,
-        raises: true
-      }))
-    ];
-    const rpBonus = prestigeBonus(s, "research");
-    const budget = Math.max(0, Math.round(researchAt({ research: computeResearch(s), rpBonus, tax: 0 })));
-    const dp = knapsack(
-      foodCandidates,
-      budget,
-      Math.max(0, maxBuildings - keptFood.length - keptStructures.length)
-    );
-    const keptFoodTotal = keptFood.reduce((sum, t) => sum + foodAtLevel(t), 0);
-    for (let spend = 0; spend <= budget; spend++) dp.best[spend] += keptFoodTotal;
-    return {
-      settings: s,
-      chancery,
-      structure,
-      k: computeK(s.plots.food),
-      bOther: computeBOther(s),
-      consumption: computeConsumption(s),
-      research: computeResearch(s),
-      rpBonus,
-      minFood: ownNeed(s, "food"),
-      minRp: resourceMinimum(s, "research"),
-      byDistance,
-      keptFood,
-      keptStructures,
-      keptHosts,
-      keptFixed: keptStructures.filter((k) => !keptHosts.includes(k)),
-      foodCandidates,
-      budget,
-      dp
-    };
-  }
-  function foodClaims(ctx, spend) {
-    const chosen = recoverSet(ctx.foodCandidates, ctx.dp, spend).map((i) => ctx.foodCandidates[i]);
-    const raised = new Map(chosen.filter((c) => c.raises).map((c) => [c.idx, c]));
-    const tiles = [
-      // A raising candidate carries only the food it adds; the claim gives it all.
-      ...ctx.keptFood.map((t) => raised.has(t.idx) ? { ...raised.get(t.idx), food: t.food } : t),
-      ...chosen.filter((c) => !c.raises)
-    ];
-    return { spend, tiles, rp: sumRp(tiles) };
-  }
-  function foodSpendFor(ctx, tax) {
-    const needed = tax - PRODUCTION_BASE - ctx.bOther + (ctx.consumption + ctx.minFood) / ctx.k;
-    if (!(ctx.dp.best[ctx.budget] >= needed - EPS)) return null;
-    let lo = 0;
-    let hi = ctx.budget;
-    while (lo < hi) {
-      const mid = lo + hi >> 1;
-      if (ctx.dp.best[mid] >= needed - EPS) hi = mid;
-      else lo = mid + 1;
-    }
-    return lo;
-  }
-  function bestFoodSpend(ctx, tax) {
-    const produced = researchAt({ research: ctx.research, rpBonus: ctx.rpBonus, tax });
-    const affordable = Math.max(0, Math.min(ctx.budget, Math.floor(produced - ctx.minRp)));
-    const target = ctx.dp.best[affordable];
-    let lo = 0;
-    let hi = affordable;
-    while (lo < hi) {
-      const mid = lo + hi >> 1;
-      if (ctx.dp.best[mid] >= target - EPS) hi = mid;
-      else lo = mid + 1;
-    }
-    return lo;
-  }
-  function planSiteAt(ctx, tax, { bestEffort = false } = {}) {
-    const s = ctx.settings;
-    if (!Number.isFinite(tax)) return null;
-    const cheapest = foodSpendFor(ctx, tax);
-    let food = cheapest === null ? null : foodClaims(ctx, cheapest);
-    const produced = researchAt({ research: ctx.research, rpBonus: ctx.rpBonus, tax });
-    const holds = !!food && produced - food.rp - ctx.minRp >= -EPS;
-    if (!holds) {
-      if (!bestEffort) return null;
-      food = foodClaims(ctx, bestFoodSpend(ctx, tax));
-    }
-    const { spend, tiles, rp: foodRp } = food;
-    const claimed = new Set(tiles.map((t) => t.idx));
-    const free = ctx.byDistance.filter((t) => !claimed.has(t.idx));
-    const hosts = free.filter((t) => !t.water);
-    const fixedUpkeep = milsovUpkeep(ctx.keptFixed);
-    const headroom = milsovHeadroom({
-      tax,
-      settings: s,
-      uRp: foodRp,
-      buildingsUsed: tiles.length + ctx.keptFixed.length,
-      upkeepUsed: fixedUpkeep
-    });
-    const military = planMilsov({
-      tiles: ctx.structure ? hosts : [],
-      headroom,
-      chancery: ctx.chancery,
-      structure: ctx.structure,
-      kept: ctx.keptHosts
-    });
-    const placed = milsovClaims({
-      placed: military.placed,
-      levels: military.levels,
-      structure: ctx.structure,
-      chancery: ctx.chancery
-    });
-    const milsov = [...ctx.keptFixed, ...placed];
-    const sFood = ctx.dp.best[spend];
-    const milsovRp = sumRp(milsov);
-    const uRp = foodRp + milsovRp;
-    const uGold = claimGold(uRp, s);
-    const resCeiling = tRes({ milsovAssignments: milsov, plots: s.plots, settings: s });
-    const ceiling = tMax({
-      food: tFood({
-        bOther: ctx.bOther,
-        sFood,
-        consumption: ctx.consumption,
-        k: ctx.k,
-        minimum: ctx.minFood
-      }),
-      rp: tRp({ uRp, research: ctx.research, rpBonus: ctx.rpBonus, minimum: ctx.minRp }),
-      res: resCeiling.ceiling
-    });
-    const goldLeft = goldNet({ tax, consumption: ctx.consumption, uGold });
-    return {
-      tax,
-      // False when anything falls short at this tax: food, research, gold or a
-      // basic resource below its minimum.
-      runs: tax <= ceiling.value + EPS && goldLeft >= resourceMinimum(s, "gold") - EPS,
-      tMax: ceiling.value,
-      binding: ceiling.binding,
-      sFood,
-      spend,
-      uRp,
-      uGold,
-      goldNet: goldLeft,
-      surplus: surplusAt({ tax, settings: s, sFood, uRp, uGold, milsovAssignments: milsov }),
-      tiles,
-      free,
-      headroom,
-      milsov,
-      milsovBonus: military.bonus,
-      milsovUpkeep: military.upkeep + fixedUpkeep,
-      milsovRp,
-      milsovGold: milsov.reduce((sum, a) => sum + a.gold, 0),
-      milsovBlocked: ctx.structure && placed.length === 0 ? milsovBlockedBy({ hosts, free, headroom, chancery: ctx.chancery }) : null,
-      resCeiling: resCeiling.ceiling,
-      resBinding: resCeiling.binding,
-      resImpossible: resCeiling.impossible
-    };
-  }
-  function milsovAtFloor(ctx, { required, floor, ceiling }) {
-    const at = (tax) => {
-      const p = planSiteAt(ctx, tax);
-      return p && p.milsovBonus >= required ? p : null;
-    };
-    let lo = Math.ceil(floor);
-    let best = at(lo);
-    if (!best) return null;
-    let hi = Math.floor(ceiling);
-    while (hi - lo > 1) {
-      const mid = Math.floor((lo + hi) / 2);
-      const p = at(mid);
-      if (p) {
-        best = p;
-        lo = mid;
-      } else {
-        hi = mid;
-      }
-    }
-    return best;
-  }
-  function siteCeiling(ctx) {
-    const res = tRes({
-      milsovAssignments: ctx.keptStructures,
-      plots: ctx.settings.plots,
-      settings: ctx.settings
-    }).ceiling;
-    const ceilingAt = (sFood, uRp) => tMax({
-      food: tFood({
-        bOther: ctx.bOther,
-        sFood,
-        consumption: ctx.consumption,
-        k: ctx.k,
-        minimum: ctx.minFood
-      }),
-      rp: tRp({ uRp, research: ctx.research, rpBonus: ctx.rpBonus, minimum: ctx.minRp }),
-      res
-    });
-    let winner = null;
-    for (let spend = 0; spend <= ctx.budget; spend++) {
-      const sFood = ctx.dp.best[spend];
-      const t = ceilingAt(sFood, spend);
-      const net = goldNet({
-        tax: t.value,
-        consumption: ctx.consumption,
-        uGold: claimGold(spend, ctx.settings)
-      });
-      if (!winner || betterPlan({ tMax: t.value, uRp: spend, goldNet: net }, winner)) {
-        winner = { tMax: t.value, binding: t.binding, sFood, spend };
-      }
-    }
-    const exact = ceilingAt(winner.sFood, foodClaims(ctx, winner.spend).rp);
-    return { ...winner, tMax: exact.value, binding: exact.binding };
-  }
-  function scoreSite({ neighbours, settings }) {
-    return scoreSiteFrom(prepareSite({ neighbours, settings }));
-  }
-  function scoreSiteFrom(ctx) {
-    const s = ctx.settings;
-    const winner = siteCeiling(ctx);
-    const plan = planSiteAt(ctx, settableTax(winner.tMax)) ?? fallbackPlan(ctx, winner);
-    const required = ctx.structure ? Math.max(0, s.milsovMinBonus ?? 0) : 0;
-    const floor = Math.min(s.tMin ?? 0, plan.tax);
-    const reach = required > 0 && plan.milsovBonus < required && Number.isFinite(plan.tax) ? milsovAtFloor(ctx, { required, floor, ceiling: plan.tax }) : null;
-    return {
-      ...plan,
-      // Ranked at the whole-number rate; \`tMaxExact\` is the unrounded ceiling.
-      tMax: plan.tax,
-      tMaxExact: winner.tMax,
-      // Named from the exact ceiling.
-      binding: winner.binding,
-      // The highest tax reaching the minimum bonus, when it is not met for free.
-      milsovMinTax: reach ? reach.tax : null,
-      milsovMinBonusAt: reach ? reach.milsovBonus : null,
-      // Not reachable at any tax the user accepts.
-      milsovShortfall: required > 0 && plan.milsovBonus < required && !reach
-    };
-  }
-  function fallbackPlan(ctx, winner) {
-    const { tiles } = foodClaims(ctx, winner.spend);
-    const claimed = new Set(tiles.map((t) => t.idx));
-    const free = ctx.byDistance.filter((t) => !claimed.has(t.idx));
-    const keptUpkeep = milsovUpkeep(ctx.keptStructures);
-    const headroom = milsovHeadroom({
-      tax: winner.tMax,
-      settings: ctx.settings,
-      uRp: winner.spend,
-      buildingsUsed: tiles.length + ctx.keptStructures.length,
-      upkeepUsed: keptUpkeep
-    });
-    return {
-      tax: winner.tMax,
-      tMax: winner.tMax,
-      binding: "food",
-      sFood: winner.sFood,
-      spend: winner.spend,
-      uRp: winner.spend,
-      uGold: claimGold(winner.spend, ctx.settings),
-      goldNet: goldNet({
-        tax: winner.tMax,
-        consumption: ctx.consumption,
-        uGold: claimGold(winner.spend, ctx.settings)
-      }),
-      surplus: null,
-      tiles,
-      free,
-      headroom,
-      milsov: ctx.keptStructures,
-      milsovBonus: ctx.keptHosts.reduce((sum, k) => sum + k.buildingLevel * (MILSOV_BONUS_PER_LEVEL + descriptorBonus(k, ctx.structure)), 0),
-      milsovUpkeep: keptUpkeep,
-      milsovRp: 0,
-      milsovGold: 0,
-      milsovBlocked: ctx.structure ? milsovBlockedBy({
-        hosts: free.filter((t) => !t.water),
-        free,
-        headroom,
-        chancery: ctx.chancery
-      }) : null,
-      resCeiling: Infinity,
-      resBinding: null,
-      resImpossible: false
-    };
-  }
-  function betterPlan(a, b) {
-    if (a.tMax > b.tMax + EPS) return true;
-    if (a.tMax < b.tMax - EPS) return false;
-    if (a.uRp < b.uRp - EPS) return true;
-    if (a.uRp > b.uRp + EPS) return false;
-    return a.goldNet > b.goldNet;
-  }
-
-  // src/settings.js
-  var SETTINGS_FIELDS = [
-    { key: "plots", group: "Settle Tile", label: "Settle Plot Allocation", type: "plots" },
-    {
-      key: "cityConsumption",
-      group: "City Food",
-      label: "Food Consumed per Hour",
-      type: "number",
-      min: 1,
-      max: 1e6,
-      integer: true,
-      fallback: DEFAULT_CITY_CONSUMPTION
-    },
-    { key: "naturesBounty", group: "City Food", label: "Nature's Bounty", type: "checkbox" },
-    {
-      key: "natureFrom",
-      group: "City Food",
-      label: "Cast From",
-      type: "caster",
-      hint: \`The town that casts Nature\\u2019s Bounty here; the Geomancers\\u2019 Retreats in its profile set the bonus. Lists towns with a profile and a retreat; at most \${NATURES_BOUNTY_BY_RETREATS.length - 1} retreats count.\`,
-      enabledWhen: (s) => !!s.naturesBounty
-    },
-    {
-      key: "geomancerRetreats",
-      group: "City Food",
-      label: "Geomancer Retreats",
-      type: "select",
-      parse: "number",
-      options: NATURES_BOUNTY_BY_RETREATS.map((bonus, n) => ({ value: n, label: \`\${n} (+\${bonus}%)\` })),
-      enabledWhen: (s) => !!s.naturesBounty && !s.natureFrom
-    },
-    {
-      key: "cityCount",
-      group: "City Food",
-      label: "Number of Cities",
-      type: "number",
-      min: 1,
-      max: 999,
-      integer: true,
-      fallback: 1,
-      shared: true
-    },
-    { key: "isCapital", group: "City Food", label: "This City is the Capital", type: "checkbox" },
-    // Both are flat additions the research reading contains, so it does not
-    // override them.
-    {
-      key: "allembine",
-      group: "Research",
-      label: \`Allembine Research (+\${ALLEMBINE_RP}/hr)\`,
-      type: "checkbox"
-    },
-    {
-      key: "overflowingInsight",
-      group: "Research",
-      label: \`Overflowing Insight (+\${OVERFLOWING_INSIGHT_RP}/hr)\`,
-      type: "checkbox"
-    },
-    {
-      key: "rpCalibration",
-      group: "Research",
-      label: "Measured Research Output",
-      type: "calibration"
-    },
-    // Drawn as one table, a row per production. The Flourmill is food's booster.
-    {
-      key: "resourceBoosters",
-      group: "Production",
-      label: "Booster Buildings at Level 20",
-      type: "boosters"
-    },
-    {
-      key: "flourMill",
-      group: "Production",
-      label: \`Flourmill at Level 20 (+\${FLOUR_MILL_L20}%)\`,
-      type: "checkbox"
-    },
-    {
-      key: "prestige",
-      group: "Production",
-      label: "Prestige Production Boost",
-      type: "prestige"
-    },
-    {
-      key: "resourceMinimums",
-      group: "Production",
-      label: "Minimum Surplus per Hour",
-      type: "minimums"
-    },
-    {
-      key: "resourceImports",
-      group: "Production",
-      label: "Brought In per Hour",
-      type: "imports"
-    },
-    {
-      key: "upkeepBuildings",
-      group: "City Buildings",
-      label: "How many of each at level 20",
-      type: "upkeepBuildings"
-    },
-    { key: "craftedItems", group: "Crafting", label: "In Constant Production", type: "craftedItems" },
-    {
-      key: "gnomeBrew",
-      group: "Crafting",
-      label: \`Gnome Brew (\\u2212\${GNOME_BREW_FOOD} food per Beer)\`,
-      type: "checkbox",
-      hint: "A discovery each city earns for itself."
-    },
-    {
-      key: "keepFromCrafting",
-      group: "Crafting",
-      label: "Set from Crafting",
-      type: "checkbox",
-      hint: "Fills in Production\\u2019s Keep per hour from what you ticked above, plus any extra. Turn it off to type your own."
-    },
-    {
-      key: "craftingExtraAs",
-      group: "Crafting",
-      label: "Extra As",
-      type: "select",
-      options: [{ value: "amount", label: "Amount per hour" }, { value: "percent", label: "% of crafting use" }],
-      hint: "Amount per hour adds a fixed number. % of crafting use adds a share of what crafting uses."
-    },
-    { key: "craftingExtra", group: "Crafting", label: "Extra", type: "craftingExtra" },
-    { key: "rClaim", group: "Sovereignty", label: "Claim Radius", type: "number", min: 1, max: 6, integer: true, fallback: 2 },
-    { key: "maxBuildings", group: "Sovereignty", label: "Maximum Buildings", type: "number", min: 0, max: 200, integer: true, fallback: 20 },
-    { key: "milsovStructure", group: "Sovereignty", label: "Military Structure", type: "milsov" },
-    {
-      key: "milsovMinBonus",
-      group: "Sovereignty",
-      label: "Minimum Military Bonus (%)",
-      type: "number",
-      min: 0,
-      max: 1e3,
-      integer: true,
-      fallback: 0,
-      enabledWhen: (s) => !!s.milsovStructure
-    },
-    {
-      key: "ownClaimsAvailable",
-      group: "Sovereignty",
-      label: "Treat Your Own Claims as Available",
-      type: "checkbox",
-      shared: true,
-      hint: "On: tiles you claim count as free ground. Off: only the town that holds them can use them. Site Search always leaves them alone."
-    },
-    { key: "tMin", group: "Site Filters", label: "Minimum Tax (%)", type: "number", min: 0, max: 100 },
-    { key: "dOther", group: "Site Filters", label: "Minimum Distance to Other Players", type: "number", min: 0, max: 100 },
-    { key: "dOwn", group: "Site Filters", label: "Minimum Distance to Your Cities", type: "number", min: 0, max: 100 },
-    { key: "dAlliance", group: "Site Filters", label: "Minimum Distance to Alliance Towns", type: "number", min: 0, max: 100 },
-    {
-      key: "plotMatch",
-      group: "Site Filters",
-      label: "Match Your Plot Allocation",
-      type: "select",
-      options: [
-        { value: "none", label: "None" },
-        { value: "all", label: "All Plots" },
-        { value: "food", label: "Food Only" }
-      ],
-      hint: "Lists only sites that already have the plots in Site Search\\u2019s Settle Tile: all five, or just the food. Food Only plans each site on its own plots, not the allocation."
-    },
-    {
-      key: "siteTerrains",
-      group: "Site Filters",
-      subsection: "Terrain",
-      label: "Site Tile",
-      type: "terrains",
-      hint: "Only sites on the ticked terrain. None ticked: any terrain."
-    },
-    {
-      key: "surroundTerrains",
-      group: "Site Filters",
-      label: "Surrounding Tiles",
-      type: "terrains",
-      hint: "Only sites with enough of the 8 tiles around them on the ticked terrain. River banks count as Plains. None ticked: any site."
-    },
-    {
-      key: "surroundMin",
-      group: "Site Filters",
-      label: "Minimum on Ticked Terrain (of 8)",
-      type: "number",
-      min: 0,
-      max: 8,
-      integer: true,
-      fallback: 8,
-      hint: "Tiles past the edge of the world don\\u2019t count."
-    },
-    {
-      key: "theme",
-      group: "Display",
-      label: "Theme",
-      type: "select",
-      menu: true,
-      options: [{ value: "ink", label: "Ink" }, { value: "parchment", label: "Parchment" }]
-    },
-    {
-      key: "autoMinimizeOffMap",
-      group: "Display",
-      label: "Minimise when off the World Map",
-      type: "checkbox",
-      menu: true,
-      hint: "Folds the panel to its icon off the World Map, the only page with map data."
-    },
-    {
-      key: "mapOverlay",
-      group: "Display",
-      label: "Mark sites on the World Map",
-      type: "checkbox",
-      menu: true,
-      hint: "Numbers the top ten after a Scan and draws the plan after Optimise, on the game\\u2019s own map."
-    }
-  ];
-  var TOWN_KEYS = SETTINGS_FIELDS.filter((f) => !f.menu && !f.shared && f.group !== "Site Filters").map((f) => f.key);
-  function sitePlanSettings(settings, rs) {
-    return settings.plotMatch === "food" ? { ...settings, plots: rs } : settings;
-  }
-
-  // src/payload.js
-  function tileKey(y, x) {
-    return \`\${y}|\${x}\`;
-  }
-  function parseKey(key) {
-    const [y, x] = key.split("|").map(Number);
-    return { x, y };
-  }
-  function parseRs(tile) {
-    if (!tile || typeof tile.rs !== "string") return null;
-    const parts = tile.rs.split("|").map(Number);
-    if (parts.length !== 5 || parts.some(Number.isNaN)) return null;
-    return { wood: parts[0], clay: parts[1], iron: parts[2], stone: parts[3], food: parts[4] };
-  }
-  function foodOf(tile) {
-    const rs = parseRs(tile);
-    return rs ? rs.food : 0;
-  }
-  function basicPlots(rs) {
-    return rs.wood + rs.clay + rs.iron + rs.stone;
-  }
-  var FRESH_WATER = 59;
-  var BANKSIDE = 172;
-  function terrainId(tile) {
-    return tile?.i === FRESH_WATER && foodOf(tile) > 0 ? BANKSIDE : tile?.i;
-  }
-  var WATER_BIOME = 20;
-  function isWaterTile(tile) {
-    if (Number.isFinite(tile?.b)) return tile.b === WATER_BIOME;
-    const rs = parseRs(tile);
-    return !!rs && basicPlots(rs) === 0;
-  }
-  function indexPayload(payload) {
-    const claims = /* @__PURE__ */ new Map();
-    const towns = /* @__PURE__ */ new Map();
-    for (const [key, claim] of Object.entries(payload.s ?? {})) {
-      claims.set(key, claim);
-    }
-    for (const [key, town] of Object.entries(payload.t ?? {})) {
-      towns.set(key, town);
-    }
-    return { claims, towns };
-  }
-  function claimLevel(claim) {
-    const n = Number(claim?.sl);
-    return Number.isInteger(n) && n >= 1 && n <= 5 ? n : null;
-  }
-  function townIdentity(town) {
-    const rec = townRecord(town);
-    return rec ? [rec.TownName, rec.TownId].map((v) => String(v ?? "").trim()).filter(Boolean) : [];
-  }
-  function townPlayer(town) {
-    return String(townRecord(town)?.Player ?? "").trim();
-  }
-  function isTownsClaim(claim, town) {
-    if (!claim || !town) return false;
-    const player = townPlayer(town);
-    if (!player || String(claim.pn ?? "").trim() !== player) return false;
-    const own = townIdentity(town);
-    const names = claim.t && typeof claim.t === "object" ? townIdentity(claim.t) : [String(claim.t ?? "").trim()].filter(Boolean);
-    return names.some((n) => own.includes(n));
-  }
-  function isClaimable(tile, key, idx, settings) {
-    if (!tile || tile.sov !== 1) return false;
-    if (tile.imp || tile.brg) return false;
-    const claim = idx.claims.get(key);
-    if (claim) {
-      return isTownsClaim(claim, settings?.homeTown) || claim.rd === "Yours" && !!settings.ownClaimsAvailable;
-    }
-    return true;
-  }
-  var STRUCTURE_KEY_BY_NAME = new Map(SOV_STRUCTURES.map((s) => [s.name, s.key]));
-  function heldClaim(key, idx, settings) {
-    const claim = idx.claims.get(key);
-    if (!isTownsClaim(claim, settings?.preserveTown)) return { level: 0, structure: null, building: 0 };
-    const level = claimLevel(claim) ?? 0;
-    const building = Number(claim.ss);
-    return {
-      level,
-      structure: level > 0 ? STRUCTURE_KEY_BY_NAME.get(claim.b) ?? null : null,
-      // An unreadable building level is taken to match the claim's.
-      building: Number.isInteger(building) && building >= 1 && building <= 5 ? building : level
-    };
-  }
-  function isSettleable(tile) {
-    if (!tile) return false;
-    if (tile.set !== void 0) return tile.set === 1;
-    if (tile.imp || tile.brg || tile.npc || IMPASSABLE_TERRAIN.has(tile.i)) return false;
-    const rs = parseRs(tile);
-    if (isWaterTile(tile) || !rs?.food || !basicPlots(rs)) return false;
-    return tile.sov === 1 && tile.hos === 1;
-  }
-  function matchesPlots(tile, { plotMatch, plots }) {
-    if (plotMatch === "none") return true;
-    const rs = parseRs(tile);
-    const keys = plotMatch === "food" ? ["food"] : PLOT_KEYS;
-    return !!rs && keys.every((p) => rs[p] === plots[p]);
-  }
-  function isCandidateSite(tile, key, idx, settings, towns) {
-    if (!isSettleable(tile)) return { ok: false, reason: "not-settleable" };
-    const terrains = settings.siteTerrains ?? [];
-    if (terrains.length && !terrains.includes(TERRAIN_NAMES[terrainId(tile)]?.[1])) {
-      return { ok: false, reason: "terrain" };
-    }
-    if (!matchesPlots(tile, settings)) return { ok: false, reason: "plots" };
-    if (idx.claims.has(key)) return { ok: false, reason: "already-claimed" };
-    if (idx.towns.has(key)) return { ok: false, reason: "town-tile" };
-    const { x, y } = parseKey(key);
-    for (const t of towns) {
-      const d = Math.sqrt((t.x - x) ** 2 + (t.y - y) ** 2);
-      if (t.own) {
-        if (d < settings.dOwn) return { ok: false, reason: "too-close-own" };
-      } else if (t.ally) {
-        if (d < settings.dAlliance) return { ok: false, reason: "too-close-alliance" };
-      } else if (d < settings.dOther) {
-        return { ok: false, reason: "too-close-other" };
-      }
-    }
-    return { ok: true };
-  }
-  function meetsSurroundings(payload, key, settings) {
-    const terrains = settings.surroundTerrains ?? [];
-    if (!terrains.length) return true;
-    const { x, y } = parseKey(key);
-    let matched = 0;
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if (dx === 0 && dy === 0) continue;
-        const tile = payload.data[tileKey(y + dy, x + dx)];
-        if (terrains.includes(TERRAIN_NAMES[terrainId(tile)]?.[1])) matched += 1;
-      }
-    }
-    return matched >= settings.surroundMin;
-  }
-  function townRecord(town) {
-    if (!town || typeof town !== "object") return null;
-    const isRecord = (o) => !!o && typeof o === "object" && typeof o.TownName === "string" && o.X !== "" && Number.isFinite(Number(o.X)) && o.Y !== "" && Number.isFinite(Number(o.Y));
-    if (isRecord(town)) return town;
-    for (const v of Object.values(town)) if (isRecord(v)) return v;
-    return null;
-  }
-  function extractTowns(payload) {
-    const out = [];
-    for (const [key, town] of Object.entries(payload.t ?? {})) {
-      const rec = townRecord(town);
-      out.push({
-        ...rec ? { x: Number(rec.X), y: Number(rec.Y) } : parseKey(key),
-        name: rec?.TownName ?? "",
-        own: town && town.rd === "Yours",
-        // Confederates ("Confed ") are kept at a stranger's distance.
-        ally: town && town.rd === "Alliance",
-        rd: town && town.rd,
-        key
-      });
-    }
-    return out;
-  }
-  function inWorld(x, y) {
-    return x >= WORLD_MIN_X && x <= WORLD_MAX_X && y >= WORLD_MIN_Y && y <= WORLD_MAX_Y;
-  }
-  function collectNeighbourhood(payload, key, rClaim, idx, settings) {
-    const { x, y } = parseKey(key);
-    const neighbours = [];
-    const missing = [];
-    let ring = 0;
-    for (let dy = -rClaim; dy <= rClaim; dy++) {
-      for (let dx = -rClaim; dx <= rClaim; dx++) {
-        if (dx === 0 && dy === 0) continue;
-        if (!inWorld(x + dx, y + dy)) continue;
-        ring += 1;
-        const nKey = tileKey(y + dy, x + dx);
-        const tile = payload.data[nKey];
-        if (!tile) {
-          missing.push(nKey);
-          continue;
-        }
-        if (!isClaimable(tile, nKey, idx, settings)) continue;
-        const { level: held, structure: heldStructure, building: heldBuilding } = heldClaim(
-          nKey,
-          idx,
-          settings
-        );
-        const claim = idx.claims.get(nKey);
-        neighbours.push({
-          dx,
-          dy,
-          food: foodOf(tile),
-          key: nKey,
-          i: terrainId(tile),
-          water: isWaterTile(tile),
-          // Costs downstream are for the levels above this.
-          held,
-          heldStructure,
-          heldBuilding,
-          // A claim stands here that the plan does not keep and prices as bare
-          // ground.
-          relaid: held === 0 && !!claim,
-          descriptor: descriptorFor(terrainId(tile))
-        });
-      }
-    }
-    return { neighbours, missing, ring };
-  }
-  function neighbourhood(payload, key, rClaim, idx, settings) {
-    const { neighbours, missing } = collectNeighbourhood(payload, key, rClaim, idx, settings);
-    return missing.length ? null : neighbours;
-  }
-
-  // src/worker.js
-  self.onmessage = (e) => {
-    const { payload, settings } = e.data;
-    const idx = indexPayload(payload);
-    const towns = extractTowns(payload);
-    const keys = Object.keys(payload.data ?? {});
-    const results = [];
-    let incomplete = 0;
-    let milsovShort = 0;
-    let done = 0;
-    for (const key of keys) {
-      const tile = payload.data[key];
-      if (isCandidateSite(tile, key, idx, settings, towns).ok) {
-        const neighbours = neighbourhood(payload, key, settings.rClaim, idx, settings);
-        if (neighbours === null) {
-          incomplete += 1;
-        } else if (meetsSurroundings(payload, key, settings)) {
-          const rs = parseRs(tile);
-          const plan = scoreSite({ neighbours, settings: sitePlanSettings(settings, rs) });
-          const taxed = plan.tMax >= settings.tMin;
-          if (taxed && plan.milsovShortfall) {
-            milsovShort += 1;
-          } else if (taxed) {
-            results.push({ key, ...parseKey(key), rs, neighbours, ...plan });
-          }
-        }
-      }
-      if (++done % 100 === 0) {
-        self.postMessage({ type: "progress", done, total: keys.length });
-      }
-    }
-    results.sort((a, b) => b.tMax - a.tMax || b.goldNet - a.goldNet);
-    self.postMessage({
-      type: "done",
-      results,
-      incomplete,
-      milsovShort,
-      scanned: keys.length
-    });
-  };
-})();
-`], { type: "text/javascript" })
-  );
   var store = createSettingsStore();
   var restored = store.load();
   var saveTimer = null;
@@ -9027,6 +6794,7 @@
     },
     onFocusPlan: (plans) => overlay.showPlans(plans),
     onPickOnMap: () => overlay.togglePick(),
+    planTowns: runTogether,
     getPayload: getLatestPayload,
     getGameTowns: () => readGameTowns(gameTowns()),
     whenViewLoaded
@@ -9054,9 +6822,7 @@
     overlay.clearTop();
     worker?.terminate();
     panel.setStatus("Scanning\u2026");
-    worker = new Worker(workerUrl);
-    worker.onmessage = (e) => {
-      const msg = e.data;
+    worker = startWorker({ type: "scan", payload, settings }, (msg) => {
       if (msg.type === "progress") {
         panel.setStatus(`Scanning\u2026 ${msg.done}/${msg.total}`);
         return;
@@ -9065,9 +6831,21 @@
       overlay.showTop(msg.results);
       panel.renderSkipped(msg);
       endScan("");
-    };
-    worker.onerror = () => endScan("The scan failed. The browser console has the error.");
-    worker.postMessage({ payload, settings });
+    }, () => endScan("The scan failed. The browser console has the error."));
+  }
+  function runTogether(request, { onProgress, onDone, onError }) {
+    const planner = startWorker({ type: "together", ...request }, (msg) => {
+      if (msg.type === "progress") {
+        onProgress(msg);
+        return;
+      }
+      planner.terminate();
+      onDone(msg.result);
+    }, () => {
+      planner.terminate();
+      onError();
+    });
+    return () => planner.terminate();
   }
   window.__sovScanner = {
     get settings() {

@@ -230,6 +230,13 @@ function upkeepBuildingsFieldHtml(f, buildings) {
     </div>`;
 }
 
+/** Production's pointer to Crafting, `on` when that sets Keep per hour. */
+export function craftingNoteHtml(on) {
+  return `${on ? 'Keep per hour is set from Crafting, so plans always leave enough for it.'
+    : 'Want to keep crafting going? The Crafting section can set Keep per hour, so plans always leave enough for it.'}
+    <button type="button" class="sov-link sov-to-crafting">Open Crafting</button>`;
+}
+
 /**
  * Boosters, prestige, minimum surplus and imports as one table: a row per
  * production, a column per setting. Each control carries its own aria-label, since no single
@@ -263,7 +270,8 @@ function productionMatrixHtml(settings) {
         class="sov-auto-keep" data-auto-keep="${key}" title="Set from Crafting" hidden></span></td>
       <td>${brought}</td></tr>`;
   }).join('');
-  return `<table class="sov-matrix"><thead><tr><th></th>
+  return `<p class="sov-note sov-craft-note">${craftingNoteHtml(settings.keepFromCrafting)}</p>
+    <table class="sov-matrix"><thead><tr><th></th>
       <th data-key="resourceBoosters" title="A level 20 booster building (the Flourmill, for food) adds ${RESOURCE_BOOSTER_BONUS}% to its production.">Booster +${RESOURCE_BOOSTER_BONUS}%</th>
       <th data-key="prestige" title="The prestige boost adds ${PRESTIGE_PRODUCTION_BONUS}% to each production it runs on. Tick only what it is running on.">Prestige +${PRESTIGE_PRODUCTION_BONUS}%</th>
       <th data-key="resourceMinimums" title="What must stay free once the plan is paid for: resources after upkeep, food after the town eats, research after the claims, gold after upkeep. Zero spends it all.">Keep per hour</th>
@@ -422,8 +430,8 @@ const SECTION_ICONS = {
   'City Food': [ICONS.food],
   Research: [ICONS.research],
   Production: BASIC_RESOURCES.map((res) => ICONS[res]),
-  'City Buildings': [ICONS.troops, ICONS.mana],
   Crafting: [ICONS.bows, ICONS.swords],
+  'City Buildings': [ICONS.troops, ICONS.mana],
   Sovereignty: [ICONS.sovereignty],
   'Site Filters': [ICONS.diplomacy],
 };

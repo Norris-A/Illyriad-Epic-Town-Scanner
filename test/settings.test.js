@@ -134,6 +134,7 @@ test('the markup carries every hook createPanel reads back out of it', () => {
     ...MINIMUM_KEYS.flatMap((k) => [`data-extra="${k}"`, `data-craft-use="${k}"`,
       `data-craft-keep="${k}"`, `data-auto-keep="${k}"`]),
     'data-craft-pick', 'sov-unbuilt', 'sov-craft-short', 'sov-craft-off', 'sov-craft-on',
+    'sov-craft-note', 'sov-to-crafting', 'data-sec="Crafting"',
     ...PRESTIGE_KEYS.map((k) => `data-prestige="${k}"`),
     'select data-key="milsovStructure"',
     ...PLOT_KEYS.map((p) => `data-plot="${p}"`),

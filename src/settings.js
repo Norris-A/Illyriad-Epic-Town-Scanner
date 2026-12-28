@@ -248,13 +248,6 @@ export const SETTINGS_FIELDS = [
     type: 'imports',
   },
 
-  {
-    key: 'upkeepBuildings',
-    group: 'City Buildings',
-    label: 'How many of each at level 20',
-    type: 'upkeepBuildings',
-  },
-
   { key: 'craftedItems', group: 'Crafting', label: 'In Constant Production', type: 'craftedItems' },
   {
     key: 'gnomeBrew',
@@ -280,6 +273,13 @@ export const SETTINGS_FIELDS = [
     hint: 'Amount per hour adds a fixed number. % of crafting use adds a share of what crafting uses.',
   },
   { key: 'craftingExtra', group: 'Crafting', label: 'Extra', type: 'craftingExtra' },
+
+  {
+    key: 'upkeepBuildings',
+    group: 'City Buildings',
+    label: 'How many of each at level 20',
+    type: 'upkeepBuildings',
+  },
 
   { key: 'rClaim', group: 'Sovereignty', label: 'Claim Radius', type: 'number', min: 1, max: 6, integer: true, fallback: 3 },
   { key: 'milsovStructure', group: 'Sovereignty', label: 'Military Structure', type: 'milsov' },

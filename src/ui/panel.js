@@ -55,6 +55,7 @@ import {
   capitalDerivedHtml,
   casterOptionsHtml,
   changelogHtml,
+  craftingNoteHtml,
   craftingShortText,
   focusFormHtml,
   importListHtml,
@@ -546,6 +547,7 @@ export function createPanel({
     const on = s.keepFromCrafting;
     form.querySelector('.sov-craft-off').hidden = on;
     form.querySelector('.sov-craft-on').hidden = !on;
+    form.querySelector('.sov-craft-note').innerHTML = craftingNoteHtml(on);
     form.querySelector('th[data-key="craftingExtra"]').textContent =
       s.craftingExtraAs === 'percent' ? 'Extra %' : 'Extra';
     for (const el of form.querySelectorAll('[data-extra]')) {
@@ -843,6 +845,11 @@ export function createPanel({
         : DEFAULT_SETTINGS);
     } else if (e.target.closest('.sov-prefill')) {
       prefill();
+    } else if (e.target.closest('.sov-to-crafting')) {
+      const crafting = form.querySelector('[data-sec="Crafting"]');
+      crafting.open = true;
+      crafting.scrollIntoView({ block: 'start' });
+      crafting.querySelector('summary').focus({ preventScroll: true });
     } else if (e.target.closest('.sov-unbuilt')) {
       showUnbuilt = !showUnbuilt;
       refresh({ save: false });

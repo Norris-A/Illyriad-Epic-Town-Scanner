@@ -12,6 +12,8 @@ export const CHANGELOG = [
       'Want to import your towns from scratch? Remove All Town Profiles in the gear menu clears every town and leaves Site Search alone.',
       'Not said which town is your capital? City Configuration reminds you once you have ten cities, when it starts to matter.',
       'Several Towns plans much faster, with the same results. The panel stays usable while it works, showing the tiles changing hands, and you can cancel.',
+      'Crafting now sits right after Production in City Configuration, and Production points you to it for keeping enough back.',
+      'Fixed Crafting offering to show 0 buildings not built in this town.',
       'Claim Radius starts at 3, and Maximum Buildings is gone: plans always allow the game’s 20.',
     ],
   },

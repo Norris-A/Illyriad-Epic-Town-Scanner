@@ -110,7 +110,6 @@ export const CSS = THEMES + `
   background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;
   box-shadow:0 4px 12px var(--shadow)}
 .sov-menu h3{margin:0 0 6px;font:700 15px/1.3 var(--font-heading);color:var(--text-strong)}
-.sov-menu[hidden]{display:none}
 .sov-menu .sov-remove-towns{width:100%;margin-top:8px;padding:5px 11px;border:0;border-radius:4px;
   background:var(--raised);cursor:pointer}
 .sov-menu .sov-remove-towns:hover{filter:brightness(1.12)}
@@ -122,7 +121,6 @@ export const CSS = THEMES + `
   background:var(--card);border:1px solid var(--line2);border-radius:6px;
   box-shadow:0 4px 12px var(--shadow);pointer-events:none;white-space:pre-line;
   color:var(--text);font:13px/1.45 var(--font);font-variant-numeric:lining-nums}
-.sov-tip[hidden]{display:none}
 /* A tooltip of several lines leads with what the thing is. */
 .sov-tip.sov-tip-multi::first-line{font-weight:600;color:var(--text-strong)}
 .sov-changelog-body{max-height:60vh;overflow:auto}
@@ -199,7 +197,6 @@ export const CSS = THEMES + `
 .sov-profile-bar>.sov-f{flex:1}
 .sov-to-check{display:flex;align-items:center;gap:8px;margin:4px 0;padding:6px 9px;border-radius:6px;
   background:var(--warn-soft);color:var(--warn-text);font-size:12px}
-.sov-to-check[hidden]{display:none}
 .sov-to-check>span{flex:1}
 .sov-unchecked{background:var(--warn-soft);box-shadow:-3px 0 0 var(--warn-text)}
 .sov-import-open{margin:2px 0 4px}
@@ -280,8 +277,6 @@ export const CSS = THEMES + `
 .sov-panel .sov-uses img{width:12px;height:12px;image-rendering:pixelated}
 .sov-panel [data-upkeep-row] input[type=number]{width:52px}
 .sov-panel .sov-has>label{color:var(--text-strong);font-weight:600}
-/* Their own display would beat the attribute. */
-.sov-f[hidden],.sov-panel .sov-auto-keep[hidden]{display:none}
 .sov-panel .sov-by{color:var(--muted);font-size:12px}
 .sov-craft-pick{display:flex;align-items:center;gap:6px}
 .sov-panel .sov-f>.sov-craft-pick{flex:none}
@@ -487,6 +482,6 @@ export const CSS = THEMES + `
   .sov-spinner{animation:none}
   .sov-planning-bar::after{width:100%;animation:none;opacity:.5}
 }
-/* Any display rule above beats the browser's own [hidden], so this one comes last. */
-.sov-panel [hidden]{display:none}
+/* !important, as any display rule above beats the browser's own [hidden]. */
+[hidden]{display:none!important}
 `;

@@ -17,13 +17,13 @@ export const count = (v) => Number(v ?? 0).toLocaleString('en-GB');
 /** "1 town", "3 towns". */
 export const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-/** A production's icon; alt is empty, as its name or figure is always beside it. */
 /** What a military structure's bonus speeds up, as "spear unit production". */
 export function unitProductionText(structureKey) {
   const unit = SOV_STRUCTURE_BY_KEY[structureKey]?.unit;
   return unit ? `${unit.toLowerCase()} unit production` : 'troop production';
 }
 
+/** A production's icon; alt is empty, as its name or figure is always beside it. */
 export function productionIcon(key) {
   const icon = PRODUCTION_ICONS[key];
   return icon ? `<img class="sov-ico" src="${icon}" alt="">` : '';

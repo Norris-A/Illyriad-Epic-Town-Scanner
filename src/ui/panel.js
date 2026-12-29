@@ -81,6 +81,7 @@ import { createFocusPane } from './focus-pane.js';
 const ABOUT_TIP = 'Unofficial fan tool. Illyriad, its game data and the game’s icon art are '
   + 'the intellectual property of Illyriad Games Limited — click for the licence and full '
   + 'copyright notice.';
+const SCAN_TIP = 'Rank every tile on screen you could settle';
 
 /**
  * @param {object} o
@@ -155,8 +156,7 @@ export function createPanel({
     <div class="sov-body">
       <section data-pane="scan">
         ${scanFormHtml()}
-        <div class="sov-toolbar"><button class="sov-scan"
-            title="Rank every tile on screen you could settle">${GLYPHS.search}Scan</button></div>
+        <div class="sov-toolbar"><button class="sov-scan">${GLYPHS.search}Scan</button></div>
         <p class="sov-hint sov-scan-with">Scans with your <button type="button"
           class="sov-link sov-scan-settings">Site Search settings</button>.</p>
         <div class="sov-status"></div>
@@ -509,6 +509,19 @@ export function createPanel({
     applyCollapsed();
   }
 
+  /** What the form's settings `s` made of the number typed in `el`. */
+  function valueInUse(el, s) {
+    const { key, plot, cal, upkeep, minimum, extra, extraAs, importOf } = el.dataset;
+    if (key) return s[key];
+    if (plot) return s.plots[plot];
+    // A reading that is off keeps what is typed for when it is on.
+    if (cal) return s.rpCalibration?.[cal] ?? el.value;
+    if (upkeep) return s.upkeepBuildings[upkeep];
+    if (minimum) return s.resourceMinimums[minimum];
+    if (extra) return s.craftingExtra[extraAs][extra];
+    return s.resourceImports[importOf];
+  }
+
   function terrainInputs(key) {
     return form.querySelectorAll(`.sov-f-block[data-key="${key}"] [data-terrain]`);
   }
@@ -662,7 +675,7 @@ export function createPanel({
     // Site Search scans on its own profile, whichever is being edited.
     const sitePlots = validatePlots(profiles.settings.plots).ok;
     scanBtn.disabled = !sitePlots;
-    scanBtn.title = sitePlots ? '' : `Site Search's settle plot allocation must sum to ${PLOT_TOTAL}`;
+    scanBtn.title = sitePlots ? SCAN_TIP : `Site Search's settle plot allocation must sum to ${PLOT_TOTAL}`;
     profileRemove.hidden = !profiles.towns[profiles.active];
     $('.sov-profile-hint').textContent = profileHintText(profiles);
 
@@ -722,10 +735,7 @@ export function createPanel({
   form.addEventListener('input', () => refresh());
   form.addEventListener('change', (e) => {
     // Clamp on commit, not per keystroke, which would turn "12" into "1" mid-typing.
-    const el = e.target;
-    if (el.dataset.plot) {
-      el.value = validatePlots(plotInputs()).plots[el.dataset.plot];
-    }
+    if (e.target.type === 'number') e.target.value = valueInUse(e.target, readSettings().settings);
     refresh();
   });
 
@@ -838,11 +848,15 @@ export function createPanel({
         showProfile(reread);
         return;
       }
-      // A town the game no longer lists keeps its profile, and what every profile
-      // shares is left alone.
-      writeSettings(townAt(profiles, key)
-        ? { ...profiles.settings, ...townPart(DEFAULT_SETTINGS) }
-        : DEFAULT_SETTINGS);
+      // A town the game no longer lists keeps its profile. What every profile
+      // shares is left alone, and only Site Search's own reset clears its filters.
+      const filters = SETTINGS_FIELDS.filter((f) => f.group === 'Site Filters')
+        .map((f) => [f.key, DEFAULT_SETTINGS[f.key]]);
+      writeSettings({
+        ...profiles.settings,
+        ...townPart(DEFAULT_SETTINGS),
+        ...(!townAt(profiles, key) && Object.fromEntries(filters)),
+      });
     } else if (e.target.closest('.sov-prefill')) {
       prefill();
     } else if (e.target.closest('.sov-to-crafting')) {

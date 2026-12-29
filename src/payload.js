@@ -19,7 +19,8 @@ export function parseKey(key) {
 /**
  * The payload cut to the tiles on screen: `zoom` tiles either side of its
  * centre. Null when it does not say where the screen is. Only `data` is cut:
- * towns and claims just off screen still rule out sites on it.
+ * towns and claims just off screen still rule out sites on it. Holds only what the
+ * planners read, since it is copied to a worker, which fails on a function.
  */
 export function onScreen(payload) {
   const { x, y, zoom } = payload ?? {};
@@ -29,7 +30,7 @@ export function onScreen(payload) {
     const t = parseKey(key);
     if (Math.abs(t.x - x) <= zoom && Math.abs(t.y - y) <= zoom) data[key] = tile;
   }
-  return { ...payload, data };
+  return { x, y, zoom, data, s: payload.s, t: payload.t };
 }
 
 /** rs is "wood|clay|iron|stone|food". Food is index 4. */

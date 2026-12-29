@@ -43,6 +43,7 @@ export function createFocusPane({
   const townList = focusForm.querySelector('.sov-together-towns');
   const togetherRun = focusForm.querySelector('.sov-together-run');
   let refusedView = null;  // the view centring an off-screen refusal's tile
+  let refusedRun = null;   // what that run was asked for, as planAt's options
   let stopWaiting = null;  // ends a wait for that view to load
   let stopFollowing = null; // ends Several Towns' wait for a panned view to load
   let stopPlanning = null;  // ends Several Towns' planning while it runs
@@ -96,7 +97,7 @@ export function createFocusPane({
     const { x, y } = refusedView;
     stopWaiting?.();
     stopWaiting = location.hash === mapHash(refusedView)
-      ? whenViewLoaded?.(refusedView, () => planAt(x, y))
+      ? whenViewLoaded?.(refusedView, () => planAt(x, y, refusedRun))
       : null;
     if (!stopWaiting) window.removeEventListener('hashchange', onRefusedMove);
     status.textContent = stopWaiting
@@ -129,19 +130,24 @@ export function createFocusPane({
       ctx: r.ctx,
       base: r.base,
       geom: geomOf(r),
-      tax: r.plan.tax,
+      // Several Towns shows a town no tax runs at the ceiling it falls short of.
+      tax: Math.max(0, r.plan.tax),
       onPlan,
     });
   }
 
-  /** Plan One Town; `takeFocus` moves focus to the plan's tax slider. */
-  function runFocus({ takeFocus = false } = {}) {
+  /**
+   * Plan One Town; `takeFocus` moves focus to the plan's tax slider. `ownPlots`
+   * plans the tile on its plots as they are, whatever the form says.
+   */
+  function runFocus({ takeFocus = false, ownPlots = false } = {}) {
     stopRefusal();
     const { focus, errors } = parseFocus(readFocus());
     if (errors.length) {
       fail(errors.join(' '));
       return;
     }
+    if (ownPlots) focus.useConfiguredPlots = false;
     const read = settingsAt(focus.x, focus.y);
     if (read.errors.length) {
       fail(read.errors.join(' '));
@@ -155,6 +161,7 @@ export function createFocusPane({
       if (result.reason === 'centre-missing' || result.reason === 'incomplete') {
         const radius = focusRadius(focus, read.settings);
         refusedView = centredView(focus.x, focus.y, payload.zoom, radius);
+        refusedRun = { ownPlots };
         window.addEventListener('hashchange', onRefusedMove);
         // Relative, so it stays on whichever of the game's hosts this is.
         status.insertAdjacentHTML('beforeend', `<p class="sov-map-only"><a class="sov-map-centre"
@@ -214,9 +221,9 @@ export function createFocusPane({
     }) ?? null;
   });
 
-  /** A minimum box's value, clamped to its range and shown as read; null when blank. */
-  function readFloor(el) {
-    const v = clampNumber(el.value, { min: 0, max: Number(el.max), integer: true, fallback: null });
+  /** A number box's value, clamped to its range and shown as read; null when blank. */
+  function readNumber(el) {
+    const v = clampNumber(el.value, { min: Number(el.min), max: Number(el.max), integer: true, fallback: null });
     el.value = v ?? '';
     return v;
   }
@@ -334,18 +341,14 @@ export function createFocusPane({
     togetherRun.focus();
   });
 
-  /**
-   * Plan x|y in One Town; `takeFocus` as runFocus. `ownPlots` unticks the plot
-   * allocation, so the tile is planned on its plots as they are.
-   */
-  function planAt(x, y, { takeFocus = false, ownPlots = false } = {}) {
+  /** Plan x|y in One Town, with runFocus' options. */
+  function planAt(x, y, options) {
     if (mode !== 'one') setMode('one');
-    if (ownPlots) focusForm.querySelector('[data-focus="useConfiguredPlots"]').checked = false;
     focusForm.querySelector('[data-focus="x"]').value = x;
     focusForm.querySelector('[data-focus="y"]').value = y;
     // Clear the town picker: this tile came from elsewhere.
     townPick.value = '';
-    runFocus({ takeFocus });
+    runFocus(options);
   }
 
   // Rebuild the town list as the picker is reached for: pointerdown fires before
@@ -357,7 +360,7 @@ export function createFocusPane({
     const el = e.target;
     const blank = el.dataset.togetherDefault;
     if (blank) {
-      defaults[blank] = readFloor(el);
+      defaults[blank] = readNumber(el);
       // Not redrawn: that would pull the focus back here as Tab leaves.
       for (const r of townList.querySelectorAll('[data-town]')) {
         if (together.get(r.dataset.town).goal !== blank) continue;
@@ -378,8 +381,12 @@ export function createFocusPane({
         // The redraw replaced the select the focus was on.
         townList.querySelector(`[data-town="${town.key}"] [data-together="goal"]`).focus();
       } else if (field === 'floor') {
-        town.floor = readFloor(el);
+        town.floor = readNumber(el);
       }
+      return;
+    }
+    if (el.dataset.focus === 'radius') {
+      readNumber(el);
       return;
     }
     if (el.dataset.focus === 'x' || el.dataset.focus === 'y') {

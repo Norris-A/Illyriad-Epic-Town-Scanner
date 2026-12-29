@@ -5,7 +5,9 @@
 import {
   BASIC_RESOURCES, CLAIM_GOLD_PER_RP, PRODUCTION_LABEL, SOV_LEVEL_ROMAN,
 } from '../constants.js';
-import { militaryBonus, sovStructure, structurePoints } from '../scoring.js';
+import {
+  militaryBonus, milsovUpkeep, sovStructure, structurePoints,
+} from '../scoring.js';
 import {
   attr, bindingLabel, count, escapeHtml, limitHtml, milsovBlockedText, plural, productionIcon,
   productionLabel, unitProductionText,
@@ -37,13 +39,22 @@ export function upkeepLimitHtml(plan) {
     plan.resBinding} production no longer covers it.</p>`;
 }
 
-/** The plan's military sovereignty for the panel, the bonus first. */
+/**
+ * The plan's Production Structures for the panel, a line for each kind: a
+ * military one's bonus first, a kept crafting one by its name.
+ */
 export function milsovPlanHtml(plan) {
-  if (!plan?.milsov?.length) return '';
-  return `<p class="sov-mil"><b class="sov-mil-bonus">+${plan.milsovBonus}%</b>
-    <span class="sov-mil-what">${unitProductionText(plan.milsov[0].structure)}</span>
-    <span class="sov-hint">${escapeHtml(levelSplitText(plan.milsov))}, upkeep ${
-  count(plan.milsovUpkeep)}/hr of wood, clay, iron and stone.</span></p>`;
+  const kinds = new Set((plan?.milsov ?? []).map((m) => sovStructure(m)));
+  return [...kinds].map((kind) => {
+    const placed = plan.milsov.filter((m) => sovStructure(m) === kind);
+    const what = kind.military
+      ? `<b class="sov-mil-bonus">+${militaryBonus(placed)}%</b>
+      <span class="sov-mil-what">${unitProductionText(kind.key)}</span>`
+      : `<span class="sov-mil-what">${escapeHtml(kind.name)}</span>`;
+    return `<p class="sov-mil">${what}
+      <span class="sov-hint">${escapeHtml(levelSplitText(placed))}, upkeep ${
+  count(milsovUpkeep(placed))}/hr of wood, clay, iron and stone.</span></p>`;
+  }).join('');
 }
 
 /** The plan's Resource Structures for the panel, a line for each resource they raise. */
@@ -260,8 +271,8 @@ export function focusResultHtml(r) {
   }
 
   const ceiling = r.holdsNoTax
-    ? `<p class="sov-warn">This tile holds no tax — its ceiling is ${
-      r.base.tMax.toFixed(0)}%, limited by ${
+    ? `<p class="sov-warn">This tile holds no tax${Number.isFinite(r.base.tMax)
+      ? ` — its ceiling is ${r.base.tMax.toFixed(0)}%` : ''}, limited by ${
       escapeHtml(bindingLabel(r.base.binding).toLowerCase())}.</p>`
     : '';
   const chips = [

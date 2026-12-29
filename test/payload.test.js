@@ -252,6 +252,12 @@ test('no view without a whole-number centre and zoom', () => {
   assert.equal(onScreen(null), null);
 });
 
+test('only what the planners read is passed on, so it can always be copied to a worker', () => {
+  const cut = onScreen({ ...viewWithBorder(), onMove: () => {} });
+  assert.deepEqual(Object.keys(cut).sort(), ['data', 's', 't', 'x', 'y', 'zoom']);
+  structuredClone(cut);
+});
+
 test('the payload it is given is left as it was', () => {
   const view = viewWithBorder();
   const before = JSON.stringify(view);

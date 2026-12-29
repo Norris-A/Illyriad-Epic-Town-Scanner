@@ -81,9 +81,9 @@ tile's plots with the Settle Tile allocation of the Site Search profile:
 - **All Plots** lists only sites whose 25 plots are already split that way.
 - **Food Only** lists only sites that already have that many food plots, and plans
   each on its own wood, clay, iron and stone. A site whose own plots cannot reach
-  your Minimum Tax or Minimum Military Bonus is left out. **Optimise x|y →** then
-  unticks *Use the Plot Allocation from City Configuration*, so the site is
-  planned the same way there.
+  your Minimum Tax or Minimum Military Bonus is left out. **Optimise x|y →** plans
+  the site the same way there, whatever *Use the Plot Allocation from City
+  Configuration* says.
 
 | Column | Shows |
 |---|---|
@@ -208,10 +208,11 @@ whole configuration at a glance. Click a section to open it.
 | Site Filters | Shown for Site Search only. The Minimum Tax and Minimum Military Bonus a site needs to be listed, how far a site must be from other players, your own cities and alliance towns, whether its plots must already match your allocation, which terrain a site must stand on, and how many of the 8 tiles around it must be on which terrain |
 
 Your configuration is saved in this browser as you edit it. **Reset to Defaults**
-puts back the starting values; it does not move the panel. If you edit it in two
-game tabs at once, the other tab follows along. After an update, settings the
-new version no longer uses are dropped, new ones start at their defaults, and the
-panel says when it has done so.
+puts back the starting values of the profile being edited; it does not move the
+panel or change the gear menu, *Number of Cities* or *Treat Your Own Claims as
+Available*. If you edit it in two game tabs at once, the other tab follows along.
+After an update, settings the new version no longer uses are dropped, new ones
+start at their defaults, and the panel says when it has done so.
 
 **Remove All Town Profiles**, in the gear menu, clears every town so you can read
 them from the game afresh, and leaves Site Search as it was.

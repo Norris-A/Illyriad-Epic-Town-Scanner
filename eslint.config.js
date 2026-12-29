@@ -19,6 +19,10 @@ export default [
     languageOptions: { globals: globals.worker },
   },
   {
+    files: ['test/panel.test.js'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
     files: ['test/**/*.js', 'scripts/**/*.mjs', '*.js', '*.mjs'],
     languageOptions: { globals: globals.node },
   },

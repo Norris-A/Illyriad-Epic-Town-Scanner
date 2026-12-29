@@ -73,20 +73,17 @@ ${UPDATE_LINES}// @supportURL   https://github.com/Norris-A/Illyriad-Epic-Town-S
 const BUILT_INS = ['Math', 'Number', 'String', 'Boolean', 'Object', 'Array', 'Map', 'Set',
   'JSON', 'Infinity', 'Date', 'Float64Array', 'Uint8Array', 'Int32Array'].join(', ');
 
-async function bundleWorker() {
-  const result = await build({
-    entryPoints: ['src/worker.js'],
-    bundle: true,
-    format: 'iife',
-    target: 'es2020',
-    write: false,
-    logLevel: 'warning',
-  });
-  return result.outputFiles[0].text;
-}
+const WORKER_CONFIG = {
+  entryPoints: ['src/worker.js'],
+  bundle: true,
+  format: 'iife',
+  target: 'es2020',
+  write: false,
+  logLevel: 'warning',
+};
 
-async function makeConfig() {
-  const workerSource = await bundleWorker();
+/** The main bundle's config, with the worker that `workerBuild` produced inlined. */
+function mainConfig(workerBuild) {
   return {
     entryPoints: ['src/main.js'],
     bundle: true,
@@ -97,7 +94,7 @@ async function makeConfig() {
     footer: { js: `})(${BUILT_INS});\n\n/* The panel's fonts:\n\n${FONT_LICENCE}*/` },
     loader: { '.woff2': 'dataurl' },
     define: {
-      __WORKER_SOURCE__: JSON.stringify(workerSource),
+      __WORKER_SOURCE__: JSON.stringify(workerBuild.outputFiles[0].text),
       __BUILD_VERSION__: JSON.stringify(VERSION),
     },
     logLevel: 'info',
@@ -107,13 +104,22 @@ async function makeConfig() {
 mkdirSync(dirname(OUT), { recursive: true });
 
 if (process.argv.includes('--watch')) {
-  // The worker is bundled once, so changes to it or its imports need a restart.
-  const ctx = await context(await makeConfig());
-  await ctx.watch();
+  // A watch keeps the worker it was given, so each new worker starts another.
+  let main;
+  const restartMain = async (workerBuild) => {
+    if (workerBuild.errors.length) return;
+    await main?.dispose();
+    main = await context(mainConfig(workerBuild));
+    await main.watch();
+  };
+  const worker = await context({
+    ...WORKER_CONFIG,
+    plugins: [{ name: 'restart-main', setup: (b) => b.onEnd(restartMain) }],
+  });
+  await worker.watch();
   console.log(`watching -> ${OUT}`);
-  console.log('note: edits to src/worker.js or its imports need a restart of watch');
 } else {
-  await build(await makeConfig());
+  await build(mainConfig(await build(WORKER_CONFIG)));
   console.log(`built -> ${OUT}  (version ${VERSION})`);
   console.log(RELEASE
     ? 'release build — commit it on main and push to ship it'

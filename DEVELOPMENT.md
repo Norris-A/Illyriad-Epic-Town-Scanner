@@ -20,7 +20,7 @@ npm run build
 Produces `dist/dev/illyriad-sov-scanner.user.js` at a `-dev` version stamped to
 the minute. Install it in Tampermonkey by opening that file's URL in the browser,
 or by pasting its contents into the Tampermonkey editor. `npm run watch` rebuilds
-on save — edits to `src/worker.js` or its imports need the watch restarted.
+on save.
 
 A dev build installs under its own `@name` and carries no update URLs, so it sits
 beside the released copy in Tampermonkey instead of replacing it, and Tampermonkey
@@ -37,7 +37,9 @@ payload reader and capture, the grid, the map markers' geometry, the plan's
 balance and notes, Site Search's results table, the settings validators, forms
 and store, the terrain descriptor table, the changelog's entry for the package
 version, and the themes: every colour and font a rule uses must come from a
-theme token, and no script may carry a colour of its own.
+theme token, and no script may carry a colour of its own. `test/panel.test.js`
+runs the whole script in headless Chrome or Edge, for what the panel does with a
+click; it is skipped without a browser or Node 22+.
 
 ```bash
 npm run lint
@@ -131,7 +133,8 @@ picks it up instead of silently running a stale copy.
 | `src/settings-store.js` | Saving and restoring the City Configuration; sanitizes anything it loads |
 | `src/main.js` | Userscript entry; wires capture, the panel, the overlay, the settings store and the worker together |
 | `build.mjs` | Two-pass esbuild: worker → string → main bundle, which gets JavaScript's built-ins passed in as locals, since Tampermonkey in Firefox makes looking them up as globals slow. The fonts are inlined, and their licence is appended to the bundle |
-| `scripts/mockups.mjs` | Renders the README's pictures: bundles the mockup page, opens it in a headless browser and captures each picture over the DevTools Protocol |
+| `scripts/browser.mjs` | Runs a bundled page in a headless browser over the DevTools Protocol, for the pictures and the panel's tests |
+| `scripts/mockups.mjs` | Renders the README's pictures: opens the mockup page and captures each one |
 | `scripts/mockup-page.js` | The page it captures — the real panel over a seeded, invented map, set up once per picture |
 
 The product spec and the game-mechanics notes are maintained outside this repo

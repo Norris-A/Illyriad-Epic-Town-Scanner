@@ -1273,10 +1273,23 @@ export function siteCeiling(ctx) {
       winner = { tMax: t.value, binding: t.binding, sFood, spend };
     }
   }
-  // The walk prices each spend at its whole-number weight; the winner's ceiling
-  // is then taken from what its claims cost.
-  const exact = ceilingAt(winner.sFood, foodClaims(ctx, winner.spend).rp + ctx.chosenHostRp);
-  return { ...winner, tMax: exact.value, binding: exact.binding };
+  // The walk prices each spend at its whole-number weight, more than its claims
+  // cost. So the ceiling is taken from their cost, and each whole tax above it is
+  // tried, as claims the walk priced out can hold one.
+  const priced = ({ spend, rp }) => {
+    const sFood = ctx.dp.best[spend];
+    const { value, binding } = ceilingAt(sFood, rp + ctx.chosenHostRp);
+    return { tMax: value, binding, sFood, spend };
+  };
+  let best = priced(foodClaims(ctx, winner.spend));
+  while (Number.isFinite(best.tMax)) {
+    const next = Math.floor(best.tMax) + 1;
+    const claims = next <= Math.min(100, res) && foodHolding(ctx, next);
+    if (!claims) break;
+    const higher = priced(claims);
+    best = { ...higher, tMax: Math.max(next, higher.tMax) };
+  }
+  return best;
 }
 
 /**

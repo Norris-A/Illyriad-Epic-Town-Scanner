@@ -35,6 +35,21 @@ const withMil = (over = {}) => row({
   ...over,
 });
 
+test('each kind of building has its own line, naming the units it trains', () => {
+  const html = milsovPlanHtml(row({
+    milsov: [
+      { structure: 'trainingGround', buildingLevel: 3 },
+      { structure: 'bladesmith', buildingLevel: 1 },
+      { structure: 'joustingYard', buildingLevel: 2 },
+      { structure: 'joustingYard', buildingLevel: 1 },
+    ],
+  }));
+  const lines = html.split('</p>').map((l) => l.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+  assert.match(lines[0], /^\+15% spear unit production 1× Sov III, upkeep 600/);
+  assert.match(lines[1], /^Bladesmith 1× Sov I, upkeep 150/);
+  assert.match(lines[2], /^\+15% cavalry unit production 1× Sov II \+ 1× Sov I, upkeep 450/);
+});
+
 // The bonus is what the tax bought; the composition and the bill are how it was
 // reached.
 test('the panel leads with the bonus and demotes the upkeep', () => {

@@ -72,6 +72,10 @@ export function installTooltips(shadow) {
       el.setAttribute('aria-description', el.title);
       el.removeAttribute('title');
     }
+    if (!el.dataset.sovTip) {
+      hide();
+      return;
+    }
     clearTimeout(timer);
     // Once one is showing, moving from one element to the next switches straight over.
     if (shownFor) show(el);

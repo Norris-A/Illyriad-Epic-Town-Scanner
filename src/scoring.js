@@ -270,6 +270,12 @@ export function milsovUpkeep(entries) {
   return (entries ?? []).reduce((sum, e) => sum + structureUpkeep(e), 0);
 }
 
+/** The bonus placed military buildings give, each to its own structure's units. */
+export function militaryBonus(entries) {
+  return entries.reduce((sum, e) =>
+    sum + e.buildingLevel * (MILSOV_BONUS_PER_LEVEL + descriptorBonus(e, e.structure)), 0);
+}
+
 // --- The three ceilings ----------------------------------------------------
 
 /** T_food = 125 + B_other + S_food - (C + M_food)/K. */
@@ -951,7 +957,8 @@ export function withResourceClaims(ctx, claims) {
  *
  * A neighbour with `chosen` set holds that claim in every plan, whatever it
  * costs: 'food' or a basic resource at Sov V, or 'military', a building of the
- * planned structure at the best level the budgets allow, Sov I at the least.
+ * planned structure at the best level the budgets allow, Sov I at the least. One
+ * with `fixed` set holds a claim the plan leaves exactly as it stands.
  */
 export function prepareSite({ neighbours, settings, foodMemo }) {
   const chancery = chanceryFactor(settings);
@@ -987,11 +994,12 @@ export function prepareSite({ neighbours, settings, foodMemo }) {
     .map((t) => build(t, RESOURCE_STRUCTURE[t.chosen], FOOD_CLAIM_LEVEL));
   const resources = [...kept.filter((k) => !isProductionStructure(k)), ...chosenResources];
   const keptStructures = [...kept.filter(isProductionStructure), ...chosenHosts];
-  const byDistance = tiles.filter((t) => !t.chosen && (!isKept(t) || isFood(t)));
+  const byDistance = tiles.filter((t) => !t.chosen && (isKept(t) ? isFood(t) : !t.fixed));
   const keptFood = byDistance.filter(isKept).map((t) => ({ ...t, level: t.held, rp: 0, gold: 0 }));
   // Kept buildings of the planned structure are planned on and may be raised;
   // the rest stand as they are.
-  const keptHosts = keptStructures.filter((k) => k.structure === structure);
+  const keptHosts = keptStructures.filter((k) => k.structure === structure && !k.fixed);
+  const keptFixed = keptStructures.filter((k) => !keptHosts.includes(k));
   // The building's level sets a food claim's bonus; the claim's level sets its cost.
   const foodAtLevel = (t) => (t.food * t.heldBuilding) / FOOD_CLAIM_LEVEL;
   const s = {
@@ -1014,7 +1022,7 @@ export function prepareSite({ neighbours, settings, foodMemo }) {
   const foodTiles = [
     ...byDistance.filter((t) => t.food > 0 && !isKept(t)).map(foodClaim),
     // Raising a kept claim adds the rest of its food, in the slot it already has.
-    ...keptFood.filter((t) => foodAtLevel(t) < t.food).map((t) => ({
+    ...keptFood.filter((t) => !t.fixed && foodAtLevel(t) < t.food).map((t) => ({
       ...foodClaim(t), food: t.food - foodAtLevel(t), slot: false, raises: true,
     })),
   ];
@@ -1041,7 +1049,9 @@ export function prepareSite({ neighbours, settings, foodMemo }) {
       + chosenFood.reduce((sum, t) => sum + t.food, 0),
     keptStructures,
     keptHosts,
-    keptFixed: keptStructures.filter((k) => !keptHosts.includes(k)),
+    keptFixed,
+    // What the fixed buildings of the planned structure add to its bonus.
+    fixedBonus: militaryBonus(keptFixed.filter((k) => k.structure === structure)),
     // Resource Structures, which stand at every tax, and the research they cost.
     resources,
     resourceRp: sumRp(chosenResources),
@@ -1158,7 +1168,7 @@ export function planSiteAt(ctx, tax, { bestEffort = false, enough = null } = {})
     chancery: ctx.chancery,
     structure: ctx.structure,
     kept: ctx.keptHosts,
-    enough,
+    enough: enough === null ? null : enough - ctx.fixedBonus,
   });
   if (!military) return null;
   const placed = milsovClaims({
@@ -1197,7 +1207,7 @@ export function planSiteAt(ctx, tax, { bestEffort = false, enough = null } = {})
     headroom,
     resources: ctx.resources,
     milsov,
-    milsovBonus: military.bonus,
+    milsovBonus: military.bonus + ctx.fixedBonus,
     milsovUpkeep: military.upkeep + fixedUpkeep,
     milsovRp,
     milsovGold: milsov.reduce((sum, a) => sum + a.gold, 0),
@@ -1343,8 +1353,7 @@ function fallbackPlan(ctx, winner) {
     headroom,
     resources: ctx.resources,
     milsov: ctx.keptStructures,
-    milsovBonus: ctx.keptHosts.reduce((sum, k) =>
-      sum + k.buildingLevel * (MILSOV_BONUS_PER_LEVEL + descriptorBonus(k, ctx.structure)), 0),
+    milsovBonus: militaryBonus(ctx.keptHosts) + ctx.fixedBonus,
     milsovUpkeep: keptUpkeep,
     milsovRp: ctx.chosenHostRp,
     milsovGold: ctx.chosenHostRp * CLAIM_GOLD_PER_RP,

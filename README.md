@@ -123,10 +123,10 @@ Click a row to open its plan.
 - **Choosing a tile yourself** — pick a claim above the grid (food, your
   military units, wood, clay, iron or stone), then click the tiles to put it on.
   Unclaimed tiles show their rating for the claim you picked, and tiles that
-  cannot take it are dimmed. *Empty* keeps the plan off a tile. Click a tile again,
-  or with *Auto*, to hand it back to the plan. The rest of the plan is worked out
-  around your choices, which are outlined. They stand at every tax, so if
-  something runs short, lower the tax.
+  cannot take it are dimmed. *No Sov* claims nothing on a tile, giving up any
+  claim your town holds there. Click a tile again, or with *Auto*, to hand it back
+  to the plan. The rest of the plan is worked out around your choices, which are
+  outlined. They stand at every tax, so if something runs short, lower the tax.
 - **Optimise x|y →** — takes the site to Optimal Sovereignty.
 
 An open row keeps the settings its scan ran with; change City Configuration and
@@ -156,7 +156,7 @@ cancel.
 | Option | What it does |
 |---|---|
 | Sovereignty Radius | How far out to claim. Leave it blank to use the Claim Radius from City Configuration |
-| Preserve Existing Sovereignty | For a town on the tile, yours or another player's: keep the claims it already holds, and every building on them, at every tax, and plan around them. Kept buildings take their building slots and pay their upkeep, and resource buildings add to production; the plan may raise a food claim to Sov V, or a building of the military structure you chose, paying only for the levels it adds. What the kept claims already cost is counted on the balance. Leave it off to plan from scratch, for reworking a layout |
+| Preserve Existing Sovereignty | For a town on the tile, yours or another player's: keep the claims it already holds, and every building on them, at every tax, and plan around them. Kept buildings take their building slots and pay their upkeep, and resource buildings add to production; the plan may raise a food claim to Sov V, or a building of the military structure you chose, paying only for the levels it adds. What the kept claims already cost is counted on the balance. Claims beyond the radius are counted too, but left as they stand, and a line above the plan says what they give. Leave it off to plan from scratch, for reworking a layout |
 | Claim Basic Resources When Short | Lets the plan add Logging Camps, Earthworks, Mineshafts and Gravel Pits where wood, clay, iron or stone is what limits the town. See [Basic resources](#basic-resources) |
 
 The folded **City Configuration** section below these holds three settings
@@ -181,9 +181,9 @@ has loaded.
 
 The plan is also drawn on the World Map: the tile outlined in blue, the radius as
 a dashed square, food claims green, military claims amber, resource claims purple,
-claims you are keeping blue-grey, and tiles you keep empty with a red ✕. It follows
-the slider and the tiles you choose, and stays in place as you move the map;
-leaving the World Map clears it. It is only a picture: clicking the map still
+claims you are keeping blue-grey, and tiles you set to *No Sov* with a red ✕. It
+follows the slider and the tiles you choose, and stays in place as you move the
+map; leaving the World Map clears it. It is only a picture: clicking the map still
 does what it normally does.
 
 ## City Configuration

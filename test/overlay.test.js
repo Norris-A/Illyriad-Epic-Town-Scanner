@@ -192,6 +192,12 @@ test('a crossed-out tile overrides the plan, and a kept claim fills only an empt
   assert.deepEqual(kinds(planMarks(plan, geom)), { '101|200': 'out', '100|201': 'kept 5' });
 });
 
+test('a kept claim beyond the grid is marked too', () => {
+  const geom = { x: 100, y: 200, radius: 1, kept: [{ dx: 4, dy: 0, level: 3 }] };
+  const far = { dx: 0, dy: -4, sovLevel: 2 };
+  assert.deepEqual(kinds(planMarks({ milsov: [far] }, geom)), { '104|200': 'kept 3', '100|196': 'mil 2' });
+});
+
 // --- the game's readout --------------------------------------------------------
 
 test('the tile readout parses as x|y, and anything else as nothing', () => {

@@ -10,8 +10,8 @@ import { count, unitProductionText } from './format.js';
 
 /**
  * The brushes a town can use. `key` is 'plan' to leave a tile to the plan, 'out'
- * to keep it empty, or a value prepareSite takes as a tile's `chosen`; `kind` is
- * the grid's class for such a tile.
+ * to claim nothing there, or a value prepareSite takes as a tile's `chosen`;
+ * `kind` is the grid's class for such a tile.
  */
 export function brushesFor({ milsovStructure, plots }) {
   const military = SOV_STRUCTURE_BY_KEY[milsovStructure];
@@ -33,7 +33,7 @@ export function brushesFor({ milsovStructure, plots }) {
       icon: ICONS[res],
       title: `Sov V ${SOV_STRUCTURE_BY_KEY[RESOURCE_STRUCTURE[res]].name}`,
     })),
-    { key: 'out', kind: 'out', name: 'Empty', title: 'Keep the plan off the tile' },
+    { key: 'out', kind: 'out', name: 'No Sov', title: 'Claim nothing on the tile' },
   ];
 }
 

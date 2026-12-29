@@ -8,9 +8,11 @@ export const CHANGELOG = [
     date: null,
     changes: [
       'Optimal Sovereignty now claims basic resources. When wood, clay, iron or stone is what limits your town, the plan adds Logging Camps, Earthworks, Mineshafts or Gravel Pits, for a higher tax or a bigger military bonus. It shows what they cost and what you would have without them. Several Towns claims them too. Untick Claim Basic Resources When Short to plan without them.',
-      'Choose what goes on a tile yourself. Pick food, your military units, wood, clay, iron or stone above the claim grid and every tile shows its rating for it, then click the tiles you want it on. Empty keeps a tile clear. The rest of the plan is worked out around your choices.',
+      'Choose what goes on a tile yourself. Pick food, your military units, wood, clay, iron or stone above the claim grid and every tile shows its rating for it, then click the tiles you want it on. No Sov claims nothing on a tile. The rest of the plan is worked out around your choices.',
       'Preserve Existing Sovereignty now counts the wood, clay, iron and stone your Logging Camps, Earthworks, Mineshafts and Gravel Pits bring in, and no longer lists those buildings as military.',
       'At a town’s highest tax, the balance now marks the same limit as the heading above it. It could blame research that only the military claims had used up.',
+      'Preserve Existing Sovereignty now counts the claims your town holds beyond the radius: what they cost, and what their buildings give, which it lists above the plan. Before, a plan could look better than it was.',
+      'Set a tile your town already claims to No Sov, and the plan gives that claim up instead of still paying for it.',
       'Several Towns plans three or more towns much faster.',
     ],
   },

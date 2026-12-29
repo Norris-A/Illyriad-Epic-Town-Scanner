@@ -12,6 +12,7 @@ import {
   focusSite,
   keptClaims,
   ownTowns,
+  withoutKept,
 } from '../src/focus.js';
 import {
   DEFAULT_SETTINGS, PLOT_KEYS, PLOT_TOTAL, FOOD_CLAIM_LEVEL, MILSOV_UPKEEP_BY_LEVEL, BASIC_YIELD_L20,
@@ -20,10 +21,12 @@ import {
   tileKey, indexPayload, townRecord, neighbourhood, inWorld, isWaterTile,
   claimLevel,
 } from '../src/payload.js';
-import { scoreSite, claimUpkeep, distance, planSiteAt } from '../src/scoring.js';
+import {
+  scoreSite, claimUpkeep, distance, militaryBonus, planSiteAt,
+} from '../src/scoring.js';
 import { focusFormHtml, togetherTownsHtml } from '../src/ui/forms.js';
 import { planGridHtml } from '../src/ui/grid.js';
-import { claimHolderText, togetherProgressHtml } from '../src/ui/plan.js';
+import { claimHolderText, focusResultHtml, togetherProgressHtml } from '../src/ui/plan.js';
 import { centredView, mapHash } from '../src/map-view.js';
 
 const settings = { ...DEFAULT_SETTINGS, tMin: -1000 };
@@ -317,6 +320,53 @@ test('a claim already at level 5 costs the food plan nothing to take', () => {
 
 /** A claim of this town's with a building standing on it. */
 const standing = (sov, building, b) => ({ ...ownClaim(sov), ss: building, b });
+
+test('claims beyond the radius are paid for and give what they give, but are left as they stand', () => {
+  const s = { ...settings, milsovStructure: 'trainingGround' };
+  const plan = (claims) => {
+    const payload = withTown(payloadAround({ r: 5 }));
+    payload.s = claims;
+    return run({ preserveSovereignty: true }, s, payload);
+  };
+  const farm = tileKey(100, 104);
+  const ground = tileKey(104, 100);
+  const none = plan({});
+  const held = plan({ [farm]: standing(3, 3, 'Farmstead'), [ground]: standing(2, 2, 'Training Ground') });
+
+  const cost = claimUpkeep(4, 3).rp + claimUpkeep(4, 2).rp;
+  close(held.kept.rp, cost, 1e-9);
+  assert.equal(held.claimable, none.claimable, 'they are not ground to claim');
+  for (const tax of [0, held.base.tMax]) {
+    const p = planSiteAt(held.ctx, tax);
+    assert.equal(p.tiles.find((t) => t.key === farm).level, 3, `the farm was raised at ${tax}%`);
+    const m = p.milsov.find((t) => t.key === ground);
+    assert.deepEqual([m.sovLevel, m.buildingLevel], [2, 2], `the building was raised at ${tax}%`);
+    close(p.surplus.base.rp - p.surplus.rp, p.uRp + cost, 1e-6);
+    assert.equal(p.milsovBonus, militaryBonus(p.milsov), 'its bonus counts');
+    assert.ok(p.sFood >= 3, 'its food counts');
+  }
+
+  assert.match(focusResultHtml(held),
+    /2 of those claims are beyond the radius, left unchanged and giving \+3% food production, \+10% spear unit production\./);
+  assert.match(focusResultHtml(plan({ [farm]: ownClaim(3) })), /1 of those claims is beyond the radius, left unchanged\. No known buildings/);
+
+  // Off screen, the claim is still paid for, and the building it cannot rate is owned up to.
+  const payload = withTown(payloadAround());
+  payload.s = { [farm]: standing(3, 3, 'Farmstead') };
+  const unseen = run({ preserveSovereignty: true }, s, payload);
+  close(unseen.kept.rp, claimUpkeep(4, 3).rp, 1e-9);
+  assert.equal(unseen.unrated, 1);
+});
+
+test('a kept claim on a tile set to No Sov is given up, with its cost', () => {
+  const { settings: planned, neighbours, kept } = run({ preserveSovereignty: true }, settings, withCornerClaims());
+  const corners = neighbours.filter((n) => n.held);
+  close(withoutKept(planned, corners.slice(1)).keptClaimRp, kept.rp / 3, 1e-9);
+  const none = withoutKept(planned, corners);
+  close(none.keptClaimRp, 0, 1e-9);
+  close(none.resourceMinimums.research, 0, 1e-9);
+  assert.equal(withoutKept(planned, neighbours.filter((n) => !n.held)), planned);
+});
 
 test('kept food claims stay in the plan at every tax, even on the building cap', () => {
   // Both kept tiles are the poorest, so a cap of five would rather spend their

@@ -3,6 +3,7 @@
 // and the optimiser.
 
 import { GLYPHS } from '../app-icons.js';
+import { withoutKept } from '../focus.js';
 import { prepareSite } from '../scoring.js';
 import { bestPlanAt, gainFromClaims, scoreTown, taxesThatRun } from '../resource-claims.js';
 import { cellKey } from '../map-view.js';
@@ -69,10 +70,11 @@ export function mountPlanBlock(scope, state) {
     let ctx = state.ctx;
     let base = state.base;
     if (choices.size) {
-      const usable = state.neighbours
-        .map((n) => ({ ...n, chosen: choices.get(cellKey(n.dx, n.dy)) }))
-        .filter((n) => n.chosen !== 'out');
-      ctx = usable.length ? prepareSite({ neighbours: usable, settings: state.settings }) : null;
+      const tiles = state.neighbours.map((n) => ({ ...n, chosen: choices.get(cellKey(n.dx, n.dy)) }));
+      const usable = tiles.filter((n) => n.chosen !== 'out');
+      // A claim the town holds on a tile set to No Sov is given up, and its cost with it.
+      const settings = withoutKept(state.settings, tiles.filter((n) => n.chosen === 'out'));
+      ctx = usable.length ? prepareSite({ neighbours: usable, settings }) : null;
       base = ctx ? scoreTown(ctx) : null;
     }
     const excluded = new Set([...choices.keys()].filter((key) => choices.get(key) === 'out'));
@@ -81,7 +83,7 @@ export function mountPlanBlock(scope, state) {
 
     if (!base) {
       const none = { tiles: [], free: [], resources: [], milsov: [] };
-      scope.innerHTML = `<p class="sov-flag">No plan holds with those tiles kept empty.</p>${
+      scope.innerHTML = `<p class="sov-flag">No plan holds without the tiles you set to No Sov.</p>${
         planGridHtml(none, geom)}`;
       drawn = { plan: none, geom };
       state.onPlan?.(none, geom);

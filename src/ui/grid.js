@@ -62,13 +62,13 @@ function tip(head, ...lines) {
 
 /**
  * The plan as a map around the town, highest y in the top row as on the game
- * map. Tiles the plan cannot have, whether ruled out by the game or kept empty
+ * map. Tiles the plan cannot have, whether ruled out by the game or set to No Sov
  * by the user, are drawn crossed.
  *
  * @param {object} plan the plan to draw, as planSiteAt returns it
  * @param {{radius: number, x: number, y: number, excluded: Set<string>,
  *   painting: {brush: string, settings: object, full: boolean}}} geom the square
- *   to draw, its centre and the tiles kept empty. `painting` makes the cells take
+ *   to draw, its centre and the tiles set to No Sov. `painting` makes the cells take
  *   clicks: the brush in use, the plan's settings and whether every building slot
  *   is taken. Without coordinates, labels are offsets
  * @returns {string} the grid, with its legend under it
@@ -172,7 +172,7 @@ export function planGridHtml(plan, geom) {
     if (excluded.has(cellKey(dx, dy))) {
       return gridCell({
         cls: 'sov-cell-out',
-        title: `${name(dx, dy)} — Kept empty`,
+        title: `${name(dx, dy)} — No sovereignty, as you chose`,
         body: CROSS,
         dx,
         dy,

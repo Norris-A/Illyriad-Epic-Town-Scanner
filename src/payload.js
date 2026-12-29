@@ -276,6 +276,30 @@ export function inWorld(x, y) {
   return x >= WORLD_MIN_X && x <= WORLD_MAX_X && y >= WORLD_MIN_Y && y <= WORLD_MAX_Y;
 }
 
+/** A tile as the planners take it, `dx`,`dy` from the town. `tile` is undefined off screen. */
+export function neighbourOf(tile, { key, dx, dy }, idx, settings) {
+  const { level: held, structure: heldStructure, building: heldBuilding } = heldClaim(
+    key, idx, settings,
+  );
+  return {
+    dx,
+    dy,
+    food: foodOf(tile),
+    rs: parseRs(tile),
+    key,
+    i: terrainId(tile),
+    water: isWaterTile(tile),
+    // Costs downstream are for the levels above this.
+    held,
+    heldStructure,
+    heldBuilding,
+    // A claim stands here that the plan does not keep and prices as bare
+    // ground.
+    relaid: held === 0 && idx.claims.has(key),
+    descriptor: descriptorFor(terrainId(tile)),
+  };
+}
+
 /**
  * The R_claim neighbourhood. Unclaimable tiles are dropped; tiles the payload
  * lacks are listed in `missing`, which makes the site unscorable. Tiles past
@@ -301,27 +325,7 @@ export function collectNeighbourhood(payload, key, rClaim, idx, settings) {
         continue;
       }
       if (!isClaimable(tile, nKey, idx, settings)) continue;
-      const { level: held, structure: heldStructure, building: heldBuilding } = heldClaim(
-        nKey, idx, settings,
-      );
-      const claim = idx.claims.get(nKey);
-      neighbours.push({
-        dx,
-        dy,
-        food: foodOf(tile),
-        rs: parseRs(tile),
-        key: nKey,
-        i: terrainId(tile),
-        water: isWaterTile(tile),
-        // Costs downstream are for the levels above this.
-        held,
-        heldStructure,
-        heldBuilding,
-        // A claim stands here that the plan does not keep and prices as bare
-        // ground.
-        relaid: held === 0 && !!claim,
-        descriptor: descriptorFor(terrainId(tile)),
-      });
+      neighbours.push(neighbourOf(tile, { key: nKey, dx, dy }, idx, settings));
     }
   }
   return { neighbours, missing, ring };

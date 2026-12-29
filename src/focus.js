@@ -5,8 +5,8 @@
 
 import { DEFAULT_SETTINGS, MINIMUM_KEYS, PLOT_KEYS, PLOT_TOTAL } from './constants.js';
 import {
-  indexPayload, tileKey, parseRs, collectNeighbourhood, isSettleable, claimLevel,
-  townIdentity, isTownsClaim, extractTowns,
+  indexPayload, tileKey, parseKey, parseRs, collectNeighbourhood, neighbourOf, isSettleable,
+  claimLevel, townIdentity, isTownsClaim, extractTowns,
 } from './payload.js';
 import {
   prepareSite, claimUpkeep, chanceryFactor, distance, resourceMinimum,
@@ -105,9 +105,10 @@ function resolvePlots(focus, settings, rs) {
 }
 
 /**
- * The claims `town`, a `t` block entry, already holds inside the radius, and
- * their hourly cost. A plan that builds on one is charged only the levels it
- * adds. `otherTown` counts claims held by another town of yours, which this one
+ * The claims `town`, a `t` block entry, already holds, and their hourly cost. A
+ * plan that builds on one is charged only the levels it adds. Those `beyond` the
+ * radius cost the town as much as any. `unknownLevel` and `otherTown` count only
+ * inside it, the latter claims held by another town of yours, which this one
  * cannot use.
  *
  * @returns {{claims: object[], rp: number, unknownLevel: number,
@@ -118,28 +119,40 @@ export function keptClaims({ centre, radius, idx, chancery, town }) {
   let rp = 0;
   let unknownLevel = 0;
   let otherTown = 0;
-  for (let dy = -radius; dy <= radius; dy++) {
-    for (let dx = -radius; dx <= radius; dx++) {
-      if (dx === 0 && dy === 0) continue;
-      const key = tileKey(centre.y + dy, centre.x + dx);
-      const claim = idx.claims.get(key);
-      if (!claim) continue;
-      if (!isTownsClaim(claim, town)) {
-        if (claim.rd === 'Yours') otherTown += 1;
-        continue;
-      }
-      const level = claimLevel(claim);
-      if (level === null) {
-        unknownLevel += 1;
-        continue;
-      }
-      const d = distance(dx, dy);
-      const up = claimUpkeep(d, level, chancery);
-      claims.push({ dx, dy, d, level, key, rp: up.rp, gold: up.gold });
-      rp += up.rp;
+  for (const [key, claim] of idx.claims) {
+    const { x, y } = parseKey(key);
+    const dx = x - centre.x;
+    const dy = y - centre.y;
+    if (dx === 0 && dy === 0) continue;
+    const beyond = Math.max(Math.abs(dx), Math.abs(dy)) > radius;
+    if (!isTownsClaim(claim, town)) {
+      if (!beyond && claim.rd === 'Yours') otherTown += 1;
+      continue;
     }
+    const level = claimLevel(claim);
+    if (level === null) {
+      if (!beyond) unknownLevel += 1;
+      continue;
+    }
+    const d = distance(dx, dy);
+    const up = claimUpkeep(d, level, chancery);
+    claims.push({ dx, dy, d, level, key, beyond, rp: up.rp, gold: up.gold });
+    rp += up.rp;
   }
   return { claims, rp, unknownLevel, otherTown };
+}
+
+/** `settings`, ones focusSite planned on, without the cost of the claims kept on `tiles`. */
+export function withoutKept(settings, tiles) {
+  const rp = tiles.reduce((sum, t) =>
+    sum + claimUpkeep(distance(t.dx, t.dy), t.held, chanceryFactor(settings)).rp, 0);
+  if (!rp) return settings;
+  const { keptClaimRp, resourceMinimums: minimums } = settings;
+  return {
+    ...settings,
+    keptClaimRp: keptClaimRp - rp,
+    resourceMinimums: { ...minimums, research: minimums.research - rp },
+  };
 }
 
 function centreFacts(tile, key, idx) {
@@ -239,7 +252,12 @@ export function focusSite({ payload, focus, settings }) {
     };
   }
 
-  const ctx = prepareSite({ neighbours, settings: effective });
+  // Kept claims past the radius stay as they stand: the plan may only build inside it.
+  const beyond = kept.claims.filter((c) => c.beyond)
+    .map((c) => ({ ...neighbourOf(payload.data[c.key], c, idx, effective), fixed: true }));
+  const planned = [...neighbours, ...beyond];
+
+  const ctx = prepareSite({ neighbours: planned, settings: effective });
   const base = scoreTown(ctx);
 
   // The plan opens at the ceiling. One below 0% opens at 0%, the lowest rate the
@@ -264,11 +282,14 @@ export function focusSite({ payload, focus, settings }) {
     preserveTown: preserveTown ? homeName : null,
     homeTown: homeTown ? homeName : null,
     // The town's own claims laid out afresh because preserving was off.
-    released: released ? released.claims.length + released.unknownLevel : 0,
-    neighbours,
+    released: released
+      ? released.claims.filter((c) => !c.beyond).length + released.unknownLevel : 0,
+    neighbours: planned,
     // The settings this plan was made with, which differ from the form's.
     settings: effective,
     kept,
+    // Kept buildings off screen, whose tiles' ratings the plan has to do without.
+    unrated: beyond.filter((n) => n.heldStructure && !payload.data[n.key]).length,
     claimable: neighbours.length,
     ring,
     ctx,

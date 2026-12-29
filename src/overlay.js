@@ -97,34 +97,27 @@ export function tileBox(geom, x, y) {
 }
 
 /**
- * The tiles to mark for a plan, matching the panel's claim grid. Empty tiles and
- * the centre get no mark.
+ * The tiles to mark for a plan, matching the panel's claim grid, and the kept
+ * claims beyond it. Unclaimed tiles and the centre get no mark.
  *
  * @param {object} plan the plan the grid is drawn from
- * @param {{x, y, radius, kept, excluded}} geom the grid's own
+ * @param {{x, y, kept, excluded}} geom the grid's own
  * @returns {{x, y, kind: 'food'|'mil'|'basic'|'kept'|'out', level?: number}[]}
  */
 export function planMarks(plan, geom) {
-  // Military claims sit on free tiles, so they must be set after them.
+  // Each may stand on a tile already set, so the later ones win.
   const claims = new Map();
   const claim = (t, kind, level) => claims.set(cellKey(t.dx, t.dy), kind && { kind, level });
+  for (const k of geom.kept ?? []) claim(k, 'kept', k.level);
   for (const t of plan.free ?? []) claim(t, t.held > 0 ? 'kept' : null, t.held);
   for (const t of plan.tiles ?? []) claim(t, 'food', t.level);
   for (const m of plan.milsov ?? []) claim(m, 'mil', m.sovLevel);
   for (const r of plan.resources ?? []) claim(r, 'basic', r.sovLevel);
-  const kept = new Map();
-  for (const k of geom.kept ?? []) kept.set(cellKey(k.dx, k.dy), { kind: 'kept', level: k.level });
-
-  const marks = [];
-  for (let dy = -geom.radius; dy <= geom.radius; dy++) {
-    for (let dx = -geom.radius; dx <= geom.radius; dx++) {
-      const key = cellKey(dx, dy);
-      const mark = geom.excluded?.has(key) ? { kind: 'out' }
-        : claims.has(key) ? claims.get(key) : kept.get(key);
-      if (mark) marks.push({ x: geom.x + dx, y: geom.y + dy, ...mark });
-    }
-  }
-  return marks;
+  for (const key of geom.excluded ?? []) claims.set(key, { kind: 'out' });
+  return [...claims].filter(([, mark]) => mark).map(([key, mark]) => {
+    const [dx, dy] = key.split(',').map(Number);
+    return { x: geom.x + dx, y: geom.y + dy, ...mark };
+  });
 }
 
 /** The game's `x|y` tile readout as a tile, or null when it does not read as one. */

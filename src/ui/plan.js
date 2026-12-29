@@ -5,7 +5,7 @@
 import {
   BASIC_RESOURCES, CLAIM_GOLD_PER_RP, PRODUCTION_LABEL, SOV_LEVEL_ROMAN,
 } from '../constants.js';
-import { sovStructure, structurePoints } from '../scoring.js';
+import { militaryBonus, sovStructure, structurePoints } from '../scoring.js';
 import {
   attr, bindingLabel, count, escapeHtml, limitHtml, milsovBlockedText, plural, productionIcon,
   productionLabel, unitProductionText,
@@ -196,6 +196,29 @@ function keptNote(r) {
   };
 }
 
+/** What the kept claims past the radius, which the claim grid does not reach, give the plan. */
+function beyondNote(r) {
+  const beyond = (r.kept?.claims ?? []).filter((c) => c.beyond).length;
+  if (!beyond) return null;
+  const built = r.neighbours.filter((n) => n.fixed && n.heldStructure)
+    .map((n) => ({ ...n, structure: n.heldStructure, buildingLevel: n.heldBuilding }));
+  const gives = [...new Set(built.map((b) => sovStructure(b)))].map((kind) => {
+    const placed = built.filter((b) => sovStructure(b) === kind);
+    if (kind.military) return `+${militaryBonus(placed)}% ${unitProductionText(kind.key)}`;
+    if (!kind.boosts) return plural(placed.length, kind.name);
+    const points = placed.reduce((sum, b) => sum + structurePoints(b), 0);
+    return points && `+${Number(points.toFixed(1))}% ${PRODUCTION_LABEL[kind.boosts].toLowerCase()} production`;
+  }).filter(Boolean);
+  const parts = [`${beyond} of those claims ${beyond === 1 ? 'is' : 'are'} beyond the radius, left unchanged${
+    gives.length ? ` and giving ${gives.join(', ')}` : ''}.`];
+  if (!built.length) parts.push('No known buildings stand there, so only the cost counts.');
+  if (r.unrated) {
+    parts.push(`${plural(r.unrated, 'building')} there ${r.unrated === 1 ? 'is' : 'are'} off screen, `
+      + 'so what the tiles add is not counted. Zoom out and Optimise again to count it.');
+  }
+  return { text: parts.join(' ') };
+}
+
 /** Why claims for basic resources take the tax no further, where a player might expect them to. */
 function claimLimitNote({ settings, base, holdsNoTax }) {
   if (!base.claimLimit) return null;
@@ -224,7 +247,7 @@ export function claimHolderText(rd) {
 
 /** One focusSite result: its headline chips, warnings and notes, then the plan. */
 export function focusResultHtml(r) {
-  const notes = [r.plotNote && { text: r.plotNote }, keptNote(r), claimLimitNote(r)]
+  const notes = [r.plotNote && { text: r.plotNote }, keptNote(r), beyondNote(r), claimLimitNote(r)]
     .filter((n) => n?.text);
   // Warnings only; the plan is still shown. A town's own tile is planned on
   // purpose, so it is not warned about.

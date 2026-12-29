@@ -103,7 +103,7 @@ test('without coordinates the labels fall back to offsets', () => {
   assert.match(html, /title="\+1,\+1 — Not claimable"/);
 });
 
-test('a tile kept empty shows as empty even if the plan still claims it', () => {
+test('a tile set to No Sov shows as that even if the plan still claims it', () => {
   // The plan should never still hold a crossed tile — the caller re-plans without
   // it. Drawing the claim anyway is the failure this ordering exists to prevent.
   const html = planGridHtml({
@@ -113,7 +113,7 @@ test('a tile kept empty shows as empty even if the plan still claims it', () => 
   const grid = rows(html);
   assert.match(grid[1][2], /sov-cell-out/);
   assert.equal(/sov-cell-food/.test(html), false);
-  assert.match(html, /title="101\|200 — Kept empty"/);
+  assert.match(html, /title="101\|200 — No sovereignty, as you chose"/);
 });
 
 test('pickable cells carry their offsets, the rest do not', () => {

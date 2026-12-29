@@ -4,7 +4,7 @@
 // with Resource Structures too. No DOM.
 
 import {
-  BASIC_RESOURCES, MAX_SOV_BUILDINGS, MILSOV_UPKEEP_BY_LEVEL, SOV_STRUCTURES,
+  BASIC_RESOURCES, MAX_SOV_BUILDINGS, MILSOV_UPKEEP_BY_LEVEL, RESOURCE_STRUCTURE,
 } from './constants.js';
 import {
   claimUpkeep, descriptorBonus, foodHolding, goldPays, highestTax, milsovUpkeep, planSiteAt,
@@ -17,10 +17,6 @@ const TOP_LEVEL = 5;
 const UPKEEP_STEP = MILSOV_UPKEEP_BY_LEVEL[1];
 const MOST_UPKEEP = MAX_SOV_BUILDINGS * MILSOV_UPKEEP_BY_LEVEL[TOP_LEVEL];
 const NO_TILES = new Set();
-
-const STRUCTURE_FOR = Object.fromEntries(
-  SOV_STRUCTURES.filter((s) => BASIC_RESOURCES.includes(s.boosts)).map((s) => [s.boosts, s.key]),
-);
 
 /** The tiles outside `reserved` that can host a structure for `res`, the least research per point first. */
 function hostsFor(ctx, res, reserved) {
@@ -61,7 +57,7 @@ function claimsFor(ctx, tax, extra, reserved = NO_TILES) {
       const level = Math.max(t.held ?? 0, Math.min(TOP_LEVEL, enough));
       const claim = {
         ...t,
-        structure: STRUCTURE_FOR[res],
+        structure: RESOURCE_STRUCTURE[res],
         sovLevel: level,
         buildingLevel: level,
         ...claimUpkeep(t.d, level, ctx.chancery, t.held),
@@ -111,7 +107,7 @@ function* groundsAt(ctx, tax) {
       }
       tried.add(key);
       yield { ground, extra };
-      if (!goldPays(ground, tax, food.rp)) open.delete(reserved);
+      if (!goldPays(ground, tax, food.rp + ctx.chosenHostRp)) open.delete(reserved);
     }
   }
 }
@@ -183,7 +179,7 @@ function claimLimit(ctx, tax) {
     const { claims, short } = claimsFor(ctx, tax, 0, reserved);
     const ground = claims && withResourceClaims(ctx, claims);
     const food = ground && foodHolding(ground, tax);
-    if (food && goldPays(ground, tax, food.rp)) return null;
+    if (food && goldPays(ground, tax, food.rp + ctx.chosenHostRp)) return null;
     // Gold is only short once everything else holds.
     if (food) furthest = { binding: 'gold' };
     else if (short) furthest ??= { binding: 'res', resBinding: short };

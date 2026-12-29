@@ -28,6 +28,7 @@ function yLabels(html) {
 }
 
 const EMPTY = { tiles: [], free: [], milsov: [] };
+const SETTINGS = { milsovStructure: 'trainingGround', plots: { wood: 5, clay: 5, iron: 5, stone: 3, food: 7 } };
 
 test('draws the whole square, town in the middle', () => {
   const html = planGridHtml(EMPTY, { radius: 2, x: 100, y: 200 });
@@ -102,7 +103,7 @@ test('without coordinates the labels fall back to offsets', () => {
   assert.match(html, /title="\+1,\+1 — Not claimable"/);
 });
 
-test('a crossed-out tile is crossed out even if the plan still claims it', () => {
+test('a tile kept empty shows as empty even if the plan still claims it', () => {
   // The plan should never still hold a crossed tile — the caller re-plans without
   // it. Drawing the claim anyway is the failure this ordering exists to prevent.
   const html = planGridHtml({
@@ -112,20 +113,20 @@ test('a crossed-out tile is crossed out even if the plan still claims it', () =>
   const grid = rows(html);
   assert.match(grid[1][2], /sov-cell-out/);
   assert.equal(/sov-cell-food/.test(html), false);
-  assert.match(html, /title="101\|200 — Crossed out"/);
+  assert.match(html, /title="101\|200 — Kept empty"/);
 });
 
 test('pickable cells carry their offsets, the rest do not', () => {
   const html = planGridHtml({
     ...EMPTY,
     free: [{ dx: 1, dy: 0, food: 4, d: 1 }],
-  }, { radius: 1, x: 100, y: 200, excluded: new Set([cellKey(0, 1)]), pickable: true });
+  }, { radius: 1, x: 100, y: 200, excluded: new Set([cellKey(0, 1)]), painting: { brush: 'plan', settings: SETTINGS } });
   // The claimable tile and the crossed one both take a click; the town and the
   // tiles the game never offered do not.
   assert.match(html, /class="sov-cell sov-cell-free sov-pick" data-dx="1" data-dy="0"/);
   assert.match(html, /class="sov-cell sov-cell-out sov-pick" data-dx="0" data-dy="1"/);
   assert.equal((html.match(/sov-pick/g) ?? []).length, 2);
-  assert.match(html, /Click a tile to cross it out/);
+  assert.match(html, /Pick a claim above/);
 });
 
 test('a grid nothing can be clicked on says nothing about clicking', () => {
@@ -155,4 +156,19 @@ test('a tooltip sits under its tile, above it near the bottom, and never off scr
   assert.deepEqual(tipPosition(at(400, 740), size, view), { left: 320, top: 674 });
   assert.deepEqual(tipPosition(at(980, 100), size, view).left, 794);
   assert.deepEqual(tipPosition(at(0, 100), size, view).left, 6);
+});
+
+test('the grid shows the ratings for the brush in use, and dims what cannot take it', () => {
+  const html = planGridHtml({
+    ...EMPTY,
+    free: [
+      { dx: 1, dy: 0, food: 4, d: 1, rs: { wood: 9 } },
+      { dx: -1, dy: 0, food: 8, d: 1, rs: { wood: 0 }, water: true },
+    ],
+  }, { radius: 1, painting: { brush: 'wood', settings: SETTINGS } });
+  const grid = rows(html);
+  assert.match(html, /alt="Wood"> 9</);
+  assert.match(html, /Click to claim it for wood: \+9% production, 50 RP\/hr"/);
+  assert.equal(/sov-cell-cant/.test(grid[1][2]), false);
+  assert.match(grid[1][0], /sov-cell-cant/);
 });

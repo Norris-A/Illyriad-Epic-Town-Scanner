@@ -628,6 +628,11 @@ export function sharedRungs(table = TERRAIN_DESCRIPTORS) {
 // The four basic resources. Food is handled separately everywhere.
 export const BASIC_RESOURCES = ['wood', 'clay', 'iron', 'stone'];
 
+// The Resource Structure that raises each basic resource.
+export const RESOURCE_STRUCTURE = Object.fromEntries(
+  BASIC_RESOURCES.map((res) => [res, SOV_STRUCTURES.find((s) => s.boosts === res).key]),
+);
+
 // Each level 20 booster adds 40 points to its production percentage, as the
 // Flourmill does for food.
 export const RESOURCE_BOOSTERS = {

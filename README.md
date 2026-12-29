@@ -48,7 +48,7 @@ and choose *Utilities → Check for userscript updates*.
   game's map.
 - **The ⓘ** links to the licence and copyright notice.
 - **The keyboard works too.** Tab reaches the results and the claim grid, the
-  arrow keys move through them, Enter or Space opens a site or crosses out a
+  arrow keys move through them, Enter or Space opens a site or clicks a
   tile, and Escape closes a site.
 
 ## Site Search
@@ -119,8 +119,14 @@ Click a row to open its plan.
   give it, and their hourly upkeep.
 - **Claim grid** — the tiles around the site, showing what to claim and at what
   level: green for food claims, amber for military, ✕ for tiles you cannot have.
-  Click a tile to cross it out and re-plan without it; hover for its terrain
-  bonus, distance, research cost and upkeep.
+  Hover a tile for its terrain bonus, distance, research cost and upkeep.
+- **Choosing a tile yourself** — pick a claim above the grid (food, your
+  military units, wood, clay, iron or stone), then click the tiles to put it on.
+  Unclaimed tiles show their rating for the claim you picked, and tiles that
+  cannot take it are dimmed. *Empty* keeps the plan off a tile. Click a tile again,
+  or with *Auto*, to hand it back to the plan. The rest of the plan is worked out
+  around your choices, which are outlined. They stand at every tax, so if
+  something runs short, lower the tax.
 - **Optimise x|y →** — takes the site to Optimal Sovereignty.
 
 An open row keeps the settings its scan ran with; change City Configuration and
@@ -175,9 +181,10 @@ has loaded.
 
 The plan is also drawn on the World Map: the tile outlined in blue, the radius as
 a dashed square, food claims green, military claims amber, resource claims purple,
-claims you are keeping blue-grey, and crossed-out tiles with a red ✕. It follows the slider and your
-cross-outs, and stays in place as you move the map; leaving the World Map clears
-it. It is only a picture: clicking the map still does what it normally does.
+claims you are keeping blue-grey, and tiles you keep empty with a red ✕. It follows
+the slider and the tiles you choose, and stays in place as you move the map;
+leaving the World Map clears it. It is only a picture: clicking the map still
+does what it normally does.
 
 ## City Configuration
 
@@ -239,8 +246,8 @@ them it says what the town would have without them, and the higher tax at which
 they would give that same military bonus, which is often the better use of them.
 
 A resource the town has no plots of cannot be helped. Several Towns claims basic
-resources too, and takes longer to plan with them. Site Search does not claim
-them.
+resources too, and takes longer to plan with them. Site Search claims them only
+where you put them yourself.
 
 ## Terrain bonuses
 

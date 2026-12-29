@@ -113,7 +113,7 @@ picks it up instead of silently running a stale copy.
 | `src/map-view.js` | Names the panel and the overlay share: World Map routes, a claim's cell in a plan, a sovereignty level's numeral |
 | `src/ui/panel.js` | Side panel controller — builds the panel and wires the three tabs, the gear menu and the changelog to their renderers. All of it is drawn in a shadow root, so the game's CSS cannot reach it; reach it from the console through `document.querySelector('sov-scanner').shadowRoot` |
 | `src/ui/focus-pane.js` | The Optimal Sovereignty tab's controller — its form, the town picker, Several Towns' list and the plans it draws |
-| `src/ui/plan-block.js` | A live plan: the read-out under a tax slider, re-planned as the slider moves or a tile is crossed out. Shared by a result row and the optimiser |
+| `src/ui/plan-block.js` | A live plan: the read-out under a tax slider, re-planned as the slider moves or a tile is chosen for something. Shared by a result row and the optimiser |
 | `src/ui/layout.js` | The panel's drag, and the position, fold and open sections it keeps in this browser |
 | `src/ui/tooltips.js` | The panel's own tooltip, in place of the browser's |
 | `src/ui/css.js` | The panel's stylesheet. `THEMES` declares every colour and font as a token, Ink on `:host` and Parchment over it, so switching theme restyles everything; rules and scripts read only those tokens. The map overlay draws on a canvas, so it reads them through the panel's `themeColour` |
@@ -122,6 +122,7 @@ picks it up instead of silently running a stale copy.
 | `src/ui/results.js` | Site Search's results table as markup. No DOM |
 | `src/ui/plan.js` | A plan's read-out as markup — the balance, the military and upkeep notes, the optimiser's headline. No DOM |
 | `src/ui/grid.js` | The claim grid as markup. No DOM |
+| `src/ui/brushes.js` | The claim grid's brushes: what the user can put on a tile, and what it gives there. No DOM |
 | `src/ui/format.js` | Small pieces of markup and text the renderers share, and the one number formatter |
 | `src/changelog.js` | The player-facing changes in each version, shown under the panel's changelog button |
 | `src/overlay.js` | What the panel draws on the game's World Map — Site Search's numbered top ten and selected row, and the optimiser's plans, each town in its colour — and the clicks on it that open a row or pick a tile to plan. The geometry is DOM-free and tested |

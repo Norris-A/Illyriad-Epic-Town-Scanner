@@ -397,6 +397,17 @@ export const CSS = THEMES + `
 /* The claim grid. Selectors are qualified to outrank the panel's own table and
    td rules. */
 .sov-grid-wrap{overflow-x:auto;margin:6px 0}
+.sov-brushes{display:flex;gap:3px;margin:8px 0}
+.sov-panel .sov-brush{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  flex:1;min-width:0;max-width:56px;height:40px;padding:0;border:1px solid var(--cell-line);
+  border-radius:3px;background:var(--cell);color:var(--text);font-size:12px;font-weight:400;line-height:1.3;cursor:pointer}
+.sov-brush img{width:14px;height:14px;image-rendering:pixelated}
+.sov-panel .sov-brush-food{background:var(--food-cell);border-color:var(--food-cell-line)}
+.sov-panel .sov-brush-mil{background:var(--mil-soft);border-color:var(--mil-line)}
+.sov-panel .sov-brush-basic{background:var(--basic-cell);border-color:var(--basic-cell-line)}
+.sov-panel .sov-brush-out{background:var(--out-cell);border-color:var(--out-cell-line)}
+.sov-brush .sov-x{color:var(--bad)}
+.sov-panel .sov-brush.on{box-shadow:inset 0 0 0 2px var(--focus)}
 .sov-panel table.sov-grid{width:auto;border-collapse:separate;border-spacing:2px}
 .sov-panel .sov-grid th{padding:0 2px;border:0;text-align:center;font-size:11px;font-weight:400;
   color:var(--faint);font-variant-numeric:tabular-nums lining-nums}
@@ -419,12 +430,14 @@ export const CSS = THEMES + `
   border-style:dashed}
 .sov-grid .sov-cell-kept .sov-lv{color:var(--kept-cell-text)}
 .sov-grid .sov-cell-kept .sov-cv{color:var(--kept-cell-sub)}
+.sov-panel .sov-grid .sov-cell-chosen{box-shadow:inset 0 0 0 2px var(--focus)}
 .sov-panel .sov-grid .sov-cell-out{background:var(--out-cell);border-color:var(--out-cell-line)}
 .sov-grid .sov-cell-out .sov-x{color:var(--bad)}
 .sov-panel .sov-grid .sov-cell-none{background:var(--none-cell);border-color:var(--none-cell-line)}
 .sov-grid .sov-cell-none .sov-x{color:var(--none-x)}
 .sov-x{display:block;font-size:13px;line-height:1.3}
 .sov-grid .sov-pick{cursor:pointer}
+.sov-grid .sov-cell-cant{opacity:.35;cursor:default}
 .sov-grid .sov-pick:hover{outline:1px solid var(--focus)}
 .sov-panel .sov-row:focus-visible,.sov-grid .sov-pick:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .sov-panel :is(button,a,summary,input[type=range]):focus-visible{outline:2px solid var(--focus);outline-offset:1px}
@@ -436,6 +449,7 @@ export const CSS = THEMES + `
 .sov-sw.sov-sw-mil{background:var(--mil-soft);border-color:var(--mil-line)}
 .sov-sw.sov-sw-basic{background:var(--basic-cell);border-color:var(--basic-cell-line)}
 .sov-sw.sov-sw-kept{background:var(--kept-cell);border-color:var(--kept-cell-line);border-style:dashed}
+.sov-sw.sov-sw-chosen{border:2px solid var(--focus)}
 .sov-sw.sov-sw-free{background:var(--cell);border-color:var(--line2)}
 .sov-sw.sov-sw-out{background:var(--out-cell);border-color:var(--out-cell-line);color:var(--bad)}
 .sov-seg{display:flex;margin:0 0 8px;border:1px solid var(--line2);border-radius:4px;overflow:hidden}

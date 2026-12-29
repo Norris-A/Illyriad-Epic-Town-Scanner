@@ -1565,3 +1565,67 @@ test('crafting stands in for the typed minimums only when it is set to', () => {
   assert.equal(resourceMinimum(s, 'wood'), 50);
   assert.equal(resourceMinimum({ ...s, keepFromCrafting: true }, 'wood'), 429);
 });
+
+// --- Chosen tiles -----------------------------------------------------------
+
+/** `spare`, with the tile at dx|dy chosen for a claim. */
+const choosing = (picks) => spare.map((n) => ({ ...n, chosen: picks[`${n.dx}|${n.dy}`] }));
+
+test('a tile chosen for food is claimed at every tax, and paid for', () => {
+  const settings = withMil();
+  const free = scoreSite({ neighbours: spare, settings }).free.find((t) => t.food === 0);
+  const site = spare.map((n) => (n.dx === free.dx && n.dy === free.dy
+    ? { ...n, food: 1, chosen: 'food' } : n));
+  const ctx = prepareSite({ neighbours: site, settings });
+  for (const tax of [0, 30, 60]) {
+    const plan = planSiteAt(ctx, tax, { bestEffort: true });
+    const claim = plan.tiles.find((t) => t.chosen);
+    assert.deepEqual([claim.dx, claim.dy, claim.level], [free.dx, free.dy, 5]);
+    close(plan.uRp, plan.tiles.reduce((n, t) => n + t.rp, 0) + plan.milsovRp, 1e-6);
+    close(plan.sFood, plan.tiles.reduce((n, t) => n + t.food, 0), 1e-6);
+  }
+});
+
+test('a tile chosen for the military is built on, and the reported tax pays for it', () => {
+  const settings = withMil();
+  const plain = scoreSite({ neighbours: spare, settings });
+  const plan = scoreSite({ neighbours: choosing({ '2|2': 'military' }), settings });
+  const claim = plan.milsov.find((m) => m.dx === 2 && m.dy === 2);
+  assert.ok(claim.buildingLevel >= 1);
+  assert.equal(claim.structure, 'trainingGround');
+  assert.equal(plan.runs, true);
+  assert.ok(plan.tMaxExact <= plain.tMaxExact + 1e-9, 'a constraint never raises the ceiling');
+});
+
+test('a tile chosen for a resource raises it at every tax, and is paid for', () => {
+  const settings = withMil();
+  const site = choosing({ '2|0': 'clay' }).map((n) => ({ ...n, rs: { clay: 8 } }));
+  const ctx = prepareSite({ neighbours: site, settings });
+  for (const tax of [0, 30, 60]) {
+    const plan = planSiteAt(ctx, tax, { bestEffort: true });
+    assert.deepEqual(plan.resources.map((r) => [r.dx, r.dy, r.structure, r.buildingLevel]),
+      [[2, 0, 'earthworks', 5]]);
+    close(plan.surplus.structures.clay, settings.plots.clay * BASIC_YIELD_L20 * 0.08, 1e-6);
+    const claims = [...plan.tiles, ...plan.milsov, ...plan.resources];
+    close(plan.uRp, claims.reduce((n, c) => n + c.rp, 0), 1e-6);
+  }
+});
+
+test('a far chosen tile is not raised ahead of a nearer one', () => {
+  const near = { d: 1 };
+  const far = { d: 4, chosen: 'military', buildingLevel: 1 };
+  const plan = planMilsov({
+    tiles: [near], headroom: { rp: 100, upkeep: 1e6, slots: 2 }, kept: [far],
+  });
+  assert.equal(plan.levels[plan.placed.indexOf(far)], 1);
+  assert.equal(plan.levels[plan.placed.indexOf(near)], 5);
+});
+
+test('chosen tiles count against the building cap', () => {
+  const settings = withMil({ maxBuildings: 2 });
+  const site = choosing({ '2|2': 'military', '-2|2': 'military' });
+  const ctx = prepareSite({ neighbours: site, settings });
+  assert.equal(ctx.slots, 0);
+  const plan = planSiteAt(ctx, 0, { bestEffort: true });
+  assert.equal(plan.tiles.length + plan.milsov.length, 2);
+});

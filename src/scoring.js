@@ -32,6 +32,7 @@ import {
   CLAIM_DISTANCE_DECIMALS,
   BASIC_RESOURCES,
   MINIMUM_KEYS,
+  RESOURCE_STRUCTURE,
   RESOURCE_BOOSTER_BONUS,
   PRESTIGE_PRODUCTION_BONUS,
   BASIC_YIELD_L20,
@@ -654,7 +655,8 @@ export function descriptorBonus(tile, structure) {
  *
  * `kept` are buildings of this structure the town keeps. Each goes first in its
  * group and is never planned below its `buildingLevel`, even past the budgets,
- * since it stands either way.
+ * since it stands either way. Those the user chose form groups of their own, so
+ * a far one never has to be raised before a nearer tile.
  *
  * Levels a tile already holds cost no research, which the order within a group
  * ignores, so a tile whose claim would have been cheaper to build on can be
@@ -678,10 +680,12 @@ export function planMilsov({
 
   const groups = [];
   const add = (t, minLevel) => {
-    let g = groups.find((x) => x.worth === worth(t));
+    let g = groups.find((x) => x.worth === worth(t) && x.chosen === t.chosen);
     if (!g) {
       // floor[j]: how many of the group's tiles must reach level j+1.
-      g = { worth: worth(t), tiles: [], floor: new Array(MILSOV_MAX_LEVEL).fill(0) };
+      g = {
+        worth: worth(t), chosen: t.chosen, tiles: [], floor: new Array(MILSOV_MAX_LEVEL).fill(0),
+      };
       groups.push(g);
     }
     g.tiles.push(t);
@@ -944,6 +948,10 @@ export function withResourceClaims(ctx, claims) {
  * Everything about a site that does not depend on the tax, including the
  * knapsack, the expensive part. Callers asking about many taxes, like the tax
  * slider, prepare once and plan per tax. `foodMemo` is knapsack's memo.
+ *
+ * A neighbour with `chosen` set holds that claim in every plan, whatever it
+ * costs: 'food' or a basic resource at Sov V, or 'military', a building of the
+ * planned structure at the best level the budgets allow, Sov I at the least.
  */
 export function prepareSite({ neighbours, settings, foodMemo }) {
   const chancery = chanceryFactor(settings);
@@ -967,9 +975,19 @@ export function prepareSite({ neighbours, settings, foodMemo }) {
     rp: 0,
     gold: 0,
   }));
-  const resources = kept.filter((k) => !isProductionStructure(k));
-  const keptStructures = kept.filter(isProductionStructure);
-  const byDistance = tiles.filter((t) => !isKept(t) || isFood(t));
+  const build = (t, key, level) => ({
+    ...t,
+    structure: key,
+    sovLevel: Math.max(level, t.held ?? 0),
+    buildingLevel: level,
+    ...claimUpkeep(t.d, level, chancery, t.held),
+  });
+  const chosenHosts = tiles.filter((t) => t.chosen === 'military').map((t) => build(t, structure, 1));
+  const chosenResources = tiles.filter((t) => RESOURCE_STRUCTURE[t.chosen])
+    .map((t) => build(t, RESOURCE_STRUCTURE[t.chosen], FOOD_CLAIM_LEVEL));
+  const resources = [...kept.filter((k) => !isProductionStructure(k)), ...chosenResources];
+  const keptStructures = [...kept.filter(isProductionStructure), ...chosenHosts];
+  const byDistance = tiles.filter((t) => !t.chosen && (!isKept(t) || isFood(t)));
   const keptFood = byDistance.filter(isKept).map((t) => ({ ...t, level: t.held, rp: 0, gold: 0 }));
   // Kept buildings of the planned structure are planned on and may be raised;
   // the rest stand as they are.
@@ -992,6 +1010,7 @@ export function prepareSite({ neighbours, settings, foodMemo }) {
     // Rounded up, so a set of claims never costs more than the spend it fits.
     return { ...t, level: FOOD_CLAIM_LEVEL, ...up, weight: Math.ceil(Math.max(0, up.rp - EPS)) };
   };
+  const chosenFood = tiles.filter((t) => t.chosen === 'food').map(foodClaim);
   const foodTiles = [
     ...byDistance.filter((t) => t.food > 0 && !isKept(t)).map(foodClaim),
     // Raising a kept claim adds the rest of its food, in the slot it already has.
@@ -1016,23 +1035,34 @@ export function prepareSite({ neighbours, settings, foodMemo }) {
     minFood: ownNeed(s, 'food'),
     minRp: resourceMinimum(s, 'research'),
     byDistance,
-    keptFood,
-    keptFoodTotal: keptFood.reduce((sum, t) => sum + foodAtLevel(t), 0),
+    // What stands at every tax: the buildings the town keeps and the chosen claims.
+    keptFood: [...keptFood, ...chosenFood],
+    keptFoodTotal: keptFood.reduce((sum, t) => sum + foodAtLevel(t), 0)
+      + chosenFood.reduce((sum, t) => sum + t.food, 0),
     keptStructures,
     keptHosts,
     keptFixed: keptStructures.filter((k) => !keptHosts.includes(k)),
     // Resource Structures, which stand at every tax, and the research they cost.
     resources,
-    resourceRp: 0,
+    resourceRp: sumRp(chosenResources),
+    // The least research the chosen food and military claims cost.
+    chosenFoodRp: sumRp(chosenFood),
+    chosenHostRp: sumRp(chosenHosts),
     // Every food claim there is to make, of which groundWithout picks foodCandidates.
     foodTiles,
     budget,
-    // Building slots left for the plan by what the town keeps.
-    slots: maxBuildings - keptFood.length - kept.length,
+    // Building slots left for the plan by what stands.
+    slots: maxBuildings - keptFood.length - kept.length
+      - tiles.filter((t) => t.chosen).length,
     // groundWithout by the tiles taken, for withResourceClaims.
     grounds: new Map(),
   };
   return { ...ctx, ...groundWithout(ctx, new Set(), foodMemo) };
+}
+
+/** The least research what stands at every tax costs, beyond what the town already pays. */
+function standingRp(ctx) {
+  return ctx.resourceRp + ctx.chosenFoodRp + ctx.chosenHostRp;
 }
 
 /** The food claims chosen at a spend, and the research they and the resource claims cost. */
@@ -1069,7 +1099,7 @@ function foodSpendFor(ctx, tax) {
 function bestFoodSpend(ctx, tax) {
   const produced = researchAt({ research: ctx.research, rpBonus: ctx.rpBonus, tax });
   const affordable = Math.max(0, Math.min(
-    ctx.budget, Math.floor(produced - ctx.minRp - ctx.resourceRp),
+    ctx.budget, Math.floor(produced - ctx.minRp - standingRp(ctx)),
   ));
   const target = ctx.dp.best[affordable];
   let lo = 0;
@@ -1088,7 +1118,7 @@ export function foodHolding(ctx, tax) {
   if (spend === null) return null;
   const food = foodClaims(ctx, spend);
   const produced = researchAt({ research: ctx.research, rpBonus: ctx.rpBonus, tax });
-  return produced - food.rp - ctx.minRp >= -EPS ? food : null;
+  return produced - food.rp - ctx.chosenHostRp - ctx.minRp >= -EPS ? food : null;
 }
 
 /** Whether `tax` brings in the gold for claims costing `uRp` research, with the minimum left over. */
@@ -1223,7 +1253,7 @@ export function siteCeiling(ctx) {
   let winner = null;
   for (let spend = 0; spend <= ctx.budget; spend++) {
     const sFood = ctx.dp.best[spend];
-    const uRp = spend + ctx.resourceRp;
+    const uRp = spend + standingRp(ctx);
     const t = ceilingAt(sFood, uRp);
     // A negative T_max is a real answer; the caller filters on tMin.
     const net = goldNet({
@@ -1235,7 +1265,7 @@ export function siteCeiling(ctx) {
   }
   // The walk prices each spend at its whole-number weight; the winner's ceiling
   // is then taken from what its claims cost.
-  const exact = ceilingAt(winner.sFood, foodClaims(ctx, winner.spend).rp);
+  const exact = ceilingAt(winner.sFood, foodClaims(ctx, winner.spend).rp + ctx.chosenHostRp);
   return { ...winner, tMax: exact.value, binding: exact.binding };
 }
 
@@ -1286,13 +1316,15 @@ export function scoreSiteFrom(ctx) {
  */
 function fallbackPlan(ctx, winner) {
   const { tiles } = foodClaims(ctx, winner.spend);
+  const uRp = winner.spend + standingRp(ctx);
+  const uGold = claimGold(uRp, ctx.settings);
   const claimed = new Set(tiles.map((t) => t.idx));
   const free = ctx.byDistance.filter((t) => !claimed.has(t.idx));
   const keptUpkeep = milsovUpkeep(ctx.keptStructures);
   const headroom = milsovHeadroom({
     tax: winner.tMax,
     settings: ctx.settings,
-    uRp: winner.spend,
+    uRp,
     buildingsUsed: tiles.length + ctx.keptStructures.length + ctx.resources.length,
     upkeepUsed: keptUpkeep,
   });
@@ -1302,11 +1334,9 @@ function fallbackPlan(ctx, winner) {
     binding: 'food',
     sFood: winner.sFood,
     spend: winner.spend,
-    uRp: winner.spend,
-    uGold: claimGold(winner.spend, ctx.settings),
-    goldNet: goldNet({
-      tax: winner.tMax, consumption: ctx.consumption, uGold: claimGold(winner.spend, ctx.settings),
-    }),
+    uRp,
+    uGold,
+    goldNet: goldNet({ tax: winner.tMax, consumption: ctx.consumption, uGold }),
     surplus: null,
     tiles,
     free,
@@ -1316,8 +1346,8 @@ function fallbackPlan(ctx, winner) {
     milsovBonus: ctx.keptHosts.reduce((sum, k) =>
       sum + k.buildingLevel * (MILSOV_BONUS_PER_LEVEL + descriptorBonus(k, ctx.structure)), 0),
     milsovUpkeep: keptUpkeep,
-    milsovRp: 0,
-    milsovGold: 0,
+    milsovRp: ctx.chosenHostRp,
+    milsovGold: ctx.chosenHostRp * CLAIM_GOLD_PER_RP,
     milsovBlocked: ctx.structure
       ? milsovBlockedBy({
         hosts: free.filter((t) => !t.water), free, headroom, chancery: ctx.chancery,

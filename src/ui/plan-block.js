@@ -1,5 +1,5 @@
 // A live plan block: the plan's read-out under a tax slider, re-planned as the
-// slider moves or a grid tile is crossed out. Shared by a result row's detail
+// slider moves or a tile is chosen for something. Shared by a result row's detail
 // and the optimiser.
 
 import { GLYPHS } from '../app-icons.js';
@@ -9,6 +9,7 @@ import { cellKey } from '../map-view.js';
 import { sitePlanSettings } from '../settings.js';
 import { detailBodyHtml, planBlockHtml } from './plan.js';
 import { planGridHtml } from './grid.js';
+import { canBrush } from './brushes.js';
 
 /** Make a rendered plan block's slider live. `onPlan(tax, plan)` hears each re-plan. */
 function bindPlanBlock(scope, ctx, base, geom, onPlan) {
@@ -37,17 +38,22 @@ function bindPlanBlock(scope, ctx, base, geom, onPlan) {
 
 /**
  * Render the plan block into `scope` and keep it live: the slider re-plans at a
- * new tax, and clicking a grid cell crosses that tile out and re-plans without
- * it. Closing the block clears the cross-outs.
+ * new tax, and clicking a grid cell puts the brush picked above the grid on that
+ * tile and re-plans around it. Closing the block clears the choices.
  *
  * @param {Element} scope the element to own the block
  * @param {object} state `{neighbours, settings, ctx, base, geom, tax, onPlan}`.
- *   `ctx` and `base` are used while nothing is crossed out. Without
- *   `neighbours` the block cannot re-plan, so it takes no clicks. `onPlan(plan,
- *   geom)` hears each grid drawn
+ *   `ctx` and `base` are used while no choice is made. Without `neighbours` the
+ *   block cannot re-plan, so it takes no clicks. `onPlan(plan, geom)` hears each
+ *   grid drawn
  */
 export function mountPlanBlock(scope, state) {
-  const excluded = new Set();
+  // The brush put on each tile; one left to the plan has no entry.
+  const choices = new Map();
+  // The grid's `painting`, one object so that every grid drawn has the brush in use.
+  const painting = state.neighbours && { brush: 'plan', settings: state.settings, full: false };
+  // The grid on screen, as planGridHtml's arguments.
+  let drawn = null;
   let tax = state.tax;
   // The grid is one Tab stop, on the tile last focused.
   let home = null;
@@ -59,20 +65,25 @@ export function mountPlanBlock(scope, state) {
   };
 
   const render = () => {
-    // Only re-prepare (the expensive part) when tiles are crossed out.
+    // Only re-prepare (the expensive part) when a choice is made.
     let ctx = state.ctx;
     let base = state.base;
-    if (excluded.size) {
-      const usable = state.neighbours.filter((n) => !excluded.has(cellKey(n.dx, n.dy)));
+    if (choices.size) {
+      const usable = state.neighbours
+        .map((n) => ({ ...n, chosen: choices.get(cellKey(n.dx, n.dy)) }))
+        .filter((n) => n.chosen !== 'out');
       ctx = usable.length ? prepareSite({ neighbours: usable, settings: state.settings }) : null;
       base = ctx ? scoreTown(ctx) : null;
     }
-    const geom = { ...state.geom, excluded, pickable: !!state.neighbours };
+    const excluded = new Set([...choices.keys()].filter((key) => choices.get(key) === 'out'));
+    if (painting) painting.full = ctx?.slots <= 0;
+    const geom = { ...state.geom, excluded, painting };
 
     if (!base) {
       const none = { tiles: [], free: [], resources: [], milsov: [] };
-      scope.innerHTML = `<p class="sov-flag">No plan holds with those tiles crossed out.</p>${
+      scope.innerHTML = `<p class="sov-flag">No plan holds with those tiles kept empty.</p>${
         planGridHtml(none, geom)}`;
+      drawn = { plan: none, geom };
       state.onPlan?.(none, geom);
       return;
     }
@@ -87,9 +98,11 @@ export function mountPlanBlock(scope, state) {
     scope.innerHTML = planBlockHtml({ base, plan, runs, geom, gain });
     bindPlanBlock(scope, ctx, base, geom, (t, p) => {
       tax = t;
+      drawn = { plan: p, geom };
       rove();
       state.onPlan?.(p, geom);
     });
+    drawn = { plan, geom };
     state.onPlan?.(plan, geom);
   };
   const draw = () => {
@@ -97,18 +110,38 @@ export function mountPlanBlock(scope, state) {
     rove();
   };
 
-  /** Cross a tile out, or back in, and keep focus on it through the redraw. */
-  const toggle = (cell) => {
-    home = keyOf(cell);
-    if (!excluded.delete(home)) excluded.add(home);
+  /** Put the brush on a tile, or take it off again, and keep focus there through the redraw. */
+  const paint = (cell) => {
+    const { brush } = painting;
+    const key = keyOf(cell);
+    const was = choices.get(key);
+    const tile = state.neighbours.find((n) => cellKey(n.dx, n.dy) === key);
+    if (brush === 'plan' || brush === was) {
+      if (!choices.delete(key)) return;
+    } else {
+      const chosen = was === 'out' ? undefined : was;
+      if (!canBrush({ ...tile, chosen }, painting)) return;
+      choices.set(key, brush);
+    }
+    home = key;
     draw();
     picks().find((c) => keyOf(c) === home)?.focus({ preventScroll: true });
   };
 
+  /** Pick a brush, which changes the ratings the grid shows but not the plan. */
+  const pickBrush = (key) => {
+    painting.brush = key;
+    scope.querySelector('.sov-grid-block').outerHTML = planGridHtml(drawn.plan, drawn.geom);
+    rove();
+    scope.querySelector(`[data-brush="${key}"]`).focus({ preventScroll: true });
+  };
+
   // Delegated, since every redraw replaces the grid.
   scope.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-brush]');
+    if (button) pickBrush(button.dataset.brush);
     const cell = e.target.closest('.sov-pick');
-    if (cell && scope.contains(cell)) toggle(cell);
+    if (cell && scope.contains(cell)) paint(cell);
   });
   scope.addEventListener('focusin', (e) => {
     if (!e.target.classList.contains('sov-pick')) return;
@@ -116,13 +149,13 @@ export function mountPlanBlock(scope, state) {
     for (const c of picks()) c.tabIndex = c === e.target ? 0 : -1;
   });
   // The arrow keys move between tiles, skipping those that take no clicks;
-  // Enter or Space crosses one out.
+  // Enter or Space clicks one.
   scope.addEventListener('keydown', (e) => {
     const cell = e.target;
     if (!cell.classList.contains('sov-pick')) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      toggle(cell);
+      paint(cell);
       return;
     }
     // The top row is the highest y, as on the game map.
